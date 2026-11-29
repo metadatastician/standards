@@ -46,15 +46,31 @@ jobs:
     needs: [tests-light, tests-heavy]
     if: ${{ always() }}
     timeout-minutes: 5
+    # pull-requests: read is for the superseded-run lookup below, on this job only.
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
+      # Only the decision script is needed, not the tree.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/self-test-rollup.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      # A cancelled shard is a test result unless the run was superseded by a
+      # newer push (the PR head moved). Then it is noise and this passes with a
+      # "superseded by <sha>" line. On the current head, cancelled stays red.
+      # Logic and fixtures: scripts/self-test-rollup.sh, scripts/tests/self-test-rollup-test.sh.
       - name: Both shards passed
         env:
           LIGHT: ${{ needs.tests-light.result }}
           HEAVY: ${{ needs.tests-heavy.result }}
-        run: |
-          echo "tests-light: $LIGHT"
-          echo "tests-heavy: $HEAVY"
-          [ "$LIGHT" = success ] && [ "$HEAVY" = success ]
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RUN_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/self-test-rollup.sh
 
   tests-light:
     name: Repo self-tests (light)
@@ -83,7 +99,7 @@ jobs:
       - name: Install test dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ripgrep ruby ruby-minitest
+          sudo apt-get install -y --no-install-recommends ripgrep
 
       # scripts/tests/check-ijson-jcs-test.sh needs the real tool; it exits 2
       # without it. Same pin as ijson-jcs.yml (JSON-POLICY §3).
@@ -191,6 +207,7 @@ jobs:
           echo "awk -> $(PATH="$shim:$PATH" awk -W version 2>&1 | head -1)"
           PATH="$shim:$PATH" bash scripts/tests/check-lock-sync-test.sh
           PATH="$shim:$PATH" bash scripts/tests/uuid-v8-pragma-test.sh
+          PATH="$shim:$PATH" bash scripts/tests/pin-uses-from-lock-test.sh
 
       # KYAML ratchet (YAML-POLICY Y-3, §5 step 5, standards#1024): every file
       # already converted must stay KYAML. A file joins this list in the PR that
@@ -232,6 +249,29 @@ jobs:
           set -euo pipefail
           bash scripts/a2ml-retire-check.sh --check --base "${BASE_SHA:-HEAD~1}"
 
+      # Internal links: a broken AsciiDoc/Markdown link outside 9-archive/ fails
+      # unless the shrink-only ledger (.machine_readable/link-rot-allow.txt)
+      # already names it, and a ledger line that no longer matches fails until
+      # pruned. --base also fails a ledger line that is new or higher than at
+      # the merge base, so an allowance cannot be added in the same change as
+      # the break it excuses. Fixtures and mutants: scripts/tests/link-rot-guard-test.sh.
+      - name: Internal links resolve
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          # Pull request: its base. Push: the tip before the push, so every
+          # commit of a multi-commit push is compared, not only the last one.
+          # No usable "before" (a new branch is all zeros, a force push can
+          # orphan it): fall back to the previous commit.
+          base=${BASE_SHA:-}
+          if [ -z "$base" ] && [ -n "${PUSH_BEFORE//0/}" ] \
+             && git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+            base=$PUSH_BEFORE
+          fi
+          bash scripts/link-rot-guard.sh --base "${base:-HEAD~1}"
+
       # Not part of the offline suite: this one needs real git history, so it
       # cannot live in scripts/tests/*.sh where a contributor runs it on a
       # shallow or detached tree. On a pull request the comparison is the base
@@ -269,7 +309,7 @@ jobs:
       - name: Install test dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ripgrep ruby ruby-minitest
+          sudo apt-get install -y --no-install-recommends ripgrep
 
       # scripts/tests/check-ijson-jcs-test.sh needs the real tool; it exits 2
       # without it. Same pin as ijson-jcs.yml (JSON-POLICY §3).
