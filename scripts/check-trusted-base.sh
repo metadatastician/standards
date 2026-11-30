@@ -874,11 +874,12 @@ while IFS=$'\t' read -r f ln kind mtier ctx; do
   #    reference).
   documented_in=""
   for doc in ${debt_docs[@]+"${debt_docs[@]}"}; do
-    if debt_text "$doc" | grep -qF -- "$f_clean:$ln"; then
+    _dt_text=$(debt_text "$doc" || :)
+    if grep -qF -- "$f_clean:$ln" <<<"$_dt_text"; then
       documented_in="$doc"
       break
     fi
-    if debt_text "$doc" | grep -qF -- "$f_clean"; then
+    if grep -qF -- "$f_clean" <<<"$_dt_text"; then
       documented_in="$doc"
       break
     fi
