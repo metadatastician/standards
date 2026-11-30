@@ -539,6 +539,48 @@ Per-site rollback if only one change misbehaves:
   exempted (`caller-side reusable edges exempted: 2`) so the exemption is never
   silent.
 
+=== De-onboarded suite callers are not "missing lock entries"
+
+The `actions-lock-verify` job runs `scripts/check-actions-lock-gate.sh`, which
+delegates to `gh actions-lock` v0.2.0 `--verify-local` through
+`scripts/update-actions-lock.sh`. That tool reports `not-pinned` ("workflow has
+no lockfile entry", no dependency) for any workflow the lock omits.
+
+`hyperpolymath/proven-cicd-and-workflows` (the suite) requires its thin callers
+to stay out of the caller repository's `actions.lock`: its `README.adoc` says
+"The caller must be *de-onboarded* from the repository's `actions.lock`.
+Onboarded, a cross-repository reusable-workflow call startup-fails with zero
+jobs", under the account's `sha_pinning_required`; `scripts/deonboard-workflow.sh`
+is the one implementation. The two rules collided, and the owner ruled that the
+standards verifier changes (the suite documents its rule as observed GitHub behaviour; this change did not re-measure it).
+
+`verify_lock_coverage` now accepts that one finding for a workflow when, and
+only when, `workflow_is_deonboarded_suite_caller` holds:
+
+* the workflow has at least one `uses:`, and
+* every `uses:` in the file, job-level reusable calls and step-level actions
+  alike, is pinned to a full 40-hex lower-case commit SHA, and
+* every such `uses:` names a repository in `DEONBOARD_SUITES` (a constant beside
+  the predicate in `scripts/update-actions-lock.sh`; compared case-insensitively).
+  It holds `hyperpolymath/proven-cicd-and-workflows` only. The suite README
+  names no `metadatastician/` spelling, so none is listed.
+
+A mixed workflow, a tag or branch ref, a short or upper-case SHA, a `./` call
+beside a suite call, an unlisted repository, an unparseable file and a finding
+that names a dependency stay blocking. Each accepted workflow is printed with
+its reason (`Accepted de-onboarded suite caller (deliberately absent from
+actions.lock): <path> -- ...`), so the green is not silent. There is no
+per-repository exemption: adding a repository to `.machine_readable/lock-allow.txt`
+is not how a suite caller passes, and a new suite is added to `DEONBOARD_SUITES`
+by a reviewed change that cites its README.
+
+Not changed, and still the other way round for one shape: `.githooks/validate-actions-lock.sh`
+(a repository's own pre-commit/CI check, per its header) skips reusable-workflow refs but
+requires a lock entry for every SHA-pinned step-level `uses:` in any workflow,
+so a suite caller that also carries a step-level suite action would still fail
+that hook in its own repository. The six callers in the hvn-dehallucinator
+migration carry none.
+
 == Residual risk and follow-ups
 
 * `job.workflow_sha` is unavailable on GHES. The estate is github.com; a GHES
