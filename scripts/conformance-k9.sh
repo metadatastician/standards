@@ -14,7 +14,9 @@
 #   typecheck   nickel typecheck of the contract (TYPECHECK_CODE to $GITHUB_ENV)
 #   enumerate   committed K9 files, changed files, shrink-only ledger growth
 #   validate    every committed K9 file, L0-L2 strict (CORPUS_CODE to $GITHUB_ENV)
-#   coord       coordination.k9 files against the v1.2 ABNF (their own grid category)
+#   coord       files an older validator marked "routed", against the coordination
+#               grammar (their own grid category); the current validator checks
+#               coordination files itself (K9-E007), so this is then empty
 #   base        the same lane on the BASE tree with this checker (the delta column)
 #   previous    the previous grid comment; used only when `base` was not run
 #   render      the verdict grid (state to $GITHUB_OUTPUT)
@@ -117,9 +119,33 @@ cmd_enumerate() {
   fi
 }
 
+# The coordination validator's directory in the canon checkout. CANON is
+# relative in a caller (.k9-canon, or . here) and absolute in the base run.
+coord_dir() {
+  case "$CANON" in
+    /*) printf '%s\n' "$CANON/2-protocols/k9-coordination/tools/validate" ;;
+    *) printf '%s\n' "$PWD/$CANON/2-protocols/k9-coordination/tools/validate" ;;
+  esac
+}
+
+# Install the coordination validator's dependencies once. k9-validate.sh hands
+# every coordination-dialect file to it (K9-E007, standards#1662), and records a
+# SKIP, which --strict turns into exit 3, when it is not installed.
+install_coord() {
+  local V
+  V="$(coord_dir)"
+  [ -d "$V/node_modules/apg-js" ] && return 0
+  command -v bun >/dev/null 2>&1 || return 1
+  (cd "$V" && bun install --frozen-lockfile > "$RUNNER_TEMP/coord-install.log" 2>&1)
+}
+
 cmd_validate() {
   set +e
   : > "$RUNNER_TEMP/results.jsonl"
+  if ! install_coord; then
+    echo "::warning::the coordination validator could not be installed; coordination-dialect files are SKIPPED (K9-E007), which --strict fails"
+    [ -f "$RUNNER_TEMP/coord-install.log" ] && cat "$RUNNER_TEMP/coord-install.log"
+  fi
   worst=0
   while IFS= read -r f; do
     [ -n "$f" ] || continue
@@ -136,11 +162,13 @@ cmd_validate() {
 cmd_coord() {
   set +e
   : > "$RUNNER_TEMP/coord-results.jsonl"
+  # A validator from before standards#1662 emits "routed" for a coordination
+  # file instead of checking it; the current one checks it itself (K9-E007),
+  # so this list is empty unless an older validator produced the results.
   jq -r 'select(.verdict == "routed") | .file' "$RUNNER_TEMP/results.jsonl" > "$RUNNER_TEMP/routed" 2>/dev/null
   if [ -s "$RUNNER_TEMP/routed" ]; then
-    # CANON is relative in a caller (.k9-canon, or . here) and absolute in the base run.
-    case "$CANON" in /*) V="$CANON/2-protocols/k9-coordination/tools/validate" ;; *) V="$PWD/$CANON/2-protocols/k9-coordination/tools/validate" ;; esac
-    if (cd "$V" && bun install --frozen-lockfile >"$RUNNER_TEMP/coord-install.log" 2>&1); then
+    V="$(coord_dir)"
+    if install_coord; then
       while IFS= read -r f; do
         [ -n "$f" ] || continue
         # validate.js reads a leading `-` as an option; `./` keeps a
@@ -160,7 +188,7 @@ cmd_coord() {
       done < "$RUNNER_TEMP/routed"
     else
       echo "::warning::coordination validator dependencies did not install; routed files are indeterminate"
-      cat "$RUNNER_TEMP/coord-install.log"
+      [ -f "$RUNNER_TEMP/coord-install.log" ] && cat "$RUNNER_TEMP/coord-install.log"
     fi
   fi
   echo "coordination.k9 files checked: $(wc -l < "$RUNNER_TEMP/coord-results.jsonl")"

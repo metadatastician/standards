@@ -44,7 +44,9 @@
 #   --strict                  a SKIPPED check fails the run (exit 3)
 #   --json                    one JSON object per file on stdout
 #   --nickel PATH             the nickel binary (default: $K9_NICKEL or PATH)
-#   --no-route                do not route out-of-scope dialects; report them
+#   --no-route                refuse coordination-dialect files (K9-E007 error)
+#                             instead of checking them with the coordination
+#                             validator
 #   -q, --quiet               findings only
 #
 # EXIT  0 conforming · 1 violation · 2 usage error · 3 skipped under --strict
@@ -84,6 +86,13 @@ EXTENSION_PREFIX="x-"
 K9_DIR="$(cd -- "$SPEC_DIR/.." && pwd)"
 LEASH_NCL="$K9_DIR/leash.ncl"
 CAPABILITIES_NCL="$K9_DIR/capabilities.ncl"
+
+# K9-E007 — a coordination-dialect file is checked by the coordination
+# validator, the one implementation of that grammar (COORDINATION-K9-SPEC). It
+# needs bun and `bun install --frozen-lockfile` in its directory; without them
+# the check is SKIPPED, never passed. K9_COORD_VALIDATOR_DIR points a caller
+# whose standards checkout keeps it elsewhere at its directory.
+COORD_DIR="${K9_COORD_VALIDATOR_DIR:-$K9_DIR/../../2-protocols/k9-coordination/tools/validate}"
 
 LAYER="all"
 STRICT=0
@@ -274,9 +283,37 @@ is_todo() { case "$1" in *TODO*|*FIXME*|*XXX*) return 0 ;; esac; return 1; }
 # Check the file at $1 for envelope and library-role violations, recording
 # them in FINDINGS and ERRORS. Set HAS_MAGIC and DIALECT after the NUL check.
 # Return 1 if the NUL check fails or the body is unclaimed; return 2 for the
-# coordination dialect, whose grammar is not validated here; otherwise
+# coordination dialect, which check_coordination has already judged (K9-E007)
+# and which has no Nickel layers to run; otherwise
 # return 0. A zero status can still carry violations: callers must inspect
 # ERRORS to determine whether the file passed.
+# K9-E007 — a file classified `k9-coordination` conforms to the coordination
+# grammar. The coordination validator decides; this reader does not restate
+# that grammar. Its contract: exit 0 with a `PASS <file>` line, exit 1 with a
+# `FAIL <file>:` line, exit 2 when it cannot run. Bun also exits 1 when it
+# crashes, so a failure counts only with the validator's own FAIL line.
+# Anything else, or a validator that is not installed, is SKIPPED: the
+# grammar was not checked, and a skip is not a pass (--strict fails it).
+check_coordination() {
+  local f="$1" out rc msg
+  if [ ! -f "$COORD_DIR/validate.js" ] || [ ! -d "$COORD_DIR/node_modules/apg-js" ] \
+    || ! command -v bun >/dev/null 2>&1; then
+    skip K9-E007 L0 "coordination validator not available (it needs bun and \`bun install --frozen-lockfile\` in $COORD_DIR); the coordination grammar was NOT checked"
+    return
+  fi
+  # validate.js reads a leading `-` as an option; FP already carries ./ then.
+  out="$(bun "$COORD_DIR/validate.js" "$f" 2>&1)"; rc=$?
+  # One line, no tabs or control characters: the message goes into JSON.
+  msg="$(printf '%s' "$out" | tr '\n\t' '  ' | tr -d '\000-\037' | cut -c1-600)"
+  if [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -q '^PASS '; then
+    note "$f: dialect k9-coordination, conforms to the coordination grammar"
+  elif [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -q '^FAIL '; then
+    err K9-E007 L0 "does not conform to the coordination grammar: $msg"
+  else
+    skip K9-E007 L0 "coordination validator gave no verdict (exit $rc): $msg"
+  fi
+}
+
 check_l0() {
   local f="$1" first head5 body_start
 
@@ -371,7 +408,11 @@ check_l0() {
   fi
 
   if [ "$DIALECT" = "coordination" ]; then
-    note "$f: dialect k9-coordination — governed by coordination-k9-grammar_v1.2.abnf, out of scope here"
+    if [ "$ROUTE" -eq 1 ]; then
+      check_coordination "$f"
+    else
+      err K9-E007 L0 "coordination-dialect file refused: --no-route forbids handing it to the coordination validator"
+    fi
     return 2
   fi
 
@@ -705,20 +746,21 @@ validate_one() {
 
   check_l0 "$FP"
   local rc=$?
-  if [ $rc -eq 2 ]; then
-    # Routed out of scope: examined, and handed to the spec that governs it.
-    # That is neither a pass nor a failure of THIS contract.
-    [ "$JSON" -eq 1 ] && emit_json "routed"
-    return 0
-  fi
   if [ "$DIALECT" = "unclaimed" ]; then
     if [ "$JSON" -eq 1 ]; then emit_json "error"; else emit_findings; fi
     return 1
   fi
 
-  layer_reached L1 && check_l1 "$FP"
-  layer_reached L2 && check_l2 "$FP"
-  layer_reached L3 && check_l3 "$FP"
+  # A coordination-dialect file (rc 2) was judged at L0 by the coordination
+  # validator (K9-E007). It has no Nickel body, so L1-L3 do not apply, and it
+  # takes the same pass / fail / skipped verdict as any other file. This
+  # reader used to emit "routed" and return 0 without checking it, which
+  # callers that trusted the exit code counted as conforming (standards#1662).
+  if [ $rc -ne 2 ]; then
+    layer_reached L1 && check_l1 "$FP"
+    layer_reached L2 && check_l2 "$FP"
+    layer_reached L3 && check_l3 "$FP"
+  fi
 
   local verdict="pass"
   [ "$ERRORS" -gt 0 ] && verdict="fail"
@@ -978,6 +1020,38 @@ EOF
     t "${shape%% *} file opening '$first' is $want" "$want" "$DIALECT"
   done
   rm -f "$disc"
+
+  echo "== a coordination file is checked, never passed through (K9-E007, standards#1662) =="
+  # This reader once emitted "routed" and exited 0 for any magic-bearing YAML
+  # body, so a malformed coordination file passed every caller that trusted
+  # the exit code. Now the coordination validator decides; when it cannot,
+  # the file is SKIPPED, and --no-route refuses the file outright.
+  local cbad cempty saved_coord="$COORD_DIR" saved_route="$ROUTE"
+  local cgood="$K9_DIR/../../2-protocols/k9-coordination/examples/minimal.k9"
+  cbad="$(mktemp --suffix=.k9)"
+  printf 'K9!\n# SPDX-License-Identifier: MPL-2.0\n---\n' > "$cbad"
+  cempty="$(mktemp -d)"
+  COORD_DIR="$cempty"
+  QUIET=1 validate_one "$cbad" >/dev/null 2>&1
+  t "without the coordination validator, the file is SKIPPED, not passed" "1 0" "$SKIPS $ERRORS"
+  COORD_DIR="$saved_coord"
+  rmdir "$cempty"
+  ROUTE=0
+  QUIET=1 validate_one "$cbad" >/dev/null 2>&1
+  t "--no-route refuses a coordination file with K9-E007" "1" \
+    "$(printf '%s\n' ${FINDINGS+"${FINDINGS[@]}"} | grep -c '^error|K9-E007|' || true)"
+  ROUTE="$saved_route"
+  if [ -f "$COORD_DIR/validate.js" ] && [ -d "$COORD_DIR/node_modules/apg-js" ] \
+    && command -v bun >/dev/null 2>&1 && [ -f "$cgood" ]; then
+    QUIET=1 validate_one "$cbad" >/dev/null 2>&1
+    t "a malformed coordination file ('---') fails K9-E007" "1" \
+      "$(printf '%s\n' ${FINDINGS+"${FINDINGS[@]}"} | grep -c '^error|K9-E007|' || true)"
+    QUIET=1 validate_one "$cgood" >/dev/null 2>&1
+    t "examples/minimal.k9 passes the coordination grammar" "0 0" "$ERRORS $SKIPS"
+  else
+    echo -e "${YEL}SKIP${NC} coordination-grammar assertions: the coordination validator is not installed"
+  fi
+  rm -f "$cbad"
 
   echo "== no Nickel reserved word is used as an identifier =="
   # D173 gives the body to Nickel's grammar rather than restating it in an

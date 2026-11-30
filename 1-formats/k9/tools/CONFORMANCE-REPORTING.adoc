@@ -20,7 +20,7 @@ shape with the findings family.
 |Contract typecheck |Pinned Nickel typechecks the normative contract. |Does not establish that every predicate or validator path is correct.
 |Validator self-test |Mirror, extractor, capability and attribution assertions execute. |Finite implementation tests, not a proof of validator completeness.
 |Positive/negative controls |Valid examples pass; invalid examples fail by their named rule and layer. |Expected rejection is a successful test. Coverage is finite.
-|Live corpus L0–L2 |Tracked contracts are checked by the canonical hook with Nickel; changed debt entries lose their exemptions. |Coordination dialects are routed out of scope. L3 signature verification is outside this report.
+|Live corpus L0–L2 |Tracked contracts are checked by the canonical hook with Nickel; changed debt entries lose their exemptions. |Coordination-dialect files are checked by the coordination validator (K9-E007), not as K9 contracts. L3 signature verification is outside this report.
 |===
 
 == Verdicts and counts

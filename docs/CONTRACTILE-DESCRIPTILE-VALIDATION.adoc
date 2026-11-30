@@ -28,7 +28,7 @@ edition of both grammars landed.
 |`1-formats/deed/spec/abnf/deed.abnf` (D308)
 |`1-formats/deed/tools/deed_lint.js`, run by the reusable `deed-conformance.yml`
 |Contractile (normative: what must hold)
-|`.machine_readable/contractiles/<verb>/<verb>.k9.ncl` for the verbs `intend`, `must`, `trust`, `adjust`, `dust`, `bust`; any other `*.k9.ncl`; `coordination.k9` (routed, not validated as a contract)
+|`.machine_readable/contractiles/<verb>/<verb>.k9.ncl` for the verbs `intend`, `must`, `trust`, `adjust`, `dust`, `bust`; any other `*.k9.ncl`; `coordination.k9` (routed to the coordination validator, K9-E007; not validated as a contract)
 |`1-formats/k9/spec/K9-CONTRACT-SPEC.adoc` v1.0.0 (D173) and its contract `1-formats/k9/spec/contract/k9_contract.ncl`
 |`1-formats/k9/tools/k9-validate.sh`, run by the reusable `k9-conformance.yml`
 |===
@@ -142,11 +142,12 @@ A green K9 grid says: the validator's own self-test passed, the contract
 typechecked, and every committed K9 file is a valid component at L0–L2
 under contract v1.0.0 at the named standards commit, with no skipped
 check. It does not say the contract's semantics are true of the
-repository (that is Hypatia's lane and the Mustfile's), that L3 holds, or
-that a routed `coordination.k9` conforms to its own grammar (no validator
-exists for it yet; `2-protocols/k9-coordination/` says so).
+repository (that is Hypatia's lane and the Mustfile's) or that L3 holds. A
+`coordination.k9` counts only once the coordination validator has accepted it
+(K9-E007); a validator from before standards#1662 routed it unchecked, and the
+grid then grades it in its own coordination category.
 
 Orange is missing evidence (a skipped layer, a malformed validator record,
 an unresolved PR range), never a pass. Grey is an explicit scope
-exclusion (routed files only, or no K9 files at all when `require-files`
-is off). The rules are tested in `scripts/tests/k9-grid-test.sh`.
+exclusion (no K9 files at all when `require-files` is off, or, from a
+validator before standards#1662, routed files only). The rules are tested in `scripts/tests/k9-grid-test.sh`.
