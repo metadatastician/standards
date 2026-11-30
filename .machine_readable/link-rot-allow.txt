@@ -59,7 +59,6 @@ docs/UX-standards/launcher-standard.adoc:1
 docs/accessibility/README.adoc:2
 docs/affirmations/AFFIRMATION-2026-09-17.adoc:3
 docs/affirmations/AFFIRMATION-2026-10-07.adoc:3
-docs/proof-debt.adoc:4
 docs/proofs/spec-templates/T2-high/groove-browser-harness.adoc:1
 docs/proofs/spec-templates/T3-standard/a2ml-k9/a2ml-deno.adoc:1
 docs/proofs/spec-templates/T3-standard/a2ml-k9/a2ml-haskell.adoc:1
