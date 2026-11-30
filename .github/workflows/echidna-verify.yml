@@ -173,50 +173,49 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Cache pack
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.pack
-            ~/.idris2
-          key: ${{ runner.os }}-idris2-pack-${{ hashFiles('**/pack.toml', '**/*.ipkg') }}
-          restore-keys: |
-            ${{ runner.os }}-idris2-pack-
-
-      - name: Install Idris2 via pack
-        # PROOF-POLICY §6 deviation, recorded in 3-practice/PROOF-STATUS.adoc
-        # (toolchain-deviations): installed outside Guix and the container, with
-        # no pinned version or digest yet. State: open.
+      - name: Install Idris2 0.7.0 from the estate Guix channel (fail-closed)
+        # Toolchain route (PROOF-POLICY §6 deviation, 3-practice/PROOF-STATUS.adoc):
+        # Idris2 0.7.0 from the estate channel, module (estate packages idris),
+        # through `guix time-machine` at the pin in the provisioning template.
+        # The channel pin, introduction commit and OpenPGP fingerprint are read
+        # from that template (the single source of truth); none is copied here.
+        # `guix time-machine -C` authenticates every channel against its
+        # introduction, so an unauthenticated or unreachable channel fails this
+        # step. There is deliberately NO fallback to pack: a fallback would
+        # turn a failed authentication into a green job on an unpinned tool.
+        shell: bash
+        env:
+          CHANNELS: 3-practice/provisioning/templates/guix/channels.scm
+          IDRIS2_WANT: "0.7.0"
+          PROFILE_DIR: ${{ runner.temp }}/idris2-guix
         run: |
-          set -e
-          if command -v idris2 >/dev/null 2>&1; then
-            echo "idris2 already present: $(idris2 --version)"
-            exit 0
-          fi
+          set -euo pipefail
+          [ -f "$CHANNELS" ] || { echo "::error file=$CHANNELS::channels template is missing"; exit 1; }
           sudo apt-get update
-          sudo apt-get install -y build-essential libgmp-dev chezscheme
-          git clone --depth 1 https://github.com/stefan-hoeck/idris2-pack.git "$HOME/idris2-pack"
-          cd "$HOME/idris2-pack"
-          # pack's install.bash prompts for the scheme binary; feeding newlines
-          # makes the prompt take its detected default (chezscheme) instead of
-          # hitting EOF (which aborts the bootstrap and leaves pack uninstalled).
-          yes '' | bash install.bash || echo "::warning::pack install had warnings"
-          # pack installs its launcher into ~/.local/bin (newer layout) and/or
-          # ~/.pack/bin (older); add both so `pack` resolves on PATH.
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          echo "$HOME/.pack/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.local/bin:$HOME/.pack/bin:$PATH"
-          # `install-api` is not a pack subcommand; `install-app idris2`
-          # installs the idris2 executable into the pack bin dir so the
-          # subsequent `idris2 --check` resolves. The base library (Prelude,
-          # base, contrib) ships with idris2, so no .ipkg is needed for a
-          # standalone --check.
-          pack install-app idris2
-          idris2 --version
+          sudo apt-get install -y guix
+          # Substitute keys shipped by the distro package, when present: they only
+          # make the build faster. Absent keys mean builds from source, not a
+          # weaker check.
+          for key in /usr/share/guix/ci.guix.gnu.org.pub /usr/share/guix/bordeaux.guix.gnu.org.pub; do
+            if [ -f "$key" ]; then
+              sudo guix archive --authorize < "$key"
+            else
+              echo "::notice::substitute key $key not found; building without that substitute server"
+            fi
+          done
+          # Spec as in provision-lib.sh lang_guix idris2.
+          guix time-machine -C "$CHANNELS" -- package -p "$PROFILE_DIR" \
+            -i idris2 chez-scheme gmp gcc-toolchain
+          got=$("$PROFILE_DIR/bin/idris2" --version)
+          echo "$got"
+          case "$got" in
+            *"$IDRIS2_WANT"*) ;;
+            *) echo "::error::expected Idris2 $IDRIS2_WANT from the estate channel, got: $got"; exit 1 ;;
+          esac
+          echo "$PROFILE_DIR/bin" >> "$GITHUB_PATH"
 
       - name: Type-check AVOW proofs
         run: |
-          export PATH="$HOME/.pack/bin:$PATH"
           # The per-file `if [ -f ]` guard below was written to tolerate absent
           # proofs, but the `cd` ahead of it was NOT guarded, so a missing
           # directory killed the step before the guard could ever run. In this
@@ -252,9 +251,10 @@ jobs:
     # 2-protocols/overlay/src/abi/OverlayProtocol.idr is deliberately absent:
     # under the overlay's KEEP-SPEC-DEFER-IMPL decision it stays unchecked in
     # CI until a consumer appears (3-practice/PROOF-STATUS.adoc, standards#1436).
-    # Toolchain deviation (PROOF-POLICY section 6), state open: Idris2 comes from
-    # idris2-pack, not guix.scm (which provides none) or a container. The
-    # type-check step logs the version and the SHA-256 of the executable it
+    # Toolchain deviation (PROOF-POLICY section 6), state open until a first green
+    # run is recorded: Idris2 0.7.0 comes from the estate Guix channel
+    # (hyperpolymath/guix-channel), pinned in the provisioning template, not from
+    # pack. The type-check step logs the version and the SHA-256 of the executable it
     # ran; 3-practice/PROOF-STATUS.adoc carries the full record.
     name: Idris2 — this repository's proofs
     needs: detect-proof-changes
@@ -293,37 +293,46 @@ jobs:
           done
           exit "$bad"
 
-      - name: Cache pack
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.pack
-            ~/.idris2
-          key: ${{ runner.os }}-idris2-pack-${{ hashFiles('**/pack.toml', '**/*.ipkg') }}
-          restore-keys: |
-            ${{ runner.os }}-idris2-pack-
-
-      - name: Install Idris2 via pack
+      - name: Install Idris2 0.7.0 from the estate Guix channel (fail-closed)
+        # Toolchain route (PROOF-POLICY §6 deviation, 3-practice/PROOF-STATUS.adoc):
+        # Idris2 0.7.0 from the estate channel, module (estate packages idris),
+        # through `guix time-machine` at the pin in the provisioning template.
+        # The channel pin, introduction commit and OpenPGP fingerprint are read
+        # from that template (the single source of truth); none is copied here.
+        # `guix time-machine -C` authenticates every channel against its
+        # introduction, so an unauthenticated or unreachable channel fails this
+        # step. There is deliberately NO fallback to pack: a fallback would
+        # turn a failed authentication into a green job on an unpinned tool.
         shell: bash
+        env:
+          CHANNELS: 3-practice/provisioning/templates/guix/channels.scm
+          IDRIS2_WANT: "0.7.0"
+          PROFILE_DIR: ${{ runner.temp }}/idris2-guix
         run: |
           set -euo pipefail
-          export PATH="$HOME/.local/bin:$HOME/.pack/bin:$PATH"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          echo "$HOME/.pack/bin" >> "$GITHUB_PATH"
-          if command -v idris2 >/dev/null 2>&1; then
-            echo "idris2 already present: $(idris2 --version)"
-            exit 0
-          fi
+          [ -f "$CHANNELS" ] || { echo "::error file=$CHANNELS::channels template is missing"; exit 1; }
           sudo apt-get update
-          sudo apt-get install -y build-essential libgmp-dev chezscheme
-          git clone --depth 1 https://github.com/stefan-hoeck/idris2-pack.git "$HOME/idris2-pack"
-          cd "$HOME/idris2-pack"
-          # See idris2-avow: the newlines take install.bash's detected scheme.
-          # yes dies of SIGPIPE once install.bash stops reading; under pipefail
-          # that alone would fail the step, so only install.bash's status counts.
-          { yes '' || true; } | bash install.bash
-          pack install-app idris2
-          idris2 --version
+          sudo apt-get install -y guix
+          # Substitute keys shipped by the distro package, when present: they only
+          # make the build faster. Absent keys mean builds from source, not a
+          # weaker check.
+          for key in /usr/share/guix/ci.guix.gnu.org.pub /usr/share/guix/bordeaux.guix.gnu.org.pub; do
+            if [ -f "$key" ]; then
+              sudo guix archive --authorize < "$key"
+            else
+              echo "::notice::substitute key $key not found; building without that substitute server"
+            fi
+          done
+          # Spec as in provision-lib.sh lang_guix idris2.
+          guix time-machine -C "$CHANNELS" -- package -p "$PROFILE_DIR" \
+            -i idris2 chez-scheme gmp gcc-toolchain
+          got=$("$PROFILE_DIR/bin/idris2" --version)
+          echo "$got"
+          case "$got" in
+            *"$IDRIS2_WANT"*) ;;
+            *) echo "::error::expected Idris2 $IDRIS2_WANT from the estate channel, got: $got"; exit 1 ;;
+          esac
+          echo "$PROFILE_DIR/bin" >> "$GITHUB_PATH"
 
       - name: Type-check (fail-closed)
         shell: bash
