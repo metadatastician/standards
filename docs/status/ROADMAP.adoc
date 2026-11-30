@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Roadmap: position statements
+:toc:
+
+Dated position statements from working threads, newest first. Each says what
+a thread did, where it stands, what the owner must decide and what comes next.
+A statement describes its date; later work can make it out of date.
+
+== Position 2026-11-30
+
+Thread: the `PWG-1` isolation rule (PROOF-POLICY §8.2) and its follow-ups.
+
+=== What this thread did
+
+* metadatastician/standards#1625 (merged): `PWG-1` now needs a digest-pinned
+  checker image. A receipt may carry `:image`; the reader in
+  `1-formats/deed/tools/deed_lint.js` and the generator in
+  `scripts/proof-receipt.sh` derive `PWG-1` only when every counted witness
+  names one. This follows the owner ruling of 2026-11-16.
+* hyperpolymath/januskey#184 (merged): the Rocq and Lean recheck job runs in
+  `ubuntu:24.04@sha256:73b99939…`.
+* hyperpolymath/januskey#191 (merged): recorded run 44131609502 with each
+  checker's image. Superseded by hyperpolymath/januskey#186 under the owner
+  rulings of 2026-11-17 (Lean runs under `lake`) and 2026-11-21 (the merged tree
+  stays `PWG-3` until a run under `lake` is recorded).
+* hyperpolymath/rsr-template-repo#436 (merged, closes
+  hyperpolymath/rsr-template-repo#423): the template's proof-check tests fail if
+  the Agda gate drops any of `--safe`, `--without-K` or `--cubical-compatible`.
+* hyperpolymath/secret-types#53, the matching container pin there, is closed.
+
+=== Where it stands
+
+Done. The two CI-gate defects reported on hyperpolymath/rsr-template-repo#436
+(a 4-byte character in a status description, and the installation API rate
+limit) are fixed on the main branch of
+hyperpolymath/proven-cicd-and-workflows: the early status now uses fixed text,
+and an exhausted rate limit writes `pending`, not `failure`.
+
+=== Open
+
+* This branch's pull request: the Position statement and two departure rows.
+* hyperpolymath/januskey#185: the A2ML migration plan for januskey (open).
+* Two departure rows in `docs/triage/2026-11-17/departure-rows-other-repos.jsonl`,
+  added 2026-11-30 for the estate sweep (owner decision, 2026-11-30):
+  hyperpolymath/secret-types and metadatastician/lintel still carry the older
+  inline canon-lockstep job and no `scripts/canon-pin-check.sh`, so the next
+  canon release turns that job red although each pin is provenance. Both rows
+  read `present` on each repository's main. In a throwaway clone of
+  secret-types, the template's `scripts/adopt-canon-lockstep.sh` fixes it and
+  the row reads `RESOLVED`. In lintel that script refuses until `actions.lock`
+  lists the template's `actions/checkout` pin for `dogfood-gate.yml`.
+
+=== What the owner must decide
+
+Nothing new from this thread.
+
+=== Next steps, in order
+
+. Whoever runs template-drift work adopts the two rows: run
+  `scripts/adopt-canon-lockstep.sh` from rsr-template-repo on secret-types, and
+  on lintel after its `actions.lock` gains the `actions/checkout` pin.
+. januskey: record the first run of the Lean legs under `lake`
+  (hyperpolymath/januskey#186 owns this).
+. januskey#185: the A2ML migration.
