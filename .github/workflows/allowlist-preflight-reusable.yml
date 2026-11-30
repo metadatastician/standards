@@ -52,9 +52,35 @@ jobs:
           rm -rf .standards-checkout
 
       - name: Check workflow references against canonical allowlist
+        env:
+          SELF_WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: |
-          bash "$RUNNER_TEMP/check-allowed-actions.sh" \
-            "$RUNNER_TEMP/allowed-actions.json" .github/workflows
+          # Report-only in callers: this is the allowlist at the caller's
+          # PINNED standards commit, which can only lag the estate's list. The
+          # verdict lives in standards' Estate Allowlist Census. Standards
+          # itself, and a broken checker (exit 2), stay red.
+          set +e
+          out="$(bash "$RUNNER_TEMP/check-allowed-actions.sh" \
+            "$RUNNER_TEMP/allowed-actions.json" .github/workflows 2>&1)"
+          rc=$?
+          set -e
+          printf '%s\n' "$out"
+          # Exit 1 also means "the checker crashed"; only a run that printed
+          # its summary line is a gap report.
+          if [ "$rc" -eq 1 ] && ! grep -Eq '^checked [0-9]+ .* not covered by the allowlist$' <<< "$out"; then
+            rc=2
+          fi
+          if [ "$rc" -eq 0 ] || [ "$rc" -ge 2 ] || [ "${GITHUB_REPOSITORY_ID:-}" = "1116521501" ]; then
+            exit "$rc"
+          fi
+          echo "::warning title=Allowlist gaps (report-only)::Refs above are not covered by the allowlist at this repository's pinned standards commit. That copy can be older than the estate's list; the authoritative verdict is the Estate Allowlist Census in metadatastician/standards."
+          printf '%s\n' \
+            '### Allowlist gaps (report-only)' \
+            '' \
+            "Judged against the allowlist pinned at standards \`${SELF_WORKFLOW_SHA:-unknown}\`." \
+            'A pinned copy can lag the estate list, so this does not fail the run.' \
+            'Authoritative verdict: the Estate Allowlist Census in metadatastician/standards.' \
+            >> "$GITHUB_STEP_SUMMARY"
 
   live-policy:
     name: Live Actions policy (credentialed advisory)
