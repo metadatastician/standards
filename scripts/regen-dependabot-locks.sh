@@ -343,19 +343,10 @@ BUMP_PINS_HEADLINE="chore(deps): bump third-party action pins and actions.lock t
 #                                         allow-list from the DEFAULT branch, and
 #                                         commits only allow-listed files, in the
 #                                         same single commit, into the same PR.
-HOOK_SCRIPT="scripts/post-pin-bump.sh"
-HOOK_PATHS=".github/post-pin-bump.paths"
-HOOK_TIMEOUT="${HOOK_TIMEOUT:-300}"
-HOOK_MAX_FILES=200
-HOOK_MAX_BYTES=1048576
-
-# Hash of every file under .github/workflows and .github/actions in checkout $1:
-# what the bump and the lock decided, so hook-apply can tell a stale hook result
-# from a current one.
-pin_hash() {
-  (cd "$1" && { find .github/workflows .github/actions -type f -print0 2>/dev/null \
-                  | LC_ALL=C sort -z | xargs -0 -r sha256sum; } | sha256sum | cut -d' ' -f1)
-}
+# Constants, pin_hash, hook_git and the path and allow-list checks are shared
+# with apply-workflow-pins-remote.sh.
+# shellcheck source-path=SCRIPTDIR source=lib/post-pin-bump-hook.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/post-pin-bump-hook.sh"
 
 # Derive the bump of repo $1 on its default branch, in the shell (no subshell, so
 # the outputs survive): DB_BASE, DB_SHA, DB_WORK (a temp dir whose r/ is the
@@ -452,7 +443,11 @@ bump_main() {
 
 # The PR body for the bump rows $1 (TSV from bump-action-pins.sh).
 bump_body() {
-  printf '%s\n\n%s' "Third-party action pins moved to their latest release, and actions.lock rewritten in the same commit by the single-writer applier (scripts/bump-action-pins.sh and scripts/regen-dependabot-locks.sh, BUMP_PINS=1, in metadatastician/standards). Verified with update-actions-lock.sh --verify-local, check-lock-sync.sh and check-lock-pin-contract.sh where the repository has a lock." \
+  local lead="Third-party action pins moved to their latest release"
+  if printf '%s\n' "$1" | awk -F'\t' '$5=="bumped" && index($2, "/.github/workflows/") {f=1} END {exit !f}'; then
+    lead="Action pins moved: third-party pins to their latest release, first-party reusable-workflow pins to the head of their default branch (fast-forward only)"
+  fi
+  printf '%s\n\n%s' "$lead, and actions.lock rewritten in the same commit by the single-writer applier (scripts/bump-action-pins.sh and scripts/regen-dependabot-locks.sh, BUMP_PINS=1, in metadatastician/standards). Verified with update-actions-lock.sh --verify-local, check-lock-sync.sh and check-lock-pin-contract.sh where the repository has a lock." \
     "$(printf '%s\n' "$1" | awk -F'\t' '$5=="bumped"{printf "- %s: %s -> %s (%s)\n", $2, $3, $4, $1}' | head -n 40)"
 }
 
@@ -515,16 +510,6 @@ hook_sandbox_run() {
   wait "$pid"; rc=$?
   kill "$guard" 2>/dev/null; wait "$guard" 2>/dev/null
   return "$rc"
-}
-
-# git on a tree a hook has written: nothing from the runner's git config or the
-# tree itself may steer it (no global or system config, no hooks, no lfs
-# filters, no fsmonitor, no external attributes file).
-hook_git() {
-  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git \
-    -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.attributesFile=/dev/null \
-    -c filter.lfs.process= -c filter.lfs.smudge= -c filter.lfs.clean= -c filter.lfs.required=false \
-    "$@"
 }
 
 # The hook container has the default bridge and the internet (owner ruling,
@@ -662,89 +647,58 @@ hook_prepare() {
   echo "hook-prepare: $n deferral(s) processed"
 }
 
-# A path a hook may ever be allowed to write: relative, clean, no control
-# characters, nothing inside .git.
-hook_path_safe() {
-  case "$1" in
-    ''|/*|*//*|./*|../*|*/./*|*/../*|*/.|*/..|.|..|.git|.git/*|*/.git|*/.git/*) return 1 ;;
-  esac
-  case "$1" in *[[:cntrl:]]*) return 1 ;; esac
-  return 0
-}
-
-# Reserved: the applier re-derives these itself, and a hook may not rewrite its
-# own script or its own allow-list.
-hook_path_reserved() {
-  case "$1" in
-    .github/workflows/*|.github/actions/*|"$HOOK_SCRIPT"|"$HOOK_PATHS") return 0 ;;
-  esac
-  return 1
-}
-
-# True when root $1 holds relative path $2 as a regular file reached through no
-# symlink at any component.
-plain_file() {
-  local root="$1" rel="$2" cur="$1" part
-  local -a parts
-  IFS=/ read -r -a parts <<< "$rel"
-  for part in "${parts[@]}"; do
-    cur="$cur/$part"
-    [ ! -L "$cur" ] || return 1
-  done
-  [ -f "$cur" ]
-}
-
-# True when no component of relative path $2 below root $1 is a symlink (the
-# last one may be missing).
-no_symlink_parents() {
-  local cur="$1" part
-  local -a parts
-  IFS=/ read -r -a parts <<< "$2"
-  for part in "${parts[@]}"; do
-    cur="$cur/$part"
-    [ ! -L "$cur" ] || return 1
-  done
-  return 0
-}
-
-# Read allow-list lines from stdin and print the valid ones; print nothing and
-# return 1 on the first invalid line. A line is a file path, or a directory
-# prefix ending in `/`. No globs. Blank lines and `#` comments are ignored. A
-# pattern that could reach a reserved path is invalid.
-hook_allowlist() {
-  local line bare r
-  while IFS= read -r line || [ -n "$line" ]; do
-    line="${line%$'\r'}"
-    case "$line" in ''|'#'*) continue ;; esac
-    bare="${line%/}"
-    hook_path_safe "$bare" || return 1
-    case "$line" in
-      */) for r in .github/workflows/x .github/actions/x "$HOOK_SCRIPT" "$HOOK_PATHS"; do
-            case "$r" in "$line"*) return 1 ;; esac
-          done ;;
-      *) ! hook_path_reserved "$line" || return 1 ;;
+# PHASE 3, a hook that did not succeed (status $2, already reduced to a known
+# form), for repo $1 whose bump was re-derived in checkout $3 ($DB_* set). The
+# hook's derived files are stale, so NOTHING the hook wrote is used.
+#   * When the bump moved a reusable-workflow pin, the hook's refusal is the
+#     expected answer for a workflow file that CHANGED at the new commit: the
+#     repository attests only a pin-only move. The bump is still proposed, with
+#     the workflows and the lock only, as a REVIEW ITEM: the PR names the moved
+#     pins, says the attestation was not regenerated, and carries $REVIEW_LABEL.
+#     A person reviews the new source and attests it by hand. Never attested here.
+#   * Otherwise the hook failed for a bump it should have handled: refused, as
+#     before, and nothing is committed.
+# Prints "repo@branch<TAB>outcome"; returns 1 on a refusal or a failed PR.
+hook_review_or_refuse() {
+  local repo="$1" status="$2" root="$3" moved body outcome pr run_link="" p
+  local -a paths=()
+  moved="$(printf '%s\n' "$DB_ROWS" | awk -F'\t' '$5=="bumped" && index($2, "/.github/workflows/") {printf "- %s: %s -> %s (%s)\n", $2, $3, $4, $1}')"
+  if [ -z "$moved" ]; then
+    printf '%s@%s\thook-refused: %s\n' "$repo" "$DB_BASE" "$status"; return 1
+  fi
+  mapfile -d '' -t paths < <(git -C "$root" diff --name-only -z "$DB_SHA"; git -C "$root" ls-files -z --others --exclude-standard)
+  for p in "${paths[@]}"; do
+    case "$p" in
+      .github/workflows/*|.github/actions/*) ;;
+      *) printf '%s@%s\thook-refused: unexpected path in a review item: %s\n' "$repo" "$DB_BASE" "${p//[[:cntrl:]]/?}"; return 1 ;;
     esac
-    printf '%s\n' "$line"
   done
-}
+  if [ "${DRY_RUN:-0}" = 1 ]; then
+    printf '%s@%s\twould-bump %s\treview-item: hook %s\n' "$repo" "$DB_BASE" "$DB_N" "$status"; return 0
+  fi
+  [ -n "${GITHUB_RUN_ID:-}" ] && run_link=" (${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-metadatastician/standards}/actions/runs/${GITHUB_RUN_ID})"
+  body="$(bump_body "$DB_ROWS")
 
-# Whether path $1 is covered by the allow-list lines in $2.
-hook_allowed() {
-  local path="$1" pat
-  while IFS= read -r pat; do
-    case "$pat" in
-      */) case "$path" in "$pat"*) return 0 ;; esac ;;
-      *)  [ "$path" = "$pat" ] && return 0 ;;
-    esac
-  done <<< "$2"
-  return 1
+$(hook_review_section "$moved" "$status" "$run_link")"
+  outcome="$(open_branch_pr "$repo" "$DB_BASE" "$DB_SHA" "$root" "$BUMP_PR_BRANCH" "$BUMP_PINS_HEADLINE" "$body" "${paths[@]}")"
+  case "$outcome" in
+    pr-opened*)
+      pr="${outcome#pr-opened #}"; pr="${pr%% *}"
+      if [[ "$pr" =~ ^[0-9]+$ ]] && "$GH_BIN" api -X POST "repos/$repo/issues/$pr/labels" -f "labels[]=$REVIEW_LABEL" --silent 2>/dev/null; then
+        outcome="$outcome labelled $REVIEW_LABEL"
+      else
+        outcome="$outcome (label $REVIEW_LABEL NOT applied)"
+      fi
+      printf '%s@%s\t%s\treview-item: hook %s\n' "$repo" "$DB_BASE" "$outcome" "$status"; return 0 ;;
+  esac
+  printf '%s@%s\t%s\treview-item: hook %s\n' "$repo" "$DB_BASE" "$outcome" "$status"; return 1
 }
 
 # PHASE 3, one repository: result directory $1 (untrusted), token already in
 # GH_TOKEN. Prints "repo@branch<TAB>outcome" and returns 1 when the outcome is a
 # refusal that must fail the run.
 hook_apply_repo() {
-  local def="$1" res="$2" repo base sha pins status prs allow n=0 mode path root size tmode want outcome body
+  local def="$1" res="$2" repo base sha pins status prs allow path root outcome body rc
   local -a paths=() hookpaths=()
   # The deferral row is authoritative; the result row must be byte-identical.
   IFS=$'\t' read -r repo base sha pins < "$def/meta.tsv" || { printf 'unknown\thook-bad-meta\n'; return 1; }
@@ -755,8 +709,9 @@ hook_apply_repo() {
   if ! cmp -s "$def/meta.tsv" "$res/meta.tsv"; then
     printf '%s\thook-result-mismatch: the result row differs from the deferral\n' "$repo"; return 1
   fi
-  status="$(head -c 100 "$res/status" 2>/dev/null)"
-  if [ "$status" != ok ]; then printf '%s\thook-refused: %s\n' "$repo" "${status:-no status}"; return 1; fi
+  # A hook that did not succeed is judged after the re-derivation below: when the
+  # bump moved a reusable-workflow pin it becomes a review item, otherwise a refusal.
+  status="$(hook_status_norm "$(head -c 100 "$res/status" 2>/dev/null)")"
   if ! prs="$("$GH_BIN" api --paginate "repos/$repo/pulls?state=open&per_page=100")"; then
     printf '%s\tapi-error\n' "$repo"; return 1
   fi
@@ -777,45 +732,20 @@ hook_apply_repo() {
   if ! git -C "$root" cat-file -e "$sha:$HOOK_SCRIPT" 2>/dev/null; then
     printf '%s@%s\thook-refused: the default branch has no %s\n' "$repo" "$DB_BASE" "$HOOK_SCRIPT"; rm -rf "$DB_WORK"; return 1
   fi
+  if [ "$status" != ok ]; then
+    hook_review_or_refuse "$repo" "$status" "$root"; rc=$?
+    rm -rf "$DB_WORK"; return "$rc"
+  fi
   # Read the allow-list from the default-branch commit, never from the tree the
   # hook ran in.
   allow="$(git -C "$root" show "$sha:$HOOK_PATHS" 2>/dev/null)" || allow=""
   if ! allow="$(printf '%s\n' "$allow" | hook_allowlist)"; then
     printf '%s@%s\thook-refused: invalid %s\n' "$repo" "$DB_BASE" "$HOOK_PATHS"; rm -rf "$DB_WORK"; return 1
   fi
-  [ -f "$res/changed.nul" ] || : > "$res/changed.nul"
-  while IFS= read -r -d '' mode && IFS= read -r -d '' path; do
-    n=$((n + 1))
-    if [ "$n" -gt "$HOOK_MAX_FILES" ]; then
-      printf '%s@%s\thook-refused: more than %s changed paths\n' "$repo" "$DB_BASE" "$HOOK_MAX_FILES"; rm -rf "$DB_WORK"; return 1
-    fi
-    if ! hook_path_safe "$path" || hook_path_reserved "$path"; then
-      printf '%s@%s\thook-refused: path not allowed: %s\n' "$repo" "$DB_BASE" "${path//[[:cntrl:]]/?}"; rm -rf "$DB_WORK"; return 1
-    fi
-    if [ -z "$allow" ] || ! hook_allowed "$path" "$allow"; then
-      printf '%s@%s\thook-refused: not in %s: %s\n' "$repo" "$DB_BASE" "$HOOK_PATHS" "$path"; rm -rf "$DB_WORK"; return 1
-    fi
-    case "$mode" in
-      100644|100755) ;;
-      000000) printf '%s@%s\thook-refused: deletion: %s\n' "$repo" "$DB_BASE" "$path"; rm -rf "$DB_WORK"; return 1 ;;
-      *) printf '%s@%s\thook-refused: not a regular file (mode %s): %s\n' "$repo" "$DB_BASE" "$mode" "$path"; rm -rf "$DB_WORK"; return 1 ;;
-    esac
-    # The mode cannot be set through createCommitOnBranch: an existing file
-    # keeps its own, and a new file is 100644.
-    tmode="$(git -C "$root" ls-tree "$sha" -- "$path" | awk '{print $1}')"
-    if [ -n "$tmode" ]; then want="$tmode"; else want=100644; fi
-    if [ "$mode" != "$want" ]; then
-      printf '%s@%s\thook-refused: file mode change: %s\n' "$repo" "$DB_BASE" "$path"; rm -rf "$DB_WORK"; return 1
-    fi
-    if [ -L "$res/files" ] || ! plain_file "$res/files" "$path" || ! no_symlink_parents "$root" "$path"; then
-      printf '%s@%s\thook-refused: unreadable or symlinked: %s\n' "$repo" "$DB_BASE" "$path"; rm -rf "$DB_WORK"; return 1
-    fi
-    size="$(stat -c %s "$res/files/$path")"
-    if [ "$size" -gt "$HOOK_MAX_BYTES" ]; then
-      printf '%s@%s\thook-refused: over %s bytes: %s\n' "$repo" "$DB_BASE" "$HOOK_MAX_BYTES" "$path"; rm -rf "$DB_WORK"; return 1
-    fi
-    hookpaths+=("$path")
-  done < "$res/changed.nul"
+  if ! hook_judge_files "$res" "$root" "$sha" "$allow"; then
+    printf '%s@%s\t%s\n' "$repo" "$DB_BASE" "$HOOK_WHY"; rm -rf "$DB_WORK"; return 1
+  fi
+  hookpaths=("${HOOK_ACCEPTED[@]}")
   for path in "${hookpaths[@]}"; do
     if ! { mkdir -p "$root/$(dirname -- "$path")" && cp -- "$res/files/$path" "$root/$path"; }; then
       printf '%s@%s\thook-refused: cannot place: %s\n' "$repo" "$DB_BASE" "$path"; rm -rf "$DB_WORK"; return 1
@@ -886,6 +816,7 @@ hook_apply_main() {
     fi
     export GH_TOKEN="$token"
     line="$(hook_apply_repo "${def%/}" "$res")" || { failed=1; echo "::error::hook-apply: $line"; continue; }
+    case "$line" in *'	review-item:'*) echo "::warning::hook-apply: $line" ;; esac
     printf '%s\n' "$line"
   done
   echo "hook-apply: $n deferral(s) examined"
