@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: MPL-2.0
+# Estate Guix CI image: the official GNU Guix binary release on a pinned
+# Debian base, for `container:` jobs that run `guix time-machine -C channels.scm`.
+# Built by .github/workflows/guix-ci-image.yml; its pins are recorded in
+# 3-practice/provisioning/provisioning-standard_praxis.deed (:guix-ci-*) and
+# checked by scripts/check-guix-ci-image-pin.sh. Change a pin there and here
+# together; the check fails if they disagree.
+#
+# Trust roots, all pinned: the base image digest; the Guix release tarball
+# (sha256 and OpenPGP signature against ONE pinned signer fingerprint);
+# the two Guix substitute-server keys (sha256).
+# Not reproducible: apt installs current Debian packages at build time. The
+# published digest, not a rebuild, is what consumers pin.
+
+ARG BASE=docker.io/library/debian:trixie-20261104-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+
+FROM ${BASE} AS verify
+ARG GUIX_VERSION=1.5.0
+ARG GUIX_ARCH=x86_64-linux
+ARG GUIX_SHA256=aa41025489c5061543e9c48873eaa829b900b2da75d40f9648913622f5f47817
+ARG GUIX_SIGNING_FPR=A28BF40C3E551372662D14F741AAE7DCCA3D8351
+ARG SUBST_KEY_CI_SHA256=0f7e51614eac75353196b650e73b7b5eeee59824b0f78935da0d6717ddd1792f
+ARG SUBST_KEY_BORDEAUX_SHA256=2787b56a1a8682853819fdd457773247040d3893ec8f255bd71093281cabf533
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl gnupg xz-utils \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /verify
+COPY guix-release-signer.asc ./
+RUN set -eu; \
+    export GNUPGHOME="$(mktemp -d)"; chmod 700 "$GNUPGHOME"; \
+    gpg --batch --import guix-release-signer.asc; \
+    # exactly one primary key, and it is the pinned fingerprint
+    pubs=$(gpg --batch --with-colons --list-keys | awk -F: '$1=="pub"{n++} END{print n+0}'); \
+    [ "$pubs" = 1 ] || { echo "signer file must hold exactly one primary key, has $pubs" >&2; exit 1; }; \
+    fpr=$(gpg --batch --with-colons --fingerprint | awk -F: '$1=="fpr"{print $10; exit}'); \
+    [ "$fpr" = "$GUIX_SIGNING_FPR" ] || { echo "signer fingerprint $fpr is not the pinned $GUIX_SIGNING_FPR" >&2; exit 1; }; \
+    f="guix-binary-${GUIX_VERSION}.${GUIX_ARCH}.tar.xz"; \
+    curl -fsSLO "https://ftp.gnu.org/gnu/guix/$f"; \
+    curl -fsSLO "https://ftp.gnu.org/gnu/guix/$f.sig"; \
+    echo "${GUIX_SHA256}  $f" | sha256sum -c -; \
+    status=$(gpg --batch --status-fd 1 --verify "$f.sig" "$f" 2>/dev/null || true); \
+    case "$status" in *"VALIDSIG ${GUIX_SIGNING_FPR} "*) ;; *) echo "no valid signature by ${GUIX_SIGNING_FPR}" >&2; exit 1 ;; esac; \
+    mkdir /guix-root; tar -xJf "$f" -C /guix-root; \
+    k=$(find /guix-root/gnu/store -path '*-guix-*/share/guix' -type d | head -n 1); \
+    [ -n "$k" ] || { echo "no share/guix in the tarball" >&2; exit 1; }; \
+    mkdir /substitute-keys; \
+    cp "$k/ci.guix.gnu.org.pub" "$k/bordeaux.guix.gnu.org.pub" /substitute-keys/; \
+    echo "${SUBST_KEY_CI_SHA256}  /substitute-keys/ci.guix.gnu.org.pub" | sha256sum -c -; \
+    echo "${SUBST_KEY_BORDEAUX_SHA256}  /substitute-keys/bordeaux.guix.gnu.org.pub" | sha256sum -c -
+
+FROM ${BASE}
+ARG GUIX_VERSION=1.5.0
+LABEL org.opencontainers.image.title="guix-ci" \
+      org.opencontainers.image.description="Official GNU Guix binary release for CI container jobs (estate image)." \
+      org.opencontainers.image.source="https://github.com/metadatastician/standards" \
+      org.opencontainers.image.licenses="MPL-2.0" \
+      org.opencontainers.image.version="guix-${GUIX_VERSION}"
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates git \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --system guixbuild \
+ && for i in 01 02 03 04 05 06 07 08 09 10; do \
+      useradd --system -g guixbuild -G guixbuild -d /var/empty -s /usr/sbin/nologin \
+        -c "Guix build user $i" "guixbuilder$i"; \
+    done
+COPY --from=verify /guix-root/gnu /gnu
+COPY --from=verify /guix-root/var /var
+COPY --from=verify /substitute-keys /usr/local/share/guix-ci/substitute-keys
+COPY --chmod=0755 guix-ci-daemon /usr/local/bin/guix-ci-daemon
+ENV GUIX_PROFILE=/var/guix/profiles/per-user/root/current-guix \
+    GUIX_LOCPATH=/var/guix/profiles/per-user/root/current-guix/lib/locale \
+    LC_ALL=C.UTF-8 \
+    PATH=/var/guix/profiles/per-user/root/current-guix/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# Only the two official substitute servers are authorised.
+RUN guix archive --authorize < /usr/local/share/guix-ci/substitute-keys/ci.guix.gnu.org.pub \
+ && guix archive --authorize < /usr/local/share/guix-ci/substitute-keys/bordeaux.guix.gnu.org.pub \
+ && guix --version
+CMD ["bash"]
