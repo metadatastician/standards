@@ -12,8 +12,12 @@
 # action pins to their latest release and rewrite actions.lock IN THE SAME
 # COMMIT, so the two cannot disagree. One PR per repository from
 # chore/bump-action-pins. Holds live in config/settings/actions-bump-holds.txt.
-# First-party refs (hyperpolymath, metadatastician, catachresis-colloquium)
-# are not touched here: apply-workflow-pins re-points those.
+# First-party ACTION refs (hyperpolymath, metadatastician, catachresis-colloquium)
+# are not touched here. First-party REUSABLE-WORKFLOW pins with no comment move
+# to the head of their default branch, fast-forward only (owner ruling
+# 2026-12-01); standards pins stay with apply-workflow-pins. A repository that
+# attests its reusable sources re-attests the move in its post-pin-bump hook, or
+# gets the bump as a labelled review item (3-practice/ACTION-PINS-APPLIER.adoc).
 # Logic, guards and the reasoning: scripts/bump-action-pins.sh and
 # scripts/regen-dependabot-locks.sh.
 #

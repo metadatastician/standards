@@ -97,5 +97,85 @@ expect "an action or comment outside the strict grammar is unparsed, never inter
 expect "a second run changes nothing" "0" "$(bash "$TARGET" "$D" | grep -c '	bumped$')"
 bash "$TARGET" "$WORK/none" >/dev/null 2>&1; expect "a directory with no .github is an error" 2 "$?"
 
+# === first-party reusable workflows ==========================================
+B=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+C=cccccccccccccccccccccccccccccccccccccccc
+cat > "$WORK/gh" <<STUB
+#!/usr/bin/env bash
+echo "\$*" >> "\$GH_LOG"
+case "\$2" in
+  repos/hyperpolymath/hyp|repos/hyperpolymath/div|repos/hyperpolymath/gone|repos/hyperpolymath/same|repos/hyperpolymath/heldrepo) echo main ;;
+  repos/hyperpolymath/hyp/commits/main|repos/hyperpolymath/div/commits/main|repos/hyperpolymath/gone/commits/main|repos/hyperpolymath/heldrepo/commits/main) echo $B ;;
+  repos/hyperpolymath/same/commits/main) echo $A ;;
+  repos/hyperpolymath/hyp/compare/$A...$B|repos/hyperpolymath/gone/compare/$A...$B) echo ahead ;;
+  repos/hyperpolymath/hyp/compare/$C...$B) echo identical ;;
+  repos/hyperpolymath/div/compare/$A...$B) echo diverged ;;
+  "repos/hyperpolymath/hyp/contents/.github/workflows/check.yml?ref=$B"|"repos/hyperpolymath/hyp/contents/.github/workflows/other.yaml?ref=$B") echo file ;;
+  *) exit 1 ;;
+esac
+STUB
+chmod +x "$WORK/gh"; : > "$GH_LOG"
+echo 'hyperpolymath/heldrepo' >> "$WORK/holds"
+R="$WORK/reuse"; mkdir -p "$R/.github/workflows"
+cat > "$R/.github/workflows/a.yml" <<YML
+jobs:
+  one:
+    uses: hyperpolymath/hyp/.github/workflows/check.yml@$A
+  two:
+    uses: "hyperpolymath/hyp/.github/workflows/check.yml@$A"
+  three:
+    uses: hyperpolymath/hyp/.github/workflows/other.yaml@$A
+  four:
+    uses: hyperpolymath/hyp/.github/workflows/check.yml@$C
+  div:
+    uses: hyperpolymath/div/.github/workflows/check.yml@$A
+  gone:
+    uses: hyperpolymath/gone/.github/workflows/check.yml@$A
+  same:
+    uses: hyperpolymath/same/.github/workflows/check.yml@$A
+  std:
+    uses: metadatastician/standards/.github/workflows/governance-reusable.yml@$A
+  stdold:
+    uses: Hyperpolymath/Standards/.github/workflows/governance-reusable.yml@$A
+  held:
+    uses: hyperpolymath/heldrepo/.github/workflows/check.yml@$A
+  third:
+    uses: foo/bar/.github/workflows/x.yml@$A
+  commented:
+    uses: hyperpolymath/hyp/.github/workflows/check.yml@$A # v1
+  trailing:
+    uses: hyperpolymath/hyp/.github/workflows/check.yml@$A  extra
+YML
+cp "$R/.github/workflows/a.yml" "$WORK/a.orig"
+rows="$(bash "$TARGET" "$R")"; rc=$?
+W="$R/.github/workflows/a.yml"
+rv() { printf '%s\n' "$rows" | awk -F'\t' -v a="$1" -v o="$2" '$2==a && $3==o{print $5}' | sort -u | paste -sd, -; }
+expect "reusable: exits 0" 0 "$rc"
+expect "reusable: a fast-forward pin is bumped to the default-branch head" "bumped,first-party" "$(rv hyperpolymath/hyp/.github/workflows/check.yml "${A:0:12}")"
+expect "…both callers (bare and quoted) carry the head" 2 "$(grep -c "hyperpolymath/hyp/.github/workflows/check.yml@$B\"\?\$" "$W")"
+expect "…the quoted form keeps its quotes" 1 "$(grep -c "\"hyperpolymath/hyp/.github/workflows/check.yml@$B\"" "$W")"
+expect "…another file of the same repository moves too (.yaml)" 1 "$(grep -c "other.yaml@$B" "$W")"
+expect "a pin whose compare is identical is current" current "$(rv hyperpolymath/hyp/.github/workflows/check.yml "${C:0:12}")"
+expect "…and is left alone" 1 "$(grep -c "check.yml@$C" "$W")"
+expect "a pin that is not behind the head is diverged, never moved" diverged "$(rv hyperpolymath/div/.github/workflows/check.yml "${A:0:12}")"
+expect "a file gone at the head is path-missing, never moved" path-missing "$(rv hyperpolymath/gone/.github/workflows/check.yml "${A:0:12}")"
+expect "a pin already at the head is current" current "$(rv hyperpolymath/same/.github/workflows/check.yml "${A:0:12}")"
+expect "a held repository is held" held "$(rv hyperpolymath/heldrepo/.github/workflows/check.yml "${A:0:12}")"
+expect "standards pins (either owner, any case) get no row from this pass" 0 "$(printf '%s\n' "$rows" | grep -ci 'standards')"
+expect "a third-party reusable ref without a comment gets no row" 0 "$(printf '%s\n' "$rows" | grep -c 'foo/bar')"
+expect "a commented first-party pin is still reported first-party, not moved" first-party "$(rv hyperpolymath/hyp/.github/workflows/check.yml "${A:0:12}" | tr ',' '\n' | grep -x first-party)"
+expect "…its line keeps the old pin" 1 "$(grep -c "check.yml@$A # v1" "$W")"
+expect "a line with anything after the ref is not moved" 1 "$(grep -c "check.yml@$A  extra" "$W")"
+expect "exactly three lines changed" 3 "$(diff "$WORK/a.orig" "$W" | grep -c '^>')"
+expect "one head lookup per repository" 1 "$(grep -c '^api repos/hyperpolymath/hyp/commits/main' "$GH_LOG")"
+expect "the standards repository is never looked up" 0 "$(grep -ci 'standards' "$GH_LOG")"
+expect "a second run moves nothing" 0 "$(bash "$TARGET" "$R" | grep -c '	bumped$')"
+cp "$WORK/a.orig" "$W"
+expect "BUMP_FIRST_PARTY_REUSABLE=0 turns the pass off" 0 "$(BUMP_FIRST_PARTY_REUSABLE=0 bash "$TARGET" "$R" | grep -c "	bumped\$")"
+expect "…and changes nothing" "" "$(diff "$WORK/a.orig" "$W")"
+printf '#!/usr/bin/env bash\nexit 1\n' > "$WORK/gh"
+expect "an unreadable head is unresolved and moves nothing" unresolved "$(bash "$TARGET" "$R" | awk -F'\t' '$2=="hyperpolymath/hyp/.github/workflows/other.yaml"{print $5}')"
+expect "…the file is unchanged" "" "$(diff "$WORK/a.orig" "$W")"
+
 echo; echo "Total: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

@@ -54,12 +54,131 @@ checkout, and commits the lot in one Verified commit on the same
 `chore/bump-action-pins` PR.
 |===
 
+== Reusable-workflow pins and their attestation
+
+Owner ruling 2026-12-01, which extends "single pin writer". It closes the gap
+behind hyperpolymath/gitbot-fleet#698 and #707: Dependabot moved a pinned
+reusable workflow twice, nothing re-attested it, and the required
+'Pinned source closure' job went red with `SOURCE-ACTIVE-MISSING`.
+
+=== Who moves which pin
+
+[cols="2,2,3"]
+|===
+| Pin | Writer | Target
+
+| third-party action or reusable workflow, `# vX` comment
+| this applier (`bump-action-pins.sh`)
+| the latest release
+
+| first-party reusable workflow (`owner/repo/.github/workflows/F.yml@sha`), no comment, not standards
+| this applier (`bump-action-pins.sh`, second pass)
+| the head of the callee's default branch, fast-forward only
+
+| `metadatastician/standards` (or the former `hyperpolymath/standards`) reusable workflow
+| `apply-workflow-pins`
+| the standards target commit
+
+| first-party action, or a first-party pin with a comment
+| nobody (reported `first-party`)
+| -
+|===
+
+The first-party reusable pass moves nothing it cannot justify. A pin whose
+default-branch head is not `ahead` of it on the compare API (another branch, or
+a rewritten history) is reported `diverged`. A workflow file missing at the head
+is reported `path-missing`. An unreadable head is reported `unresolved`. A line
+with anything after the ref is not read. Holds apply as for third-party pins.
+`BUMP_FIRST_PARTY_REUSABLE=0` turns the pass off, and `REUSABLE_EXCLUDE` names
+the repositories it never moves.
+
+=== Where the re-attestation lives: in the consumer repository
+
+The attestation (gitbot-fleet's `scripts/lib/pinned-reusable-sources.json` and
+`scripts/lib/lock-closure-receipts.tsv`) is the consumer's own data, with the
+consumer's own schema and audit (`scripts/audit-pinned-reusable-sources.sh`). So
+the tool that rewrites it lives in the consumer, as its post-pin-bump hook
+(gitbot-fleet `scripts/post-pin-bump.sh`, gitbot-fleet#717). Standards owns only
+the mechanism: running the hook without a token, and judging its result. A shared
+re-attest tool in standards was rejected for three reasons. It would have to know
+every consumer's schema. It would drift from the consumer's audit. And it would
+duplicate a hook that already exists and is tested. The ported #696 script
+(`reattest-pinned-source.sh`) is superseded by that hook, which covers more:
+group moves, lock records, chained moves, restore on failure, and an allow-list.
+
+=== Fail closed: a changed workflow file is a review item
+
+The hook re-attests only a *pin-only* move: the called file is byte-identical at
+the new commit (same blob, same sha256, same direct edges). Anything else it
+refuses, and then the derived files in the hook result are stale. Phase 3 judges
+that case as follows.
+
+* *The bump moved a reusable-workflow pin* (a `bumped` row whose action names
+  `/.github/workflows/`). The refusal is the expected answer for a workflow that
+  changed, so the bump is still proposed: the workflows and the lock *only*,
+  nothing the hook wrote. The PR has a "Review item: reusable-workflow source NOT
+  re-attested" section listing the moved pins and the hook status, and it carries
+  the label `needs-source-review` (`REVIEW_LABEL`). Its source-closure check stays
+  red until a person reviews the new source and its `uses:` edges and attests
+  them by hand. The outcome is `review-item: hook <status>`, with a `::warning::`;
+  the run does not fail. The hook's own output never reaches the PR body. It is in
+  the `hook-result` artifact.
+* *No reusable-workflow pin moved.* The hook failed on a bump it should have
+  handled, so the bump is refused as before (below).
+
+Nothing in a review item is attested, automatically or otherwise. Every integrity
+check still runs first: a result that does not match its deferral, a stale head
+or stale pins, an open bump PR, or a failed re-derivation is a refusal, review
+item or not. The status a hook phase reports is untrusted. Only the forms
+hook-prepare writes (`hook-failed rc=N`, `hook-timeout`, `hook-error`,
+`no-hook`) are kept, and anything else reads as `unrecognised status`.
+
+=== Evidence
+
+The tests are offline. `scripts/tests/bump-action-pins-test.sh` covers the
+reusable pass: the move, the quoted form, `.yaml`, `current`/`identical`,
+`diverged`, `path-missing`, `held`, the standards exclusion in either owner and
+any case, commented and trailing lines, one lookup per repository, idempotence,
+the off switch and `unresolved`. `scripts/tests/post-pin-bump-hook-test.sh`
+covers review items: a refused hook, a timed-out hook, a label failure, a forged
+status, a stale head, a mismatched result row, `DRY_RUN`, and a hook that did
+re-attest.
+
+An empirical replay was run on 2026-12-01 against real gitbot-fleet history, with
+`gh` stubbed only for the head lookup. Each case ran the new
+`bump-action-pins.sh` and then gitbot-fleet's own `scripts/post-pin-bump.sh` in
+fetch mode, with the current hook tooling laid over the old tree.
+
+* `hypatia` b93f0615 to 29a9e4a8 (#686): the bump matched Dependabot's line, and
+  the hook's manifest and receipts were byte-identical to the hand fix #698.
+* `hypatia` 29a9e4a8 to f2c06048 (#699): the bump was byte-identical to #699, and
+  the hook output was byte-identical to #707.
+* A forced move to aa621fd1, where `credential-read-check.yml` differs: the hook
+  refused with `SOURCE-BLOB` and wrote nothing. In the applier that is the review
+  item above.
+
+Not yet proved: a live `workflow_dispatch` run of the applier on gitbot-fleet.
+The first scheduled run after merge is that test.
+
+=== Still open
+
+* `apply-workflow-pins` moves the standards pins that gitbot-fleet also attests
+  (four active sources), and it has no hook phase. Until it gets one, a standards
+  re-point there leaves the attestation stale. The plan is the same three phases,
+  reusing `hook_prepare`, with the same review-item rule, in a follow-up change.
+* The cadence is weekly, with no "content changed" filter. A pin-only move is
+  churn, re-attested automatically. An alternative, recorded but not adopted,
+  is to attest by content (repository, path, blob, sha256, edges) and derive the
+  commit from the callers at audit time. A pin-only move would then need no write
+  at all. That is a gitbot-fleet data-model change.
+
 == What hook-apply refuses
 
 Every refusal is loud: the outcome is named in the log and the run fails. A
-refusal commits nothing at all, not even the plain bump.
+refusal commits nothing at all, not even the plain bump. The one exception is the
+review item above, which commits the bump without any hook file.
 
-* a hook that failed or timed out (`hook-refused: hook-failed rc=N`, `hook-timeout`);
+* a hook that failed or timed out (`hook-refused: hook-failed rc=N`, `hook-timeout`), when no reusable-workflow pin moved;
 * a result whose row differs from its deferral (`hook-result-mismatch`), a deferral with no result (`hook-result-missing`), a result no deferral asked for (`hook-result-extra`);
 * a bump PR that is already open (`bump-pr-open`) or a re-derivation that fails: the hook result is not applied, and the run fails rather than skipping quietly;
 * a malformed deferral row (`hook-bad-meta`);

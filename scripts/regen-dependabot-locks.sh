@@ -348,6 +348,8 @@ HOOK_PATHS=".github/post-pin-bump.paths"
 HOOK_TIMEOUT="${HOOK_TIMEOUT:-300}"
 HOOK_MAX_FILES=200
 HOOK_MAX_BYTES=1048576
+# Label put on a bump PR whose reusable-workflow move the hook did not re-attest.
+REVIEW_LABEL="${REVIEW_LABEL:-needs-source-review}"
 
 # Hash of every file under .github/workflows and .github/actions in checkout $1:
 # what the bump and the lock decided, so hook-apply can tell a stale hook result
@@ -452,7 +454,11 @@ bump_main() {
 
 # The PR body for the bump rows $1 (TSV from bump-action-pins.sh).
 bump_body() {
-  printf '%s\n\n%s' "Third-party action pins moved to their latest release, and actions.lock rewritten in the same commit by the single-writer applier (scripts/bump-action-pins.sh and scripts/regen-dependabot-locks.sh, BUMP_PINS=1, in metadatastician/standards). Verified with update-actions-lock.sh --verify-local, check-lock-sync.sh and check-lock-pin-contract.sh where the repository has a lock." \
+  local lead="Third-party action pins moved to their latest release"
+  if printf '%s\n' "$1" | awk -F'\t' '$5=="bumped" && index($2, "/.github/workflows/") {f=1} END {exit !f}'; then
+    lead="Action pins moved: third-party pins to their latest release, first-party reusable-workflow pins to the head of their default branch (fast-forward only)"
+  fi
+  printf '%s\n\n%s' "$lead, and actions.lock rewritten in the same commit by the single-writer applier (scripts/bump-action-pins.sh and scripts/regen-dependabot-locks.sh, BUMP_PINS=1, in metadatastician/standards). Verified with update-actions-lock.sh --verify-local, check-lock-sync.sh and check-lock-pin-contract.sh where the repository has a lock." \
     "$(printf '%s\n' "$1" | awk -F'\t' '$5=="bumped"{printf "- %s: %s -> %s (%s)\n", $2, $3, $4, $1}' | head -n 40)"
 }
 
@@ -740,11 +746,63 @@ hook_allowed() {
   return 1
 }
 
+# PHASE 3, a hook that did not succeed (status $2, already reduced to a known
+# form), for repo $1 whose bump was re-derived in checkout $3 ($DB_* set). The
+# hook's derived files are stale, so NOTHING the hook wrote is used.
+#   * When the bump moved a reusable-workflow pin, the hook's refusal is the
+#     expected answer for a workflow file that CHANGED at the new commit: the
+#     repository attests only a pin-only move. The bump is still proposed, with
+#     the workflows and the lock only, as a REVIEW ITEM: the PR names the moved
+#     pins, says the attestation was not regenerated, and carries $REVIEW_LABEL.
+#     A person reviews the new source and attests it by hand. Never attested here.
+#   * Otherwise the hook failed for a bump it should have handled: refused, as
+#     before, and nothing is committed.
+# Prints "repo@branch<TAB>outcome"; returns 1 on a refusal or a failed PR.
+hook_review_or_refuse() {
+  local repo="$1" status="$2" root="$3" moved body outcome pr run_link="" p
+  local -a paths=()
+  moved="$(printf '%s\n' "$DB_ROWS" | awk -F'\t' '$5=="bumped" && index($2, "/.github/workflows/") {printf "- %s: %s -> %s (%s)\n", $2, $3, $4, $1}')"
+  if [ -z "$moved" ]; then
+    printf '%s@%s\thook-refused: %s\n' "$repo" "$DB_BASE" "$status"; return 1
+  fi
+  mapfile -d '' -t paths < <(git -C "$root" diff --name-only -z "$DB_SHA"; git -C "$root" ls-files -z --others --exclude-standard)
+  for p in "${paths[@]}"; do
+    case "$p" in
+      .github/workflows/*|.github/actions/*) ;;
+      *) printf '%s@%s\thook-refused: unexpected path in a review item: %s\n' "$repo" "$DB_BASE" "${p//[[:cntrl:]]/?}"; return 1 ;;
+    esac
+  done
+  if [ "${DRY_RUN:-0}" = 1 ]; then
+    printf '%s@%s\twould-bump %s\treview-item: hook %s\n' "$repo" "$DB_BASE" "$DB_N" "$status"; return 0
+  fi
+  [ -n "${GITHUB_RUN_ID:-}" ] && run_link=" (${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-metadatastician/standards}/actions/runs/${GITHUB_RUN_ID})"
+  body="$(bump_body "$DB_ROWS")
+
+Review item: reusable-workflow source NOT re-attested
+
+This bump moves these reusable-workflow pins:
+$moved
+
+This repository's $HOOK_SCRIPT did not re-attest them (hook status: $status), so no file it derives is in this PR. The applier never attests a workflow file that changed: a person reviews the called workflow at the new commit, and its own \`uses:\` edges, then updates the attestation by hand (in gitbot-fleet: scripts/lib/pinned-reusable-sources.json and scripts/lib/lock-closure-receipts.tsv). Until then this repository's source-closure check is expected to fail. The hook's log is in the hook-result artifact of the applier run$run_link."
+  outcome="$(open_branch_pr "$repo" "$DB_BASE" "$DB_SHA" "$root" "$BUMP_PR_BRANCH" "$BUMP_PINS_HEADLINE" "$body" "${paths[@]}")"
+  case "$outcome" in
+    pr-opened*)
+      pr="${outcome#pr-opened #}"; pr="${pr%% *}"
+      if [[ "$pr" =~ ^[0-9]+$ ]] && "$GH_BIN" api -X POST "repos/$repo/issues/$pr/labels" -f "labels[]=$REVIEW_LABEL" --silent 2>/dev/null; then
+        outcome="$outcome labelled $REVIEW_LABEL"
+      else
+        outcome="$outcome (label $REVIEW_LABEL NOT applied)"
+      fi
+      printf '%s@%s\t%s\treview-item: hook %s\n' "$repo" "$DB_BASE" "$outcome" "$status"; return 0 ;;
+  esac
+  printf '%s@%s\t%s\treview-item: hook %s\n' "$repo" "$DB_BASE" "$outcome" "$status"; return 1
+}
+
 # PHASE 3, one repository: result directory $1 (untrusted), token already in
 # GH_TOKEN. Prints "repo@branch<TAB>outcome" and returns 1 when the outcome is a
 # refusal that must fail the run.
 hook_apply_repo() {
-  local def="$1" res="$2" repo base sha pins status prs allow n=0 mode path root size tmode want outcome body
+  local def="$1" res="$2" repo base sha pins status prs allow n=0 mode path root size tmode want outcome body rc
   local -a paths=() hookpaths=()
   # The deferral row is authoritative; the result row must be byte-identical.
   IFS=$'\t' read -r repo base sha pins < "$def/meta.tsv" || { printf 'unknown\thook-bad-meta\n'; return 1; }
@@ -756,7 +814,15 @@ hook_apply_repo() {
     printf '%s\thook-result-mismatch: the result row differs from the deferral\n' "$repo"; return 1
   fi
   status="$(head -c 100 "$res/status" 2>/dev/null)"
-  if [ "$status" != ok ]; then printf '%s\thook-refused: %s\n' "$repo" "${status:-no status}"; return 1; fi
+  # A hook that did not succeed is judged after the re-derivation below: when the
+  # bump moved a reusable-workflow pin it becomes a review item, otherwise a refusal.
+  # The status is untrusted text; only the forms hook-prepare writes are kept.
+  case "$status" in
+    ok|hook-timeout|hook-error|no-hook) ;;
+    'hook-failed rc='*) [[ "$status" =~ ^hook-failed\ rc=[0-9]{1,3}$ ]] || status='unrecognised status' ;;
+    '') status='no status' ;;
+    *) status='unrecognised status' ;;
+  esac
   if ! prs="$("$GH_BIN" api --paginate "repos/$repo/pulls?state=open&per_page=100")"; then
     printf '%s\tapi-error\n' "$repo"; return 1
   fi
@@ -776,6 +842,10 @@ hook_apply_repo() {
   fi
   if ! git -C "$root" cat-file -e "$sha:$HOOK_SCRIPT" 2>/dev/null; then
     printf '%s@%s\thook-refused: the default branch has no %s\n' "$repo" "$DB_BASE" "$HOOK_SCRIPT"; rm -rf "$DB_WORK"; return 1
+  fi
+  if [ "$status" != ok ]; then
+    hook_review_or_refuse "$repo" "$status" "$root"; rc=$?
+    rm -rf "$DB_WORK"; return "$rc"
   fi
   # Read the allow-list from the default-branch commit, never from the tree the
   # hook ran in.
@@ -886,6 +956,7 @@ hook_apply_main() {
     fi
     export GH_TOKEN="$token"
     line="$(hook_apply_repo "${def%/}" "$res")" || { failed=1; echo "::error::hook-apply: $line"; continue; }
+    case "$line" in *'	review-item:'*) echo "::warning::hook-apply: $line" ;; esac
     printf '%s\n' "$line"
   done
   echo "hook-apply: $n deferral(s) examined"
