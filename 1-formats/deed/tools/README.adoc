@@ -669,7 +669,9 @@ raised for it.
 
 *Running it locally.* Put two things on `PATH`: `bun`, and an `affinescript`
 compiler that supports `compile --bun-esm` (or point
-`AFFINESCRIPT=/path/to/affinescript` at one). Then:
+`AFFINESCRIPT=/path/to/affinescript` at one). If that compiler is a checkout or
+build tree rather than an installed copy, also set `AFFINESCRIPT_STDLIB` to its
+`stdlib/` directory, or the printer fails with "undefined module: prelude". Then:
 
     just deed-fmt --check path/to/x_chora.deed    # exit 1 if the file would change
     just deed-fmt --write path/to/x_chora.deed    # rewrite in place
