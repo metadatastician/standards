@@ -106,14 +106,16 @@ A failed assertion stops the run with its message and exit 1. (On the Bun
 target a `catch` cannot read a panic's message, and `stdlib/testing.affine`
 keeps `TestCase` private, so the suite does not collect failures.)
 
-Dependencies sit behind one function each, to be swapped when the sibling
-AffineScript work lands: `octets` (UTF-8 length, counted from UTF-16 code units
-until the octet builtin exists), `lint_ast` (runs `deed_lint.js --ast-json` on a
-copy in a `mktemp -d` directory, under the input's basename, since the linter
-dispatches on it) and `linter_path` (`$DEED_LINT`, else the nearest
-`deed_lint.js` or `1-formats/deed/tools/deed_lint.js` above the bundle, so a
-bundle in `tools/out/` and one in the tool lane's `<repo>/out/deed_fmt/` both
-find it).
+Octets are counted with the compiler's `utf8_byte_length` (affinescript#829),
+which fails loudly on a string that is not a sequence of Unicode scalar values.
+A file read from disk is always one, and the tokenizer splits only at ASCII
+delimiters. Files and arguments use the typed Bun host surface (affinescript#828:
+`bun_read_text_file`, `bun_write_text_file`, `bun_path_exists`, `bun_args`). The
+linter sits behind `lint_ast` (runs `deed_lint.js --ast-json` on a copy in a
+`mktemp -d` directory, under the input's basename, since the linter dispatches
+on it) and `linter_path` (`$DEED_LINT`, else the nearest `deed_lint.js` or
+`1-formats/deed/tools/deed_lint.js` above the bundle, so a bundle in
+`tools/out/` and one in the tool lane's `<repo>/out/deed_fmt/` both find it).
 
 Deviations from the reference:
 
@@ -680,8 +682,9 @@ compiler that supports `compile --bun-esm` (or point
 `*/out/*`, so generated JS is never committed and never counted as authored.
 
 *CI.* The `AffineScript Verify` job of `.github/workflows/affinescript-verify.yml` builds
-the compiler at `TOOL_LANE_COMPILER_REF` (one variable, separate from
-`COMPILER_REF` because that pin predates `--bun-esm`). It compiles
+the compiler at `TOOL_LANE_COMPILER_REF` (the workflow's only compiler pin;
+it needs a compiler with `--bun-esm`, `utf8_byte_length` and the typed Bun host
+I/O). It compiles
 `deed_fmt.affine` and `deed_fmt_test.affine` with `--bun-esm`, runs the tests
 under bun, and runs the golden check: the wrapped clause of
 `fixtures/fmt/template-wrap_chora.deed` is joined back into one over-long line,

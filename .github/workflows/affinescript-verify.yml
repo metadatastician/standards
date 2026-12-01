@@ -51,10 +51,10 @@ permissions:
 env:
   LEGACY_BLOCKING: "false"
   COMPILER_REPO: hyperpolymath/affinescript
-  # The ONLY compiler pin. Bump this single SHA to take in affinescript's
-  # Unicode/UTF-8 string APIs and typed Bun host I/O once they merge
-  # (affinescript#828, #829).
-  TOOL_LANE_COMPILER_REF: ee211d30213148128c15f5f152e4923a7b1a0682
+  # The ONLY compiler pin: affinescript main at 4a55253 (2026-12-01), which
+  # carries the UTF-8 string APIs (#829) and typed Bun host I/O (#828) that
+  # deed_fmt uses. Bump this single SHA to take in later compiler changes.
+  TOOL_LANE_COMPILER_REF: 4a55253703e13a96a768656a7ed548919c341261
 
 jobs:
   verify:

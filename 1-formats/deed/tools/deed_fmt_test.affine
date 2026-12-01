@@ -9,14 +9,12 @@
 // assertion's message and exit status 1 (see README.adoc).
 
 use prelude::{ Option, Some, None, Result, Ok, Err };
-use Bun::{ RunResult, bun_run_capture, bun_stdout_write, bun_exit };
+use Bun::{ RunResult, bun_run_capture, bun_stdout_write, bun_exit, bun_read_text_file, bun_write_text_file };
 use testing::{ assert, assert_eq, assert_gt, assert_le, assert_str_contains };
-use deed_fmt::{ Kind, Hdr, Nl, Ws, Cmt, Tok, Fail, Lint, Fmt, octets, tokenize, reflow, format,
+use deed_fmt::{ Kind, Hdr, Nl, Ws, Cmt, Tok, Fail, Lint, Fmt, tokenize, reflow, format,
                 format_in, lint_ast, comments_of, linter_path, basename, run,
                 MAX_LINE_OCTETS, SOFT_WIDTH };
 
-extern fn readTextFile(path: String) -> String;
-extern fn writeTextFile(path: String, content: String) -> Int;
 extern fn removePath(path: String) -> Int;
 extern fn arrayPush<T>(xs: [T], x: T) -> [T];
 
@@ -77,7 +75,7 @@ fn strip_cr(s: String) -> String {
 /// The longest line, in octets (a trailing CR does not count).
 fn max_line(t: String) -> Int {
   let mut m = 0;
-  for l in lines_of(t) { let o = octets(strip_cr(l)); if o > m { m = o; } }
+  for l in lines_of(t) { let o = utf8_byte_length(strip_cr(l)); if o > m { m = o; } }
   m
 }
 
@@ -140,20 +138,17 @@ fn drop_dir(d: String) -> () {
 }
 
 // ============================================================================
-// UTF-8 octets (dependency 1)
+// UTF-8 octets (utf8_byte_length, affinescript#829)
 // ============================================================================
 
 fn test_octets() -> () {
-  assert_eq(octets(""), 0, "empty");
-  assert_eq(octets("a"), 1, "ASCII");
-  assert_eq(octets("é"), 2, "U+00E9 is 2 octets");
-  assert_eq(octets("漢"), 3, "U+6F22 is 3 octets");
-  assert_eq(octets("🦜"), 4, "U+1F99C (a surrogate pair) is 4 octets");
-  assert_eq(octets("aé漢🦜"), 10, "mixed");
-  // string_sub counts UTF-16 units on the Bun target today, so this is the
-  // high surrogate of 🦜 alone.
-  assert_eq(octets(string_sub("🦜", 0, 1)), 3, "a lone surrogate encodes as U+FFFD, 3 octets");
-  ok("octets: UTF-8 length of é, 漢, 🦜 and a lone surrogate");
+  assert_eq(utf8_byte_length(""), 0, "empty");
+  assert_eq(utf8_byte_length("a"), 1, "ASCII");
+  assert_eq(utf8_byte_length("é"), 2, "U+00E9 is 2 octets");
+  assert_eq(utf8_byte_length("漢"), 3, "U+6F22 is 3 octets");
+  assert_eq(utf8_byte_length("🦜"), 4, "U+1F99C (a surrogate pair) is 4 octets");
+  assert_eq(utf8_byte_length("aé漢🦜"), 10, "mixed");
+  ok("octets: UTF-8 length of é, 漢 and 🦜");
 }
 
 /// A non-ASCII string near the limit: the line limit is octets, not characters.
@@ -165,7 +160,7 @@ fn test_octets_decide(dir: String) -> () {
   let line = "(repo-deed :schema-version \"1.0.0\" (c " ++ join(vals, " ") ++ "))";
   // 5 × 82 characters is well under 998, but 5 × 242 octets is over it.
   assert(len(line) < MAX_LINE_OCTETS, "the line is under the limit in UTF-16 units");
-  assert_gt(octets(line), MAX_LINE_OCTETS, "the line is over the limit in octets");
+  assert_gt(utf8_byte_length(line), MAX_LINE_OCTETS, "the line is over the limit in octets");
   let out = unwrap(format_in(dir, H ++ line ++ "\n", NAME), "non-ASCII line");
   assert_le(max_line(out), MAX_LINE_OCTETS, "every line fits in octets");
   ok("octets: a line of 漢 over 998 octets but under 998 characters is reflowed");
@@ -177,7 +172,7 @@ fn test_octets_decide(dir: String) -> () {
 
 fn test_golden(dir: String) -> () {
   let gname = "template-wrap_chora.deed";
-  let golden = readTextFile(tools_dir() ++ "/fixtures/fmt/" ++ gname);
+  let golden = bun_read_text_file(tools_dir() ++ "/fixtures/fmt/" ++ gname);
   let ls = lines_of(golden);
   let mut at = -1;
   let mut i = 0;
@@ -191,7 +186,7 @@ fn test_golden(dir: String) -> () {
   }
   let joined = join(parts, "\n");
 
-  assert_gt(octets(lines_of(joined)[at]), MAX_LINE_OCTETS, "the joined line is over the limit");
+  assert_gt(utf8_byte_length(lines_of(joined)[at]), MAX_LINE_OCTETS, "the joined line is over the limit");
   let msg = expect_lint(lint_ast(dir, joined, gname, true), "the linter refuses the joined line");
   ok("golden: the joined line is over the limit and the linter refuses it (" ++ msg ++ ")");
 
@@ -254,7 +249,7 @@ fn test_squash_fuzz(dir: String) -> () {
   let mut runs = 0;
   let mut refusals = 0;
   for f in files {
-    let text = readTextFile(f);
+    let text = bun_read_text_file(f);
     match lint_ast(dir, text, f, false) {
       Err(e) => {},
       Ok(before) => {
@@ -335,7 +330,7 @@ fn test_minimal(dir: String) -> () {
   ok("minimal: CRLF line-ends stay CRLF, including the new ones");
 
   let cap = if SOFT_WIDTH > 320 { SOFT_WIDTH } else { 320 };
-  for l in b { if !has(a, l) { assert_le(octets(l), cap, "packed line: " ++ l); } }
+  for l in b { if !has(a, l) { assert_le(utf8_byte_length(l), cap, "packed line: " ++ l); } }
   ok("minimal: packing follows SOFT_WIDTH: no reflowed line needlessly exceeds it");
 }
 
@@ -408,9 +403,9 @@ fn test_cli(dir: String) -> () {
   let same = files ++ "/same_chora.deed";
   let long = files ++ "/long_chora.deed";
   let bad = files ++ "/bad_chora.deed";
-  writeTextFile(same, H ++ "(repo-deed :schema-version \"1.0.0\")\n");
-  writeTextFile(long, minimal_text());
-  writeTextFile(bad, H ++ "(repo-deed :schema-version \"1.0.0\" :big \"" ++ repeat("a", 1200) ++ "\")\n");
+  bun_write_text_file(same, H ++ "(repo-deed :schema-version \"1.0.0\")\n");
+  bun_write_text_file(long, minimal_text());
+  bun_write_text_file(bad, H ++ "(repo-deed :schema-version \"1.0.0\" :big \"" ++ repeat("a", 1200) ++ "\")\n");
   assert_eq(run([]), 2, "no arguments: usage, exit 2");
   assert_eq(run(["--help"]), 0, "--help: exit 0");
   assert_eq(run(["--bogus", same]), 2, "unknown flag: exit 2");
@@ -421,10 +416,10 @@ fn test_cli(dir: String) -> () {
   assert_eq(run(["--check", same]), 0, "--check SAME: exit 0");
   assert_eq(run(["--check", long]), 1, "--check WOULD: exit 1");
   assert_eq(run(["--check", bad]), 1, "--check FAIL: exit 1");
-  assert_eq(readTextFile(bad), H ++ "(repo-deed :schema-version \"1.0.0\" :big \"" ++ repeat("a", 1200) ++ "\")\n", "a refusal writes nothing");
+  assert_eq(bun_read_text_file(bad), H ++ "(repo-deed :schema-version \"1.0.0\" :big \"" ++ repeat("a", 1200) ++ "\")\n", "a refusal writes nothing");
   assert_eq(run(["--check", files ++ "/missing_chora.deed"]), 1, "a missing file: exit 1");
   assert_eq(run(["--write", long]), 0, "--write: exit 0");
-  assert_eq(readTextFile(long), unwrap(format_in(dir, minimal_text(), "long_chora.deed"), "cli"), "--write wrote the format");
+  assert_eq(bun_read_text_file(long), unwrap(format_in(dir, minimal_text(), "long_chora.deed"), "cli"), "--write wrote the format");
   assert_eq(run(["--check", long]), 0, "after --write: SAME");
   removePath(same);
   removePath(long);
