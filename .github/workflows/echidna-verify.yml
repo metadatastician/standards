@@ -36,6 +36,9 @@ on:
       - '2-protocols/k9-coordination/tools/validate/proofs/**'
       - '3-practice/fork-governance/proofs/**'
       - '.github/workflows/echidna-verify.yml'
+      - '3-practice/provisioning/templates/guix/channels.scm'
+      - '3-practice/provisioning/provisioning-standard_praxis.deed'
+      - '3-practice/provisioning/images/guix-ci/**'
   # NO path filter on pull_request, deliberately. It once existed because
   # `Idris2 - a2ml proofs` was recorded as a REQUIRED context; that is STALE —
   # verified 2026-09-17 against the live org ruleset: no ruleset pins any
@@ -85,7 +88,7 @@ jobs:
           base="${{ github.event.pull_request.base.sha }}"
           head="${{ github.event.pull_request.head.sha }}"
           changed=$(git diff --name-only "$base" "$head" 2>/dev/null || true)
-          if printf '%s\n' "$changed" | grep -qE '^(lol/proofs/|2-protocols/avow/avow-lib/src/abi/.*\.idr$|1-formats/k9/spec/proofs/|2-protocols/k9-coordination/tools/validate/proofs/|3-practice/fork-governance/proofs/|\.github/workflows/echidna-verify\.yml$)'; then
+          if printf '%s\n' "$changed" | grep -qE '^(lol/proofs/|2-protocols/avow/avow-lib/src/abi/.*\.idr$|1-formats/k9/spec/proofs/|2-protocols/k9-coordination/tools/validate/proofs/|3-practice/fork-governance/proofs/|3-practice/provisioning/templates/guix/channels\.scm$|3-practice/provisioning/provisioning-standard_praxis\.deed$|3-practice/provisioning/images/guix-ci/|\.github/workflows/echidna-verify\.yml$)'; then
             echo "proofs=true" >> "$GITHUB_OUTPUT"
           else
             echo "proofs=false" >> "$GITHUB_OUTPUT"
@@ -166,6 +169,14 @@ jobs:
     needs: detect-proof-changes
     if: needs.detect-proof-changes.outputs.proofs == 'true'
     runs-on: ubuntu-latest
+    # The estate Guix CI image, pinned by digest (canon: the :guix-ci-* keys of
+    # 3-practice/provisioning/provisioning-standard_praxis.deed). `container:` is
+    # evaluated before checkout, so the digest is a literal here;
+    # scripts/check-guix-ci-image-pin.sh fails when it disagrees with the deed.
+    # --privileged: guix-daemon builds in a chroot, which needs CAP_SYS_ADMIN.
+    container:
+      image: ghcr.io/metadatastician/guix-ci@sha256:__GUIX_CI_DIGEST__
+      options: --privileged
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -173,36 +184,39 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install Idris2 0.7.0 from the estate Guix channel (fail-closed)
+      - name: Start the Guix daemon and install Idris2 0.7.0 from the estate channel (fail-closed)
         # Toolchain route (PROOF-POLICY §6 deviation, 3-practice/PROOF-STATUS.adoc):
-        # Idris2 0.7.0 from the estate channel, module (estate packages idris),
-        # through `guix time-machine` at the pin in the provisioning template.
-        # The channel pin, introduction commit and OpenPGP fingerprint are read
-        # from that template (the single source of truth); none is copied here.
-        # `guix time-machine -C` authenticates every channel against its
-        # introduction, so an unauthenticated or unreachable channel fails this
-        # step. There is deliberately NO fallback to pack: a fallback would
-        # turn a failed authentication into a green job on an unpinned tool.
+        # this job runs in the estate Guix CI image (3-practice/provisioning/images/guix-ci),
+        # pinned by digest; the digest is recorded in the canon deed (:guix-ci-image-digest)
+        # and checked by scripts/check-guix-ci-image-pin.sh. Idris2 0.7.0 comes from the
+        # estate channel, module (estate packages idris), through `guix time-machine`
+        # at the pin in the provisioning template; the pin, introduction commit and
+        # OpenPGP fingerprint are read from that template (the single source of
+        # truth) and none is copied here. `guix time-machine -C` authenticates every
+        # channel against its introduction, so an unauthenticated or unreachable
+        # channel fails this step. There is deliberately NO fallback to pack: a
+        # fallback would turn a failed authentication into a green job on an
+        # unpinned tool. The daemon is started in this same step so that it lives
+        # as long as the commands that need it.
         shell: bash
         env:
           CHANNELS: 3-practice/provisioning/templates/guix/channels.scm
           IDRIS2_WANT: "0.7.0"
-          PROFILE_DIR: ${{ runner.temp }}/idris2-guix
+          PROFILE_DIR: /opt/idris2-guix
         run: |
           set -euo pipefail
           [ -f "$CHANNELS" ] || { echo "::error file=$CHANNELS::channels template is missing"; exit 1; }
-          sudo apt-get update
-          sudo apt-get install -y guix
-          # Substitute keys shipped by the distro package, when present: they only
-          # make the build faster. Absent keys mean builds from source, not a
-          # weaker check.
-          for key in /usr/share/guix/ci.guix.gnu.org.pub /usr/share/guix/bordeaux.guix.gnu.org.pub; do
-            if [ -f "$key" ]; then
-              sudo guix archive --authorize < "$key"
-            else
-              echo "::notice::substitute key $key not found; building without that substitute server"
-            fi
+          guix --version | head -n 1
+          guix-ci-daemon > "$RUNNER_TEMP/guix-daemon.log" 2>&1 &
+          for _ in $(seq 1 30); do
+            [ -S /var/guix/daemon-socket/socket ] && break
+            sleep 1
           done
+          if [ ! -S /var/guix/daemon-socket/socket ]; then
+            cat "$RUNNER_TEMP/guix-daemon.log"
+            echo "::error::guix-daemon did not start"
+            exit 1
+          fi
           # Spec as in provision-lib.sh lang_guix idris2.
           guix time-machine -C "$CHANNELS" -- package -p "$PROFILE_DIR" \
             -i idris2 chez-scheme gmp gcc-toolchain
@@ -252,7 +266,7 @@ jobs:
     # under the overlay's KEEP-SPEC-DEFER-IMPL decision it stays unchecked in
     # CI until a consumer appears (3-practice/PROOF-STATUS.adoc, standards#1436).
     # Toolchain deviation (PROOF-POLICY section 6), state open until a first green
-    # run is recorded: Idris2 0.7.0 comes from the estate Guix channel
+    # run is recorded: this job runs in the estate Guix CI image and Idris2 0.7.0 comes from the estate Guix channel
     # (hyperpolymath/guix-channel), pinned in the provisioning template, not from
     # pack. The type-check step logs the version and the SHA-256 of the executable it
     # ran; 3-practice/PROOF-STATUS.adoc carries the full record.
@@ -260,6 +274,14 @@ jobs:
     needs: detect-proof-changes
     if: needs.detect-proof-changes.outputs.proofs == 'true'
     runs-on: ubuntu-latest
+    # The estate Guix CI image, pinned by digest (canon: the :guix-ci-* keys of
+    # 3-practice/provisioning/provisioning-standard_praxis.deed). `container:` is
+    # evaluated before checkout, so the digest is a literal here;
+    # scripts/check-guix-ci-image-pin.sh fails when it disagrees with the deed.
+    # --privileged: guix-daemon builds in a chroot, which needs CAP_SYS_ADMIN.
+    container:
+      image: ghcr.io/metadatastician/guix-ci@sha256:__GUIX_CI_DIGEST__
+      options: --privileged
     timeout-minutes: 40
     env:
       # The K9 Hunt gate (K9-CONTRACT-SPEC §9.2) is an interface property
@@ -293,36 +315,39 @@ jobs:
           done
           exit "$bad"
 
-      - name: Install Idris2 0.7.0 from the estate Guix channel (fail-closed)
+      - name: Start the Guix daemon and install Idris2 0.7.0 from the estate channel (fail-closed)
         # Toolchain route (PROOF-POLICY §6 deviation, 3-practice/PROOF-STATUS.adoc):
-        # Idris2 0.7.0 from the estate channel, module (estate packages idris),
-        # through `guix time-machine` at the pin in the provisioning template.
-        # The channel pin, introduction commit and OpenPGP fingerprint are read
-        # from that template (the single source of truth); none is copied here.
-        # `guix time-machine -C` authenticates every channel against its
-        # introduction, so an unauthenticated or unreachable channel fails this
-        # step. There is deliberately NO fallback to pack: a fallback would
-        # turn a failed authentication into a green job on an unpinned tool.
+        # this job runs in the estate Guix CI image (3-practice/provisioning/images/guix-ci),
+        # pinned by digest; the digest is recorded in the canon deed (:guix-ci-image-digest)
+        # and checked by scripts/check-guix-ci-image-pin.sh. Idris2 0.7.0 comes from the
+        # estate channel, module (estate packages idris), through `guix time-machine`
+        # at the pin in the provisioning template; the pin, introduction commit and
+        # OpenPGP fingerprint are read from that template (the single source of
+        # truth) and none is copied here. `guix time-machine -C` authenticates every
+        # channel against its introduction, so an unauthenticated or unreachable
+        # channel fails this step. There is deliberately NO fallback to pack: a
+        # fallback would turn a failed authentication into a green job on an
+        # unpinned tool. The daemon is started in this same step so that it lives
+        # as long as the commands that need it.
         shell: bash
         env:
           CHANNELS: 3-practice/provisioning/templates/guix/channels.scm
           IDRIS2_WANT: "0.7.0"
-          PROFILE_DIR: ${{ runner.temp }}/idris2-guix
+          PROFILE_DIR: /opt/idris2-guix
         run: |
           set -euo pipefail
           [ -f "$CHANNELS" ] || { echo "::error file=$CHANNELS::channels template is missing"; exit 1; }
-          sudo apt-get update
-          sudo apt-get install -y guix
-          # Substitute keys shipped by the distro package, when present: they only
-          # make the build faster. Absent keys mean builds from source, not a
-          # weaker check.
-          for key in /usr/share/guix/ci.guix.gnu.org.pub /usr/share/guix/bordeaux.guix.gnu.org.pub; do
-            if [ -f "$key" ]; then
-              sudo guix archive --authorize < "$key"
-            else
-              echo "::notice::substitute key $key not found; building without that substitute server"
-            fi
+          guix --version | head -n 1
+          guix-ci-daemon > "$RUNNER_TEMP/guix-daemon.log" 2>&1 &
+          for _ in $(seq 1 30); do
+            [ -S /var/guix/daemon-socket/socket ] && break
+            sleep 1
           done
+          if [ ! -S /var/guix/daemon-socket/socket ]; then
+            cat "$RUNNER_TEMP/guix-daemon.log"
+            echo "::error::guix-daemon did not start"
+            exit 1
+          fi
           # Spec as in provision-lib.sh lang_guix idris2.
           guix time-machine -C "$CHANNELS" -- package -p "$PROFILE_DIR" \
             -i idris2 chez-scheme gmp gcc-toolchain

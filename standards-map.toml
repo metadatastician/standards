@@ -33,7 +33,7 @@
 [map]
 repo        = "metadatastician/standards"
 version     = "1.0.0"
-entry_count = 134
+entry_count = 135
 generated   = false   # hand-curated; the district index.adoc files ARE generated
 checked_by  = "scripts/check-standards-map.sh"
 
@@ -1225,6 +1225,19 @@ canonical   = false
 canon_slot  = ""
 canonical_doc = "5-machine//index.adoc"
 gate        = ""
+
+[[entry]]
+from        = ".trusted-base-ignore"
+target      = "5-machine/ (root if spine-mandated): .trusted-base-ignore"
+district    = "5-machine"
+kind        = "machinery"
+files       = 1
+lifecycle   = "versioned"
+canonical   = false
+canon_slot  = ""
+canonical_doc = "5-machine//index.adoc"
+gate        = ""
+note        = "Path-fragment exemptions for the shared Agda trusted-base scan (scripts/check-trusted-base.sh, PROOF-POLICY 8.4): test fixtures whose postulates are scan inputs, not developments."
 
 [[entry]]
 from        = ".governance-allowlist"

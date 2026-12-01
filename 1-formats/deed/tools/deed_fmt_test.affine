@@ -1,0 +1,452 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Tests for deed_fmt.affine, ported from the JavaScript reference's
+// deed_fmt.test.js (branch claude/deed-fmt-js-reference). Run:
+//   affinescript compile --bun-esm -o 1-formats/deed/tools/out/deed_fmt_test.bun.js \
+//     1-formats/deed/tools/deed_fmt_test.affine
+//   bun 1-formats/deed/tools/out/deed_fmt_test.bun.js
+// Each passing test prints "ok". A failed assertion stops the run with the
+// assertion's message and exit status 1 (see README.adoc).
+
+use prelude::{ Option, Some, None, Result, Ok, Err };
+use Bun::{ RunResult, bun_run_capture, bun_stdout_write, bun_exit };
+use testing::{ assert, assert_eq, assert_gt, assert_le, assert_str_contains };
+use deed_fmt::{ Kind, Hdr, Nl, Ws, Cmt, Tok, Fail, Lint, Fmt, octets, tokenize, reflow, format,
+                format_in, lint_ast, comments_of, linter_path, basename, run,
+                MAX_LINE_OCTETS, SOFT_WIDTH };
+
+extern fn readTextFile(path: String) -> String;
+extern fn writeTextFile(path: String, content: String) -> Int;
+extern fn removePath(path: String) -> Int;
+extern fn arrayPush<T>(xs: [T], x: T) -> [T];
+
+const H: String = ";; SPDX-License-Identifier: MPL-2.0\n";
+const NAME: String = "test_chora.deed";
+
+// ============================================================================
+// Helpers
+// ============================================================================
+
+fn ok(name: String) -> () { bun_stdout_write("ok   " ++ name ++ "\n"); }
+
+fn dir_of(p: String) -> String {
+  let b = basename(p);
+  string_sub(p, 0, len(p) - len(b) - 1)
+}
+
+fn tools_dir() -> String {
+  match linter_path() { Ok(p) => dir_of(p), Err(m) => { panic(m); "" } }
+}
+
+fn repeat(s: String, n: Int) -> String {
+  let mut out = "";
+  let mut i = 0;
+  while i < n { out = out ++ s; i = i + 1; }
+  out
+}
+
+/// Split on "\n" (the separator is dropped; a trailing "\n" gives a final "").
+fn lines_of(t: String) -> [String] {
+  let mut out: [String] = [];
+  let mut st = 0;
+  let mut i = 0;
+  while i < len(t) {
+    if string_char_code_at(t, i) == 10 { out = arrayPush(out, string_sub(t, st, i - st)); st = i + 1; }
+    i = i + 1;
+  }
+  arrayPush(out, string_sub(t, st, len(t) - st))
+}
+
+fn join(parts: [String], sep: String) -> String {
+  let mut out = "";
+  let mut i = 0;
+  while i < len(parts) { out = if i == 0 { parts[i] } else { out ++ sep ++ parts[i] }; i = i + 1; }
+  out
+}
+
+fn trim_start(s: String) -> String {
+  let mut i = 0;
+  while i < len(s) && string_char_code_at(s, i) == 32 { i = i + 1; }
+  string_sub(s, i, len(s) - i)
+}
+
+fn strip_cr(s: String) -> String {
+  if len(s) > 0 && string_char_code_at(s, len(s) - 1) == 13 { string_sub(s, 0, len(s) - 1) } else { s }
+}
+
+/// The longest line, in octets (a trailing CR does not count).
+fn max_line(t: String) -> Int {
+  let mut m = 0;
+  for l in lines_of(t) { let o = octets(strip_cr(l)); if o > m { m = o; } }
+  m
+}
+
+fn replace_all(s: String, from: String, to: String) -> String {
+  let mut out = "";
+  let mut rest = s;
+  let mut at = string_find(rest, from);
+  while at >= 0 {
+    out = out ++ string_sub(rest, 0, at) ++ to;
+    rest = string_sub(rest, at + len(from), len(rest));
+    at = string_find(rest, from);
+  }
+  out ++ rest
+}
+
+fn unwrap(r: Result<String, Fail>, what: String) -> String {
+  match r {
+    Ok(s) => s,
+    Err(Lint(m)) => { panic(what ++ ": unexpected LintError: " ++ m); "" },
+    Err(Fmt(m)) => { panic(what ++ ": unexpected FmtError: " ++ m); "" }
+  }
+}
+
+fn expect_lint(r: Result<String, Fail>, what: String) -> String {
+  match r {
+    Err(Lint(m)) => m,
+    Err(Fmt(m)) => { panic(what ++ ": expected a LintError, got FmtError: " ++ m); "" },
+    Ok(s) => { panic(what ++ ": expected a LintError, got output"); "" }
+  }
+}
+
+fn expect_fmt(r: Result<String, Fail>, what: String) -> String {
+  match r {
+    Err(Fmt(m)) => m,
+    Err(Lint(m)) => { panic(what ++ ": expected an FmtError, got LintError: " ++ m); "" },
+    Ok(s) => { panic(what ++ ": expected an FmtError, got output"); "" }
+  }
+}
+
+fn reflowed(t: String, what: String) -> String {
+  match reflow(t) { Ok(s) => s, Err(m) => { panic(what ++ ": reflow failed: " ++ m); "" } }
+}
+
+fn ast(dir: String, t: String, name: String, what: String) -> String {
+  match lint_ast(dir, t, name, false) {
+    Ok(a) => a,
+    Err(e) => { panic(what ++ ": not a deed apart from line length"); "" }
+  }
+}
+
+fn workdir() -> String {
+  let r = bun_run_capture("mktemp", ["-d", "-t", "deed_fmt_test.XXXXXXXX"], None);
+  assert_eq(r.status, 0, "mktemp -d");
+  trim(r.stdout)
+}
+
+fn drop_dir(d: String) -> () {
+  let r = bun_run_capture("rmdir", [d], None);
+  assert_eq(r.status, 0, "rmdir " ++ d ++ ": " ++ r.stderr);
+}
+
+// ============================================================================
+// UTF-8 octets (dependency 1)
+// ============================================================================
+
+fn test_octets() -> () {
+  assert_eq(octets(""), 0, "empty");
+  assert_eq(octets("a"), 1, "ASCII");
+  assert_eq(octets("é"), 2, "U+00E9 is 2 octets");
+  assert_eq(octets("漢"), 3, "U+6F22 is 3 octets");
+  assert_eq(octets("🦜"), 4, "U+1F99C (a surrogate pair) is 4 octets");
+  assert_eq(octets("aé漢🦜"), 10, "mixed");
+  // string_sub counts UTF-16 units on the Bun target today, so this is the
+  // high surrogate of 🦜 alone.
+  assert_eq(octets(string_sub("🦜", 0, 1)), 3, "a lone surrogate encodes as U+FFFD, 3 octets");
+  ok("octets: UTF-8 length of é, 漢, 🦜 and a lone surrogate");
+}
+
+/// A non-ASCII string near the limit: the line limit is octets, not characters.
+fn test_octets_decide(dir: String) -> () {
+  let word = "\"" ++ repeat("漢", 80) ++ "\"";
+  let mut vals: [String] = [];
+  let mut k = 0;
+  while k < 5 { vals = arrayPush(vals, ":k" ++ int_to_string(k) ++ " " ++ word); k = k + 1; }
+  let line = "(repo-deed :schema-version \"1.0.0\" (c " ++ join(vals, " ") ++ "))";
+  // 5 × 82 characters is well under 998, but 5 × 242 octets is over it.
+  assert(len(line) < MAX_LINE_OCTETS, "the line is under the limit in UTF-16 units");
+  assert_gt(octets(line), MAX_LINE_OCTETS, "the line is over the limit in octets");
+  let out = unwrap(format_in(dir, H ++ line ++ "\n", NAME), "non-ASCII line");
+  assert_le(max_line(out), MAX_LINE_OCTETS, "every line fits in octets");
+  ok("octets: a line of 漢 over 998 octets but under 998 characters is reflowed");
+}
+
+// ============================================================================
+// The template's 1159-octet line
+// ============================================================================
+
+fn test_golden(dir: String) -> () {
+  let gname = "template-wrap_chora.deed";
+  let golden = readTextFile(tools_dir() ++ "/fixtures/fmt/" ++ gname);
+  let ls = lines_of(golden);
+  let mut at = -1;
+  let mut i = 0;
+  while i < len(ls) { if at < 0 && string_find(ls[i], "(directory :id \"container-templates\"") >= 0 { at = i; } i = i + 1; }
+  assert(at >= 0, "the golden file holds the (directory ...) clause");
+  let mut parts: [String] = [];
+  i = 0;
+  while i < len(ls) {
+    if i == at { parts = arrayPush(parts, ls[i] ++ " " ++ trim_start(ls[i + 1]) ++ " " ++ trim_start(ls[i + 2])); i = i + 3; }
+    else { parts = arrayPush(parts, ls[i]); i = i + 1; }
+  }
+  let joined = join(parts, "\n");
+
+  assert_gt(octets(lines_of(joined)[at]), MAX_LINE_OCTETS, "the joined line is over the limit");
+  let msg = expect_lint(lint_ast(dir, joined, gname, true), "the linter refuses the joined line");
+  ok("golden: the joined line is over the limit and the linter refuses it (" ++ msg ++ ")");
+
+  assert_eq(unwrap(format_in(dir, joined, gname), "golden"), golden, "byte-identical to rsr-template-repo #356");
+  ok("golden: deed_fmt restores rsr-template-repo #356's hand wrap byte for byte");
+
+  assert_eq(unwrap(format_in(dir, golden, gname), "golden fixpoint"), golden, "the golden file is a fixpoint");
+  ok("golden: the golden file is already a fixpoint");
+}
+
+// ============================================================================
+// Contract on every valid deed in this repository, squashed
+// ============================================================================
+
+/// The reference's LCG step: x <- (x * 1664525 + 1013904223) mod 2^32.
+fn lcg(x: Int) -> Int { (x * 1664525 + 1013904223) % 4294967296 }
+
+/// Join a seeded share of a deed's line-ends (never one that ends a comment)
+/// into single spaces. `share` is the reference's rnd() < share, in exact
+/// integer form: x / 2^32 < share.
+fn squash(text: String, seed: Int, share: Float) -> String {
+  let toks = match tokenize(text) { Ok(t) => t, Err(m) => { panic("squash: " ++ m); [] } };
+  let mut x = seed;
+  let mut out = "";
+  let mut k = 0;
+  while k < len(toks) {
+    let t = toks[k];
+    let mut joined = false;
+    if t.k == Nl && k > 0 && toks[k - 1].k != Cmt && toks[k - 1].k != Hdr && toks[k - 1].k != Nl {
+      x = lcg(x);
+      if float(x) < share * 4294967296.0 {
+        let mut e = len(out);
+        while e > 0 && string_char_code_at(out, e - 1) == 32 { e = e - 1; }
+        out = string_sub(out, 0, e) ++ " ";
+        if k + 1 < len(toks) && toks[k + 1].k == Ws { k = k + 1; }
+        joined = true;
+      }
+    }
+    if !joined { out = out ++ t.s; }
+    k = k + 1;
+  }
+  out
+}
+
+/// Every .deed under the repository (skipping .git, node_modules and invalid/).
+fn deed_files() -> [String] {
+  let repo = dir_of(dir_of(dir_of(tools_dir())));
+  let r = bun_run_capture("find", [repo, "(", "-name", ".git", "-o", "-name", "node_modules", "-o", "-name", "invalid", ")",
+                                   "-prune", "-o", "-name", "*.deed", "-print"], None);
+  assert_eq(r.status, 0, "find");
+  let mut out: [String] = [];
+  for l in lines_of(r.stdout) { if l != "" { out = arrayPush(out, l); } }
+  out
+}
+
+fn test_squash_fuzz(dir: String) -> () {
+  let files = deed_files();
+  let shares = [0.5, 0.9, 1.0];
+  let mut valid = 0;
+  let mut runs = 0;
+  let mut refusals = 0;
+  for f in files {
+    let text = readTextFile(f);
+    match lint_ast(dir, text, f, false) {
+      Err(e) => {},
+      Ok(before) => {
+        valid = valid + 1;
+        let mut s = 0;
+        while s < 3 {
+          let sq = squash(text, s * 7919 + 1, shares[s]);
+          assert_eq(ast(dir, sq, f, f), before, "squash keeps the AST: " ++ f);
+          runs = runs + 1;
+          match format_in(dir, sq, f) {
+            Err(Fmt(m)) => {
+              // The only acceptable refusal: one token is longer than a line may be.
+              assert_str_contains(m, "no break point", "refusal reason for " ++ f);
+              refusals = refusals + 1;
+            },
+            Err(Lint(m)) => { panic("format(" ++ f ++ ", seed " ++ int_to_string(s) ++ "): LintError: " ++ m); },
+            Ok(out) => {
+              assert_le(max_line(out), MAX_LINE_OCTETS, "every line fits: " ++ f);
+              match lint_ast(dir, out, f, true) {
+                Ok(a) => assert_eq(a, before, "same AST: " ++ f),
+                Err(e) => panic("output does not lint: " ++ f)
+              };
+              assert_eq(reflowed(out, f), out, "fixpoint: " ++ f);
+            }
+          }
+          s = s + 1;
+        }
+      }
+    }
+  }
+  assert_gt(valid, 20, "there are deeds to check");
+  ok("squash fuzz: " ++ int_to_string(valid) ++ " valid deeds of " ++ int_to_string(len(files)) ++ ", " ++
+     int_to_string(runs) ++ " runs, " ++ int_to_string(refusals) ++ " refused for a token too long, 0 failures");
+}
+
+// ============================================================================
+// Minimal change
+// ============================================================================
+
+fn long_clause() -> String {
+  let q = "\"";
+  "(c :a " ++ q ++ repeat("x", 300) ++ q ++ " :b " ++ q ++ repeat("y", 300) ++ q ++
+  " :c " ++ q ++ repeat("z", 300) ++ q ++ " :d " ++ q ++ repeat("w", 300) ++ q ++ ")"
+}
+
+fn minimal_text() -> String {
+  H ++ "; keep this comment\n(repo-deed :schema-version \"1.0.0\"\n  :short \"kept as it was\"   \n  " ++
+  long_clause() ++ "\n  :tail #t) ; and this one\n"
+}
+
+fn test_minimal(dir: String) -> () {
+  let okd = H ++ "(repo-deed :schema-version \"1.0.0\"   :odd    \"spacing is kept\")\n";
+  assert_eq(unwrap(format_in(dir, okd, NAME), "no long line"), okd, "unchanged");
+  ok("minimal: a deed with no long line is returned unchanged");
+
+  let text = minimal_text();
+  let out = unwrap(format_in(dir, text, NAME), "minimal");
+  let a = lines_of(text);
+  let b = lines_of(out);
+  let mut i = 0;
+  while i < 4 { assert_eq(b[i], a[i], "line " ++ int_to_string(i + 1) ++ " keeps its bytes"); i = i + 1; }
+  assert_eq(b[len(b) - 2], a[len(a) - 2], "the tail line keeps its bytes");
+  assert_eq(b[len(b) - 1], a[len(a) - 1], "the end keeps its bytes");
+  assert_gt(len(b), len(a), "the long line was broken");
+  ok("minimal: only the over-long line changes; every other line keeps its bytes");
+
+  let c0 = comments_of(text);
+  let c1 = comments_of(out);
+  assert_eq(len(c1), len(c0), "comment count");
+  i = 0;
+  while i < len(c0) { assert_eq(c1[i], c0[i], "comment " ++ int_to_string(i)); i = i + 1; }
+  ok("minimal: comments survive in order");
+
+  let crlf = replace_all(text, "\n", "\r\n");
+  let cout = unwrap(format_in(dir, crlf, NAME), "CRLF");
+  assert(string_find(replace_all(cout, "\r\n", ""), "\n") < 0, "no bare LF");
+  assert_eq(ast(dir, cout, NAME, "CRLF out"), ast(dir, crlf, NAME, "CRLF in"), "CRLF AST");
+  ok("minimal: CRLF line-ends stay CRLF, including the new ones");
+
+  let cap = if SOFT_WIDTH > 320 { SOFT_WIDTH } else { 320 };
+  for l in b { if !has(a, l) { assert_le(octets(l), cap, "packed line: " ++ l); } }
+  ok("minimal: packing follows SOFT_WIDTH: no reflowed line needlessly exceeds it");
+}
+
+fn has(xs: [String], x: String) -> Bool {
+  let mut found = false;
+  for y in xs { if y == x { found = true; } }
+  found
+}
+
+// ============================================================================
+// Where a line may break
+// ============================================================================
+
+fn ends_with_keyword(l: String) -> Bool {
+  let mut i = len(l) - 1;
+  while i >= 0 && string_char_code_at(l, i) >= 48 && string_char_code_at(l, i) <= 57 { i = i - 1; }
+  i < len(l) - 1 && i >= 1 && string_sub(l, i - 1, 2) == ":k"
+}
+
+fn test_breaks(dir: String) -> () {
+  let mut vals: [String] = [];
+  let mut k = 0;
+  while k < 40 { vals = arrayPush(vals, ":k" ++ int_to_string(k) ++ " \"" ++ repeat("v", 40) ++ "\""); k = k + 1; }
+  let out = unwrap(format_in(dir, H ++ "(repo-deed :schema-version \"1.0.0\" (c " ++ join(vals, " ") ++ "))\n", NAME), "keywords");
+  for l in lines_of(out) { assert(!ends_with_keyword(l), "a keyword ends a line: " ++ l); }
+  ok("breaks: never between a keyword and its value");
+
+  let mut rules: [String] = [];
+  k = 0;
+  while k < 30 { rules = arrayPush(rules, "(rule :id r" ++ int_to_string(k) ++ " ! :text \"" ++ repeat("t", 30) ++ "\")"); k = k + 1; }
+  let bang = reflowed(H ++ "(contractile-deed :schema-version \"1.0.0\" " ++ join(rules, " ") ++ ")\n", "bang");
+  for l in lines_of(bang) { assert(string_sub(trim_start(l), 0, 1) != "!", "a line starts with a bang: " ++ l); }
+  ok("breaks: never before a field's bang");
+
+  let mut items: [String] = [];
+  k = 0;
+  while k < 80 { items = arrayPush(items, "sym" ++ int_to_string(k)); k = k + 1; }
+  let its = join(items, " ");
+  let lst = unwrap(format_in(dir, H ++ "(repo-deed :schema-version \"1.0.0\" :l '(" ++ its ++ ") :m (" ++ its ++ "))\n", NAME), "lists");
+  assert(string_find(lst, "'\n") < 0, "a quote ends a line");
+  assert(string_find(lst, "(\n") < 0, "an open paren ends a line");
+  assert_le(max_line(lst), MAX_LINE_OCTETS, "every line fits");
+  ok("breaks: never inside a list's leading paren or after a quote");
+}
+
+// ============================================================================
+// Refusals (nothing is written)
+// ============================================================================
+
+fn test_refusals(dir: String) -> () {
+  let src = H ++ "(repo-deed :schema-version \"1.0.0\" :big \"" ++ repeat("a", 1200) ++ "\")\n";
+  let m = expect_fmt(format_in(dir, src, NAME), "a long string");
+  assert_str_contains(m, "string of 1202 octets has no break point", "the refusal names the string");
+  ok("refusals: a string longer than a line refuses, naming the string");
+
+  expect_lint(format_in(dir, H ++ "(repo-deed\t:schema-version \"1.0.0\")\n", NAME), "a tab");
+  expect_lint(format_in(dir, H ++ "(not-a-deed :schema-version \"1.0.0\")\n", NAME), "an unknown head");
+  ok("refusals: input invalid for another reason is the linter's error, not a reflow");
+
+  expect_lint(format_in(dir, H ++ "(repo-deed :schema-version \"1.0.0\")\n", "x_praxis.deed"), "dispatch");
+  ok("refusals: the filename dispatch still applies");
+}
+
+// ============================================================================
+// The command line: verdicts and exit codes
+// ============================================================================
+
+fn test_cli(dir: String) -> () {
+  let files = workdir();
+  let same = files ++ "/same_chora.deed";
+  let long = files ++ "/long_chora.deed";
+  let bad = files ++ "/bad_chora.deed";
+  writeTextFile(same, H ++ "(repo-deed :schema-version \"1.0.0\")\n");
+  writeTextFile(long, minimal_text());
+  writeTextFile(bad, H ++ "(repo-deed :schema-version \"1.0.0\" :big \"" ++ repeat("a", 1200) ++ "\")\n");
+  assert_eq(run([]), 2, "no arguments: usage, exit 2");
+  assert_eq(run(["--help"]), 0, "--help: exit 0");
+  assert_eq(run(["--bogus", same]), 2, "unknown flag: exit 2");
+  assert_eq(run(["--check", "--write", same]), 2, "both modes: exit 2");
+  assert_eq(run(["--check"]), 2, "no files: exit 2");
+  assert_eq(run([same]), 0, "SAME: exit 0");
+  assert_eq(run([long]), 0, "WOULD without --check: exit 0");
+  assert_eq(run(["--check", same]), 0, "--check SAME: exit 0");
+  assert_eq(run(["--check", long]), 1, "--check WOULD: exit 1");
+  assert_eq(run(["--check", bad]), 1, "--check FAIL: exit 1");
+  assert_eq(readTextFile(bad), H ++ "(repo-deed :schema-version \"1.0.0\" :big \"" ++ repeat("a", 1200) ++ "\")\n", "a refusal writes nothing");
+  assert_eq(run(["--check", files ++ "/missing_chora.deed"]), 1, "a missing file: exit 1");
+  assert_eq(run(["--write", long]), 0, "--write: exit 0");
+  assert_eq(readTextFile(long), unwrap(format_in(dir, minimal_text(), "long_chora.deed"), "cli"), "--write wrote the format");
+  assert_eq(run(["--check", long]), 0, "after --write: SAME");
+  removePath(same);
+  removePath(long);
+  removePath(bad);
+  drop_dir(files);
+  ok("cli: verdicts SAME/WOULD/FMT/FAIL and exit codes 0/1/2 as the reference");
+}
+
+// ============================================================================
+
+pub fn main() -> Int {
+  let dir = workdir();
+  test_octets();
+  test_octets_decide(dir);
+  test_golden(dir);
+  test_minimal(dir);
+  test_breaks(dir);
+  test_refusals(dir);
+  test_cli(dir);
+  test_squash_fuzz(dir);
+  drop_dir(dir);
+  bun_stdout_write("deed_fmt: all tests passed\n");
+  bun_exit(0);
+  0
+}
