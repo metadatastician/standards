@@ -180,10 +180,11 @@ pub fn decode(s: &str) -> Result<String, Stop> {
         let decoded = match kind {
             16 | 10 => {
                 let digits = if kind == 16 { &s[start + 2..body_end] } else { &s[start + 1..body_end] };
-                let cp = u32::from_str_radix(digits, kind).ok();
-                // A surrogate or out-of-range code point has no character.
-                // (The JS reader crashed on the second and emitted U+FFFD
-                // for the first; this reader refuses both.)
+                // A surrogate or out-of-range code point has no character
+                // (core::is_scalar). The JS reader crashed on the second and
+                // emitted a lone surrogate for the first; this reader refuses
+                // both.
+                let cp = core::code_point(digits.as_bytes(), kind).filter(|&c| core::is_scalar(c));
                 match cp.and_then(char::from_u32) {
                     Some(c) => c,
                     None => return Err(Stop::Refuse(format!("an HTML entity that is no character {whole}"))),

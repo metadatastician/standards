@@ -111,9 +111,71 @@ pub fn pragma_spans(open: &[bool], close: &[bool]) -> (Vec<(usize, usize)>, Opti
     (spans, None)
 }
 
+/// The largest Unicode scalar value.
+pub const MAX_SCALAR: u32 = 0x10FFFF;
+
+/// Whether `cp` is a Unicode scalar value: at most U+10FFFF and not a
+/// surrogate (U+D800 to U+DFFF). The JS reader turned a surrogate into a
+/// lone surrogate and crashed above U+10FFFF; this reader refuses both.
+#[cfg_attr(creusot, ensures(result == (cp@ <= 0x10FFFF && (cp@ < 0xD800 || cp@ > 0xDFFF))))]
+pub fn is_scalar(cp: u32) -> bool {
+    cp <= MAX_SCALAR && !(0xD800..=0xDFFF).contains(&cp)
+}
+
+/// The value of an ASCII digit in `radix` (10 or 16), if it is one.
+#[cfg_attr(creusot, requires(radix@ == 10 || radix@ == 16))]
+#[cfg_attr(creusot, ensures(match result { Some(v) => v@ < radix@, None => true }))]
+pub fn digit_value(c: u8, radix: u32) -> Option<u32> {
+    let v = match c {
+        b'0'..=b'9' => (c - b'0') as u32,
+        b'a'..=b'f' => (c - b'a') as u32 + 10,
+        b'A'..=b'F' => (c - b'A') as u32 + 10,
+        _ => return None,
+    };
+    if v < radix {
+        Some(v)
+    } else {
+        None
+    }
+}
+
+/// The value of the digits of a numeric entity, or `None` when a byte is no
+/// digit or the value exceeds U+10FFFF. Exceeding stops the scan early, so
+/// no arithmetic can overflow: the accumulator stays at most U+10FFFF, and
+/// `acc * 16 + 15` then fits in a `u32`.
+#[cfg_attr(creusot, requires(radix@ == 10 || radix@ == 16))]
+#[cfg_attr(creusot, ensures(match result { Some(v) => v@ <= 0x10FFFF, None => true }))]
+pub fn code_point(digits: &[u8], radix: u32) -> Option<u32> {
+    let mut acc: u32 = 0;
+    let mut i = 0;
+    #[cfg_attr(creusot, invariant(i@ <= digits@.len()))]
+    #[cfg_attr(creusot, invariant(acc@ <= 0x10FFFF))]
+    while i < digits.len() {
+        let d = digit_value(digits[i], radix)?;
+        acc = acc * radix + d;
+        if acc > MAX_SCALAR {
+            return None;
+        }
+        i += 1;
+    }
+    Some(acc)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scalars_and_code_points() {
+        assert!(is_scalar(0x41) && is_scalar(0) && is_scalar(0x10FFFF));
+        assert!(!is_scalar(0xD800) && !is_scalar(0xDFFF) && !is_scalar(0x110000));
+        assert_eq!(code_point(b"2192", 16), Some(0x2192));
+        assert_eq!(code_point(b"0000000000041", 16), Some(0x41));
+        assert_eq!(code_point(b"8594", 10), Some(8594));
+        assert_eq!(code_point(b"110000", 16), None);
+        assert_eq!(code_point(b"99999999999999999999", 10), None);
+        assert_eq!(code_point(b"1g", 16), None);
+    }
 
     #[test]
     fn selects_exactly_the_definitions() {

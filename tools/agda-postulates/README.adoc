@@ -97,7 +97,7 @@ estate is verified with Creusot (Pearlite contracts) and Verus
 
 === The specified core: `src/core.rs`
 
-The decisions the gate depends on live in three functions over booleans and
+The decisions the gate depends on live in pure functions over booleans and
 interned name ids, with no strings, maps or I/O, each with Pearlite
 contracts and loop invariants:
 
@@ -112,6 +112,14 @@ contracts and loop invariants:
 | `first_repeat(names)`
 | `None` iff the names are pairwise distinct; `Some(j)` is the first index
   whose name occurs earlier, and the prefix before it is distinct.
+
+| `is_scalar(cp)`
+| True exactly when `cp` is at most U+10FFFF and not a surrogate: the
+  two numeric-entity refusals.
+
+| `code_point(digits, radix)`
+| The value of a numeric entity's digits, or `None`; a loop invariant
+  keeps the accumulator at most U+10FFFF, so no arithmetic overflows.
 
 | `pragma_spans(open, close)`
 | Each span pairs an opener with the first closer after it, no closer lies
@@ -132,8 +140,9 @@ not a proof, and nothing here may be called verified.
 === ASSUMED boundary
 
 Outside the core, and not specified: reading files and directories; the
-anchor, attribute, entity and `label="…"` scans (`anchors`, `decode`,
-`cone_labels`), which mirror the JS reader's regular expressions; interning
+anchor, attribute, entity and `label="…"` scans (`anchors`, `decode` apart from its
+numeric part, `cone_labels`), the five-name entity whitelist (which is
+what refuses `&toString;` and the like), which mirror the JS reader's regular expressions; interning
 names; the `HashMap` of definitions and bindings; sorting in UTF-16 order;
 and the standard library. Their evidence is the unit tests, the self-test
 under the pinned prover and the differential above.
