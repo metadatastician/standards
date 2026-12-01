@@ -54,7 +54,7 @@ if [ "${2:-}" = "--verify-local" ]; then
       exit 1
       ;;
     not-pinned-wf)
-      printf '{"valid":false,"findings":[{"workflow":"%s","category":"not-pinned","dependency":null}]}\n' "$FAKE_WF"
+      if [ -n "${FAKE_DEP:-}" ]; then printf '{"valid":false,"findings":[{"workflow":"%s","category":"not-pinned","dependency":"%s"}]}\n' "$FAKE_WF" "$FAKE_DEP"; else printf '{"valid":false,"findings":[{"workflow":"%s","category":"not-pinned","dependency":null}]}\n' "$FAKE_WF"; fi
       exit 1
       ;;
     not-pinned-big)
@@ -345,8 +345,30 @@ grep -q ".github/workflows/suite.yml" <<<"$out"
 grep -q "all in de-onboarding suite(s): $SUITE" <<<"$out"
 echo "PASS: a suite caller at a full SHA is accepted and the gate says why"
 
-# Job-level and step-level suite refs together, in KYAML.
+# Job-level suite calls in KYAML, beside a run:-only job (hvn's agda-gate.yml
+# has one). Only job-level reusable-workflow calls are de-onboarded.
 cat > .github/workflows/suite-kyaml.yml <<KYAML
+# SPDX-License-Identifier: MPL-2.0
+{
+  name: "K",
+  on: "push",
+  permissions: {},
+  jobs: {
+    a: { uses: "$SUITE/.github/workflows/tla-gate.yml@$SHA", },
+    b: { "runs-on": "ubuntu-latest", steps: [ { run: "echo verdict", }, ], },
+  },
+}
+KYAML
+out="$(deonboard_verify suite-kyaml.yml)"
+grep -q '1 job-level reusable-workflow call(s)' <<<"$out"
+echo "PASS: a KYAML suite caller with a run:-only job beside the call is accepted"
+printf '# SPDX-License-Identifier: MPL-2.0\nname: X\non: push\npermissions: {}\njobs:\n  a:\n    uses: %s/.github/workflows/agda-gate.yml@%s\n  v:\n    needs: [a]\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n' "$SUITE" "$SHA" > .github/workflows/suite-runjob.yml
+deonboard_verify suite-runjob.yml >/dev/null
+echo "PASS: a block-YAML suite call plus a run:-only job is accepted"
+
+# Only a reusable-workflow call needs de-onboarding. A step-level action, even
+# a suite action at a full SHA, is refused (its transitive deps need lock coverage).
+cat > .github/workflows/near-step-kyaml.yml <<KYAML
 # SPDX-License-Identifier: MPL-2.0
 {
   name: "K",
@@ -358,9 +380,13 @@ cat > .github/workflows/suite-kyaml.yml <<KYAML
   },
 }
 KYAML
-out="$(deonboard_verify suite-kyaml.yml)"
-grep -q '2 uses: ref(s)' <<<"$out"
-echo "PASS: a KYAML suite caller with job-level and step-level suite refs is accepted"
+refuse "a KYAML suite call plus a step-level suite action" near-step-kyaml.yml
+printf '# SPDX-License-Identifier: MPL-2.0\nname: X\non: push\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: %s/actions/agda-check@%s\n' "$SUITE" "$SHA" > .github/workflows/near-step-only.yml
+refuse "a workflow whose only uses: is a step-level suite action at a full SHA" near-step-only.yml
+printf '# SPDX-License-Identifier: MPL-2.0\nname: X\non: push\npermissions: {}\njobs:\n  a:\n    uses: %s/actions/agda-check@%s\n' "$SUITE" "$SHA" > .github/workflows/near-notwf.yml
+refuse "a job-level suite ref that is not under .github/workflows/" near-notwf.yml
+printf '# SPDX-License-Identifier: MPL-2.0\nname: X\non: push\npermissions: {}\njobs:\n  a:\n    uses: %s/.github/workflows/agda-gate.yml@%s\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: %s/actions/agda-check@%s\n' "$SUITE" "$SHA" "$SUITE" "$SHA" > .github/workflows/near-job-plus-step.yml
+refuse "a job-level suite call plus a step-level suite action" near-job-plus-step.yml
 
 # GitHub does not distinguish owner/repo case, so the gate does not either.
 mk_deonboard suite-case.yml "HyperPolymath/Proven-CICD-and-Workflows/.github/workflows/rust-ci.yml@$SHA"
@@ -397,13 +423,18 @@ echo "PASS: a workflow with no uses: is accepted by the nothing-to-pin rule, nev
 printf 'jobs: [\n' > .github/workflows/near-broken.yml
 refuse "an unparseable workflow" near-broken.yml
 # A finding that names a dependency is a different finding, even for a suite caller.
-if FAKE_VERIFY_FINDING=not-pinned-with-dependency GH_BIN="$WORK/bin/fake-gh" \
+# A qualifying suite caller (job-level call at a full SHA, would be accepted
+# with a null dependency, see above) reported WITH a dependency must still block;
+# this fails if the -z "$dependency" guard is deleted.
+mk_deonboard dep-suite.yml "$SUITE/.github/workflows/x.yml@$SHA"
+deonboard_verify dep-suite.yml >/dev/null
+if FAKE_VERIFY_FINDING=not-pinned-wf FAKE_WF=.github/workflows/dep-suite.yml FAKE_DEP=actions/checkout@v7.0.1 GH_BIN="$WORK/bin/fake-gh" \
    bash "$UPDATE" --verify-local .github/workflows >/dev/null 2>&1; then
   echo "FAIL: a not-pinned finding with a dependency was accepted" >&2
   exit 1
 fi
 echo "PASS: a not-pinned finding with a dependency remains blocking"
-rm -f .github/workflows/suite*.yml .github/workflows/near-*.yml
+rm -f .github/workflows/suite*.yml .github/workflows/near-*.yml .github/workflows/dep-suite.yml
 
 advisory_output="$(FAKE_VERIFY_FINDING=valid-advisory GH_BIN="$WORK/bin/fake-gh" \
   bash "$UPDATE" --verify-local .github/workflows)"

@@ -557,15 +557,19 @@ standards verifier changes (the suite documents its rule as observed GitHub beha
 `verify_lock_coverage` now accepts that one finding for a workflow when, and
 only when, `workflow_is_deonboarded_suite_caller` holds:
 
-* the workflow has at least one `uses:`, and
-* every `uses:` in the file, job-level reusable calls and step-level actions
-  alike, is pinned to a full 40-hex lower-case commit SHA, and
-* every such `uses:` names a repository in `DEONBOARD_SUITES` (a constant beside
+* the workflow has at least one job-level reusable-workflow call
+  (`jobs.<id>.uses`), and every `uses:` in the file is one: a step-level
+  `uses:` makes it fail, even a suite action at a full SHA, because only a
+  reusable-workflow call needs de-onboarding and an action left out of the lock
+  loses coverage of its transitive dependencies (`run:`-only jobs are fine), and
+* every call has the form `owner/repo/.github/workflows/<file>.yml@<sha>` with
+  a full 40-hex lower-case commit SHA, and
+* every such `owner/repo` is in `DEONBOARD_SUITES` (a constant beside
   the predicate in `scripts/update-actions-lock.sh`; compared case-insensitively).
   It holds `hyperpolymath/proven-cicd-and-workflows` only. The suite README
   names no `metadatastician/` spelling, so none is listed.
 
-A mixed workflow, a tag or branch ref, a short or upper-case SHA, a `./` call
+A mixed workflow, any step-level `uses:`, a suite ref outside `.github/workflows/`, a tag or branch ref, a short or upper-case SHA, a `./` call
 beside a suite call, an unlisted repository, an unparseable file and a finding
 that names a dependency stay blocking. Each accepted workflow is printed with
 its reason (`Accepted de-onboarded suite caller (deliberately absent from
