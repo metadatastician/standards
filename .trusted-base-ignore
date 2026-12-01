@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: MPL-2.0
+# Test fixtures for scripts/tests/agda-trusted-base-test.sh. Their postulates are
+# the inputs the shared Agda trusted-base scan (PROOF-POLICY §8.4) must find;
+# they are not part of any development. Path-fragment exemption, as the gate
+# prescribes for test fixtures (scripts/check-trusted-base.sh, step 0).
+scripts/tests/fixtures/agda-trusted-base/
