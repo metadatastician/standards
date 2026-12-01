@@ -571,9 +571,11 @@ a run that asserted the checker's version inside that image. The reader of
 derive `PWG-1` only when the current receipt of every counted witness names
 an image and a checker that the list names together for that witness's
 prover, digest included. Another checker run inside a listed image, such as
-one installed at run time, does not count. A home repository pins the list
-by its SHA-256 with the other standards files. A receipt may name whatever
-digest-pinned image its checker ran in.
+one installed at run time, does not count. The graders read only the list
+beside the reader, in the standards layout; no option or variable selects
+another, and a home repository pins the list by its SHA-256 with the other
+standards files. A receipt may name whatever digest-pinned image its checker
+ran in.
 An image the list does not name, such as a base image, is kept as a record of
 where the run happened, but it does not count. Without the list no image
 counts. An image joins the list through a pull request to standards that

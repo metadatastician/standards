@@ -88,14 +88,12 @@ Usage: deed_lint.js FILE...     exit 0 iff all files conform
                                               generate the A5 contractile rule registry from the six edicts (A7 J13)
        deed_lint.js --ast-json FILE           emit the validated AST as JSON (integer lexemes stay strings)
        deed_lint.js --mustfile-json FILE      validate the Mustfile check profile and emit records
-       deed_lint.js --proof-receipt-json FILE [--checker-images LIST]
-                                              validate a proof receipt (PROOF-POLICY §8.5), derive
+       deed_lint.js --proof-receipt-json FILE validate a proof receipt (PROOF-POLICY §8.5), derive
                                               each claim's PWG, refuse a recorded grade that differs
                                               (receipts, axioms and echoes: §8.5.1 to §8.5.2). PWG-1
                                               counts only (image, checker) pairs on the checker-image
-                                              list: 3-practice/proof-checker-images.json, or LIST
-       deed_lint.js --checker-images-lines [LIST]
-                                              print the checker-image list as prover|image|checker lines
+                                              list beside this file, 3-practice/proof-checker-images.json
+       deed_lint.js --checker-images-lines    print that list as prover|image|checker lines
 `;
 
 import { createHash } from "node:crypto";
@@ -897,8 +895,8 @@ const DIGEST_PINNED_IMAGE = { test: (s) => { const m = IMAGE_RE.exec(s); return 
  * checker it ships, as a receipt's :checker records it. A receipt counts toward
  * PWG-1 only when its (prover, :image, :checker) triple is listed here exactly,
  * digest included, so a different checker run inside a listed image does not
- * count. Kept in the standards layout beside the reader; a home repository
- * pins it by SHA-256 with the other standards files.
+ * count. The graders read this file only, beside the reader in the standards
+ * layout; a home repository pins it by SHA-256 with the other standards files.
  */
 export const CHECKER_IMAGES_URL = new URL("../../../3-practice/proof-checker-images.json", import.meta.url);
 
@@ -4066,12 +4064,12 @@ function registryMain(argv) {
 
 function main(argv) {
   if (argv.includes("--checker-images-lines")) {
-    if (argv[0] !== "--checker-images-lines" || argv.length > 2 || (argv.length === 2 && argv[1].startsWith("-"))) {
-      console.error("usage: deed_lint.js --checker-images-lines [LIST]");
+    if (argv.length !== 1) {
+      console.error("usage: deed_lint.js --checker-images-lines");
       return 2;
     }
     try {
-      const images = argv.length === 2 ? readCheckerImages(readFileSync(argv[1], "utf8"), argv[1]) : loadCheckerImages();
+      const images = loadCheckerImages();
       for (const [prover, byImage] of [...images].sort(([a], [b]) => a.localeCompare(b))) {
         for (const [image, checkers] of [...byImage].sort(([a], [b]) => a.localeCompare(b))) {
           for (const checker of [...checkers].sort()) console.log(`${prover}|${image}|${checker}`);
@@ -4084,16 +4082,13 @@ function main(argv) {
     }
   }
   if (argv.includes("--proof-receipt-json")) {
-    const ok = argv[0] === "--proof-receipt-json" && argv.length >= 2 && !argv[1].startsWith("-")
-      && (argv.length === 2 || (argv.length === 4 && argv[2] === "--checker-images" && !argv[3].startsWith("-")));
-    if (!ok) {
-      console.error("usage: deed_lint.js --proof-receipt-json FILE [--checker-images LIST]");
+    if (argv.length !== 2 || argv[0] !== "--proof-receipt-json" || argv[1].startsWith("-")) {
+      console.error("usage: deed_lint.js --proof-receipt-json FILE");
       return 2;
     }
     const file = argv[1];
     try {
-      const checkerImages = argv.length === 4 ? readCheckerImages(readFileSync(argv[3], "utf8"), argv[3]) : loadCheckerImages();
-      console.log(JSON.stringify(readProofReceipt(readFileSync(file, "utf8"), file, { checkerImages })));
+      console.log(JSON.stringify(readProofReceipt(readFileSync(file, "utf8"), file)));
       return 0;
     } catch (e) {
       console.error("FAIL " + file + ": " + (e instanceof LintError ? e.toString() : e.message));
