@@ -896,7 +896,10 @@ const DIGEST_PINNED_IMAGE = { test: (s) => { const m = IMAGE_RE.exec(s); return 
  * PWG-1 only when its (prover, :image, :checker) triple is listed here exactly,
  * digest included, so a different checker run inside a listed image does not
  * count. The graders read this file only, beside the reader in the standards
- * layout; a home repository pins it by SHA-256 with the other standards files.
+ * layout: no option, variable or argument of readProofReceipt or of the command
+ * line selects another, and a home repository pins it by SHA-256 with the other
+ * standards files. A test that needs another list grades with a copy of that
+ * layout whose list is the test's.
  */
 export const CHECKER_IMAGES_URL = new URL("../../../3-practice/proof-checker-images.json", import.meta.url);
 
@@ -969,7 +972,7 @@ export function loadCheckerImages(where = CHECKER_IMAGES_URL) {
  * a gate that has git (§8.5.3). Layout-independent: nothing here depends on
  * physical lines.
  */
-export function readProofReceipt(text, filename = null, opts = {}) {
+export function readProofReceipt(text, filename = null) {
   const [head, items] = validate(text, filename);
   const fail = (m) => { throw new ProofReceiptError(m); };
   if (head !== "praxis-deed") fail("a proof receipt must be a praxis-deed");
@@ -977,8 +980,9 @@ export function readProofReceipt(text, filename = null, opts = {}) {
   const HEX40 = /^[0-9a-f]{40}$/;
   const HEX64 = /^[0-9a-f]{64}$/;
   const IMAGE = DIGEST_PINNED_IMAGE;
-  // §8.2: the (prover, image) pairs whose image ships that prover's checker.
-  const checkerImages = opts.checkerImages ?? loadCheckerImages();
+  // §8.2: the (prover, image, checker) triples on the list beside this file.
+  // No caller can pass another list: the grade is the canonical list's.
+  const checkerImages = loadCheckerImages();
 
   // Collect a clause's fields, refusing unknown, duplicate and mistyped ones.
   const fieldsOf = (where, members, spec, allowedClauses) => {
