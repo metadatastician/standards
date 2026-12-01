@@ -376,7 +376,8 @@ jobs:
           [[ "$target" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::hook-defer has no valid target.sha" >&2; exit 1; }
           rc=0
           for owner in hyperpolymath metadatastician catachresis-colloquium; do
-            cut -f1 "$HOOK_DEFER_DIR"/*/meta.tsv 2>/dev/null | grep -qi "^${owner}/" || continue
+            owners_deferred=$(cut -f1 "$HOOK_DEFER_DIR"/*/meta.tsv 2>/dev/null || true)
+            grep -qi "^${owner}/" <<<"$owners_deferred" || continue
             var="TOK_$(printf '%s' "$owner" | tr 'a-z-' 'A-Z_')"
             if [ -z "${!var:-}" ]; then
               echo "::error::no App installation token for ${owner}; its deferred repositories were NOT landed" >&2; rc=1; continue
