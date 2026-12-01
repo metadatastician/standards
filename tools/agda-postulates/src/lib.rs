@@ -37,6 +37,8 @@
 // file's regular expressions, in the same order, so the two agree on every
 // page; the two places where they do not agree are listed in README.adoc.
 
+pub mod core;
+
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
@@ -435,54 +437,73 @@ pub fn list(args: &Args) -> Result<Vec<String>, Stop> {
         if toks.is_empty() {
             return Err(Stop::Refuse(format!("{page}: no anchors")));
         }
-        let mut seen: HashSet<&str> = HashSet::new();
-        for t in &toks {
-            if !t.cls.iter().any(|c| c == "Postulate") {
-                continue;
+        // Postulate definitions. The shell decides, per token and in order,
+        // whether it is a definition (its href is its own position), and
+        // stops at the first token it must refuse for another reason; the
+        // core picks the definitions and the first repeated name among them.
+        // Whichever refusal comes first in token order is the one reported,
+        // as in the JS reader.
+        let mut is_def: Vec<bool> = Vec::with_capacity(toks.len());
+        let mut other: Option<(usize, String)> = None;
+        for (k, t) in toks.iter().enumerate() {
+            let mut def = false;
+            if t.cls.iter().any(|c| c == "Postulate") {
+                match (&t.href, &t.id) {
+                    (Some(href), Some(id)) => {
+                        if *href == format!("{page}#{id}") {
+                            if t.text.is_empty() {
+                                other = Some((k, format!("{page}: a postulate with no name at {id}")));
+                                break;
+                            }
+                            def = true;
+                        }
+                    }
+                    _ => {
+                        other = Some((k, format!("{page}: a Postulate anchor with no position or link")));
+                        break;
+                    }
+                }
             }
-            let (Some(href), Some(id)) = (&t.href, &t.id) else {
-                return Err(Stop::Refuse(format!("{page}: a Postulate anchor with no position or link")));
-            };
-            if *href != format!("{page}#{id}") {
-                continue; // an occurrence, not the definition
-            }
-            if t.text.is_empty() {
-                return Err(Stop::Refuse(format!("{page}: a postulate with no name at {id}")));
-            }
-            if !seen.insert(t.text.as_str()) {
-                return Err(Stop::Refuse(format!(
-                    "{page}: two postulates named {} (this reader lists module|name, which would merge them)",
-                    t.text
-                )));
-            }
-            defs.insert(href.clone(), (module.clone(), t.text.clone()));
+            is_def.push(def);
         }
-        // Pragmas: {-# BUILTIN THING name #-} binds the definition name links to.
+        let def_idx = core::selected(&is_def);
+        let mut intern: HashMap<&str, u64> = HashMap::new();
+        let names: Vec<u64> = def_idx
+            .iter()
+            .map(|&k| {
+                let n = intern.len() as u64;
+                *intern.entry(toks[k].text.as_str()).or_insert(n)
+            })
+            .collect();
+        if let Some(r) = core::first_repeat(&names) {
+            return Err(Stop::Refuse(format!(
+                "{page}: two postulates named {} (this reader lists module|name, which would merge them)",
+                toks[def_idx[r]].text
+            )));
+        }
+        if let Some((_, msg)) = other {
+            return Err(Stop::Refuse(msg));
+        }
+        for &k in &def_idx {
+            let href = toks[k].href.clone().expect("a definition has an href");
+            defs.insert(href, (module.clone(), toks[k].text.clone()));
+        }
+        // Pragmas: {-# BUILTIN THING name #-} binds the definition name links
+        // to. The core pairs openers with closers; the shell reads each body.
         let is_sym = |t: &Tok, s: &str| t.text == s && t.cls.iter().any(|c| c == "Symbol");
-        let mut i = 0;
-        while i < toks.len() {
-            if !is_sym(&toks[i], "{-#") {
-                i += 1;
-                continue;
-            }
-            let mut j = i + 1;
-            while j < toks.len() && !is_sym(&toks[j], "#-}") {
-                j += 1;
-            }
-            if j == toks.len() {
-                return Err(Stop::Refuse(format!("{page}: an unterminated pragma at {}", show(&toks[i].id))));
-            }
+        let open: Vec<bool> = toks.iter().map(|t| is_sym(t, "{-#")).collect();
+        let close: Vec<bool> = toks.iter().map(|t| is_sym(t, "#-}")).collect();
+        let (spans, unterminated) = core::pragma_spans(&open, &close);
+        for (i, j) in spans {
             let body = &toks[i + 1..j];
-            i = j;
             if body.is_empty() || body[0].text != "BUILTIN" {
-                i += 1;
                 continue;
             }
             if body.len() != 3 || body[2].href.is_none() {
                 let words: Vec<&str> = body.iter().map(|b| b.text.as_str()).collect();
                 return Err(Stop::Refuse(format!(
                     "{page}: a BUILTIN pragma this reader cannot read at {}: {}",
-                    show(&toks[i].id),
+                    show(&toks[j].id),
                     words.join(" ")
                 )));
             }
@@ -497,7 +518,9 @@ pub fn list(args: &Args) -> Result<Vec<String>, Stop> {
                 }
             }
             bindings.insert(href.clone(), thing);
-            i += 1;
+        }
+        if let Some(i) = unterminated {
+            return Err(Stop::Refuse(format!("{page}: an unterminated pragma at {}", show(&toks[i].id))));
         }
     }
 

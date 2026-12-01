@@ -21,3 +21,8 @@ path = "src/main.rs"
 # trusted base is the Rust standard library and nothing else (PROOF-POLICY
 # section 1.1). It also builds offline, in the pinned prover's container.
 [dependencies]
+
+# `cargo creusot` sets cfg(creusot), which turns the Pearlite contracts in
+# src/core.rs on; an ordinary build leaves them out.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(creusot)"] }
