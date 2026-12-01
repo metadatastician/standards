@@ -54,7 +54,7 @@ env:
   # The ONLY compiler pin. Bump this single SHA to take in affinescript's
   # Unicode/UTF-8 string APIs and typed Bun host I/O once they merge
   # (affinescript#828, #829).
-  TOOL_LANE_COMPILER_REF: deadbeefdeadbeefdeadbeefdeadbeefdeadbeef # TEMP(plant): nonexistent ref must go RED
+  TOOL_LANE_COMPILER_REF: ee211d30213148128c15f5f152e4923a7b1a0682
 
 jobs:
   verify:
