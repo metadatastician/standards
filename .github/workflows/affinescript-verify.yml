@@ -51,9 +51,9 @@ permissions:
 env:
   LEGACY_BLOCKING: "false"
   COMPILER_REPO: hyperpolymath/affinescript
-  # The ONLY compiler pin: affinescript main at 4a55253 (2026-12-01), which
-  # carries the UTF-8 string APIs (#829) and typed Bun host I/O (#828) that
-  # deed_fmt uses. Bump this single SHA to take in later compiler changes.
+  # The ONLY compiler pin. Bump this single SHA to take in affinescript's
+  # Unicode/UTF-8 string APIs and typed Bun host I/O (merged; the pin below
+  # includes affinescript#828 and #829).
   TOOL_LANE_COMPILER_REF: 4a55253703e13a96a768656a7ed548919c341261
 
 jobs:
@@ -134,6 +134,10 @@ jobs:
         if: steps.plan.outputs.any == 'true'
         env:
           AFFINESCRIPT: ${{ github.workspace }}/.affinescript-compiler/_build/default/bin/main.exe
+          # The compiler finds its prelude via $AFFINESCRIPT_STDLIB, then ./stdlib
+          # in the cwd; CI runs from the standards root, so name it. Without this
+          # every file that does `use prelude::{...}` fails "undefined module".
+          AFFINESCRIPT_STDLIB: ${{ github.workspace }}/.affinescript-compiler/stdlib
           ADDED_FILES: ${{ steps.plan.outputs.added }}
           MODIFIED_FILES: ${{ steps.plan.outputs.modified }}
         run: scripts/affinescript-tool-lane.sh --check
@@ -142,4 +146,8 @@ jobs:
         if: steps.plan.outputs.present == 'true'
         env:
           AFFINESCRIPT: ${{ github.workspace }}/.affinescript-compiler/_build/default/bin/main.exe
+          # The compiler finds its prelude via $AFFINESCRIPT_STDLIB, then ./stdlib
+          # in the cwd; CI runs from the standards root, so name it. Without this
+          # every file that does `use prelude::{...}` fails "undefined module".
+          AFFINESCRIPT_STDLIB: ${{ github.workspace }}/.affinescript-compiler/stdlib
         run: scripts/affinescript-tool-lane.sh
