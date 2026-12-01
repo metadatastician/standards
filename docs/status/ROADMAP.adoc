@@ -18,9 +18,13 @@ No workflow under `.github/` has a `uses:` line naming the former owner, and
 `scripts/check-workflow-coordinates.sh` fails on one. The 103 such lines that remain
 are records and fixtures: 59 under `9-archive/`, the rest in dated audits,
 decisions and reorg reports and in test fixtures.
-The former path still resolves: `git ls-remote https://github.com/hyperpolymath/standards`
-returns main `b598ae8`, so SHA pins that downstream repos hold under the old name keep
-working.
+The former path still resolves for git and the REST API (`git ls-remote
+https://github.com/hyperpolymath/standards` returns main `b598ae8`), but that does
+not carry over to workflows: GitHub Actions does not follow repository redirects
+when it resolves `uses:`. `docs/GOVERNANCE-SOURCE-HANDOFF.adoc` (Retracted) records
+this as measured. A downstream `uses: hyperpolymath/standards/…@<sha>` is therefore
+broken however it is pinned, and moving callers to `metadatastician/standards` is
+required now, repository by repository. That work is outside this repository.
 
 Most of the rest stays as it is on purpose:
 
@@ -47,9 +51,12 @@ Most of the rest stays as it is on purpose:
   the `:proposed-by` rule. An earlier replace had turned it into
   "`metadatastician/standards#N` or `metadatastician/standards#N`". The spine's
   reader (`scripts/canon-pin-check.sh`) accepts both spellings.
-* A departure row `rsr-template-provision-lib-drift` records that the template's
-  `build/just/provision-lib.sh` lacks the canon's `provision_timeout` (PV-E42)
-  and `STANDARD_DEED`. The row reports `present` at rsr-template-repo `6e7762f`.
+* Two departure rows record where the template's `build/just/provision-lib.sh`
+  lags the canon, one per fact: `rsr-template-provision-lib-drift` (its probes
+  run under bare `timeout`, without `provision_timeout` and its gtimeout
+  fallback, PV-E42) and `rsr-template-provision-lib-standard-deed` (it never
+  reads defaults from `STANDARD_DEED`). Both report `present` at
+  rsr-template-repo `6e7762f`.
 
 === Owner decision (2026-12-01)
 
@@ -78,14 +85,20 @@ The commits that go in by squash merge are signed by GitHub at merge (owner,
   `standards_chora.deed` `:declares-against` follows.
 . rsr-template-repo, at 2.1.6 adoption, in one commit: re-vendor
   `.machine_readable/template-capability-gates.toml` from that canon PR, and move
-  `(canon :gates-sha256 …)` and `:version` in `rsr-template-repo_chora.deed`, with
+  `(canon :criteria-sha256 …)`, `:gates-sha256` and `:version` in
+  `rsr-template-repo_chora.deed` (2.1.6 replaces the criteria artefact as well,
+  and Gate A compares all three), with
   `:proposed-by "metadatastician/standards#<canon PR>"` (two-phase,
   `1-formats/deed/vocabulary/canon.adoc`). Editing only the vendored copy
   fails estate-rules and proven on the hash (seen 2026-11-30).
 . The canon PR merges once the spine has adopted it. A later commit drops
   `:proposed-by`.
 . Separately: bring the template's `build/just/provision-lib.sh` in line with
-  the canon (`rsr-template-provision-lib-drift`).
+  the canon (`rsr-template-provision-lib-drift` and
+  `rsr-template-provision-lib-standard-deed`).
+. Separately, in each downstream repository: move every `uses:` still naming
+  `hyperpolymath/standards` to `metadatastician/standards` (Actions does not
+  follow the redirect).
 . Not decided, left as reported: `standards_chora.deed` `:gitlab` and
   `:bitbucket` still read `hyperpolymath/standards`. Those are mirror
   coordinates; change them only if the mirrors moved. The A2ML outreach drafts
