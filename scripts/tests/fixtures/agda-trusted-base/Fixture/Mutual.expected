@@ -1,0 +1,8 @@
+Agda.Primitive|Level|BUILTIN LEVEL
+Agda.Primitive|_⊔_|BUILTIN LEVELMAX
+Agda.Primitive|lsuc|BUILTIN LEVELSUC
+Agda.Primitive|lzero|BUILTIN LEVELZERO
+Fixture.Mutual|I|-
+Fixture.Mutual|M|-
+Fixture.Mutual|P|-
+Fixture.Mutual|P₂|-
