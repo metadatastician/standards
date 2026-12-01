@@ -50,6 +50,9 @@ case "${BUMP_ACTION:-edit}" in
          printf '.github/workflows/ci.yml\ta/b\t111111111111\t555555555555\tbumped\n' ;;
   edit2) sed -i 's/@1111111111111111111111111111111111111111/@6666666666666666666666666666666666666666/' .github/workflows/ci.yml
          printf '.github/workflows/ci.yml\ta/b\t111111111111\t666666666666\tbumped\n' ;;
+  # A first-party reusable-workflow pin moved (the row is what hook-apply reads).
+  reusable) sed -i 's/@1111111111111111111111111111111111111111/@5555555555555555555555555555555555555555/' .github/workflows/ci.yml
+         printf '.github/workflows/ci.yml\thyperpolymath/hyp/.github/workflows/check.yml\t111111111111\t555555555555\tbumped\n' ;;
 esac
 exit 0
 STUB
@@ -64,7 +67,14 @@ if [ "$1" = api ] && [[ "$2" == repos/o/r/commits/* ]]; then
   case "${4:-}" in *author*) echo 'estate-applier[bot]' ;; *) echo "$MAIN_SHA" ;; esac; exit 0
 fi
 if [ "$1 $2 $3" = "api -X POST" ] && [[ "$4" == repos/*/git/refs ]]; then exit 0; fi
-if [ "$1 $2 $3" = "api -X POST" ] && [[ "$4" == repos/*/pulls ]]; then echo "POST-PR" >> "$GH_LOG"; echo 42; exit 0; fi
+if [ "$1 $2 $3" = "api -X POST" ] && [[ "$4" == repos/*/pulls ]]; then
+  echo "POST-PR" >> "$GH_LOG"
+  for a in "$@"; do case "$a" in body=*) printf '%s' "${a#body=}" > "$GH_CAPTURE.prbody" ;; esac; done
+  echo 42; exit 0
+fi
+if [ "$1 $2 $3" = "api -X POST" ] && [[ "$4" == repos/*/issues/*/labels ]]; then
+  echo "LABEL $4 $6" >> "$GH_LOG"; [ "${LABEL_FAIL:-0}" = 1 ] && exit 1; exit 0
+fi
 exit 1
 EOF
 chmod +x "$WORK/gh"
@@ -469,6 +479,71 @@ pipeline dry "$GOOD_HOOK" "$ALLOW"
 out="$(phase3 DRY_RUN=1)"; rc=$?
 has "DRY_RUN reports what would land" "would-bump 1 (+1 hook file(s))" "$out"
 expect "…and commits nothing" yes "$(nothing_committed && echo yes || echo no)"
+
+# --- review items: a reusable-workflow move the hook did not re-attest --------
+# The repository's hook refuses a CHANGED reusable workflow (that is its job). The
+# bump is then proposed without any hook file, labelled, never attested.
+export BUMP_ACTION=reusable
+REFUSE_HOOK='echo "REFUSED: blob changed" >&2; echo stale > deps.lock; exit 1'
+pipeline rv1 "$REFUSE_HOOK" "$ALLOW"
+rm -f "$GH_CAPTURE.prbody"
+out="$(phase3)"; rc=$?
+has "a refused hook on a reusable-workflow bump becomes a review item" "review-item: hook hook-failed rc=1" "$out"
+has "…a PR is opened" "pr-opened #42" "$out"
+expect "…and the run does not fail" 0 "$rc"
+has "…with a warning in the log" "::warning::hook-apply:" "$out"
+expect "…carrying the workflow and the lock only, never the hook's file" ".github/workflows/actions.lock,.github/workflows/ci.yml" "$(commit_paths)"
+has "…labelled for review" "LABEL repos/o/r/issues/42/labels labels[]=needs-source-review" "$(cat "$GH_LOG")"
+has "…and says so" "labelled needs-source-review" "$out"
+prbody="$(cat "$GH_CAPTURE.prbody" 2>/dev/null)"
+has "the PR body names it a review item" "Review item: reusable-workflow source NOT re-attested" "$prbody"
+has "…lists the moved pin" "- hyperpolymath/hyp/.github/workflows/check.yml: 111111111111 -> 555555555555 (.github/workflows/ci.yml)" "$prbody"
+has "…gives the hook status" "(hook status: hook-failed rc=1)" "$prbody"
+has "…and the lead names the reusable move" "first-party reusable-workflow pins to the head of their default branch" "$prbody"
+case "$prbody" in *"blob changed"*) bad "the hook's own output reached the PR body" ;; *) ok "…the hook's own output never reaches the PR body" ;; esac
+
+pipeline rv2 'sleep 20' "$ALLOW" >/dev/null
+rm -rf "$RES"; HOOK_TIMEOUT=1 HOOK_DEFER_DIR="$DEFER" HOOK_RESULT_DIR="$RES" hook_prepare >/dev/null 2>&1
+out="$(phase3)"; rc=$?
+has "a timed-out hook on a reusable-workflow bump is a review item too" "review-item: hook hook-timeout" "$out"
+expect "…not a failure" 0 "$rc"
+
+pipeline rv3 "$REFUSE_HOOK" "$ALLOW"
+: > "$GH_LOG"; out="$(phase3 LABEL_FAIL=1)"; rc=$?
+has "a label that cannot be applied is reported" "(label needs-source-review NOT applied)" "$out"
+expect "…but the review item still stands" 0 "$rc"
+
+pipeline rv4 "$REFUSE_HOOK" "$ALLOW"
+printf 'ok\n\n## forged' > "$(res1)/status"
+out="$(phase3)"; rc=$?
+has "a forged status is never read as ok, and never quoted" "review-item: hook unrecognised status" "$out"
+case "$out" in *forged*) bad "the forged status text was echoed" ;; *) ok "…its text is dropped" ;; esac
+
+pipeline rv5 "$REFUSE_HOOK" "$ALLOW"
+sed -i "s/$MAIN_SHA/3333333333333333333333333333333333333333/" "$(res1)/meta.tsv" "$DEFER"/*/meta.tsv
+out="$(phase3)"; rc=$?
+has "a review item is still checked for a stale head first" "hook-stale-head" "$out"
+expect "…and refused" 1 "$rc"
+expect "…with nothing committed" yes "$(nothing_committed && echo yes || echo no)"
+
+pipeline rv6 "$REFUSE_HOOK" "$ALLOW"
+printf 'x/y\tmain\t%s\t%s\n' "$MAIN_SHA" "$(printf '%064d' 0)" > "$(res1)/meta.tsv"
+out="$(phase3)"; rc=$?
+has "a result row that differs from its deferral still fails, review item or not" "hook-result-mismatch" "$out"
+expect "…the run" 1 "$rc"
+expect "…with nothing committed" yes "$(nothing_committed && echo yes || echo no)"
+
+pipeline rv7 "$REFUSE_HOOK" "$ALLOW"
+out="$(phase3 DRY_RUN=1)"; rc=$?
+has "DRY_RUN reports the review item" "review-item: hook hook-failed rc=1" "$out"
+expect "…and commits nothing" yes "$(nothing_committed && echo yes || echo no)"
+
+pipeline rv8 "$GOOD_HOOK" "$ALLOW"
+out="$(phase3)"; rc=$?
+has "a hook that DID re-attest a reusable move is applied as before" "pr-opened #42" "$out"
+case "$out" in *review-item*) bad "…but it was treated as a review item" ;; *) ok "…not as a review item" ;; esac
+expect "…with its allow-listed file" ".github/workflows/actions.lock,.github/workflows/ci.yml,deps.lock" "$(commit_paths)"
+unset BUMP_ACTION
 
 echo
 echo "Total: $pass passed, $fail failed"

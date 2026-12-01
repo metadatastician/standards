@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: MPL-2.0
+# Start guix-daemon for a CI job, restricted to the two official substitute
+# servers (their keys are the only ones authorised in this image). Run it in
+# the background and wait for the socket:
+#   guix-ci-daemon &
+# GUIX_CI_DISABLE_CHROOT=1 passes --disable-chroot, for a container without
+# the privileges chroot builds need. That weakens build isolation: opt in per
+# job and say why.
+set -eu
+extra=
+[ "${GUIX_CI_DISABLE_CHROOT:-0}" = 1 ] && extra=--disable-chroot
+# shellcheck disable=SC2086  # $extra is empty or one fixed flag
+exec /var/guix/profiles/per-user/root/current-guix/bin/guix-daemon \
+  --build-users-group=guixbuild \
+  --substitute-urls='https://ci.guix.gnu.org https://bordeaux.guix.gnu.org' \
+  $extra
