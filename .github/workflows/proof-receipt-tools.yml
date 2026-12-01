@@ -25,6 +25,7 @@ on:
       - 'scripts/tests/check-proof-receipt-test.sh'
       - 'scripts/tests/proof-receipt-test.sh'
       - '1-formats/deed/tools/deed_lint.js'
+      - '3-practice/proof-checker-images.json'
       - '.github/workflows/proof-receipt-tools.yml'
   push:
     branches: [main]
@@ -40,6 +41,7 @@ on:
       - 'scripts/tests/check-proof-receipt-test.sh'
       - 'scripts/tests/proof-receipt-test.sh'
       - '1-formats/deed/tools/deed_lint.js'
+      - '3-practice/proof-checker-images.json'
       - '.github/workflows/proof-receipt-tools.yml'
   workflow_dispatch:
 
