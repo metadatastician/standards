@@ -1,0 +1,394 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Guest Region Contract (proposal)
+:toc:
+:toc-placement: preamble
+
+[IMPORTANT]
+====
+*Status: PROPOSAL, not policy.* Drafted 2026-12-01 at the owner's request
+(hub selector ruling, 2026-12-01). Nothing here binds a repository until the
+owner rules on it and it is folded into
+link:../../3-practice/PROOF-POLICY.adoc[`PROOF-POLICY.adoc`] under its §7.
+
+Only the small Agda module in <<receipt>> has been checked. Every other
+statement in this document is proposal text and is *not proven*.
+====
+
+One cross-language rule about the memory regions a host hands to a guest,
+stated once in separation logic, so that every estate guest language (Zig,
+Rust, Idris2-generated, Ada, AffineScript/typed-wasm, …) can be proved
+against the same statement, each with the prover PROOF-POLICY §1 assigns it.
+
+== 1. Origin
+
+`hyperpolymath/snifs` found that its Zig buffer guest accepts a `(ptr, len)`
+pair that runs past its allocation. Two failures follow: a *silent neighbour
+read* (bytes of the next allocation) and a *stale read* (bytes of a block
+that has been freed). The Rust guest of the same repository already refuses
+such requests through a checked region type (`F32Region`, Kani harnesses,
+snifs#126). SNIFs is now proving its ABI-6 obligation at byte level.
+
+The defect is not Zig-specific. Any guest that turns a host-supplied
+`(ptr, len)` into a memory access has the same obligation, so the estate
+should state it once.
+
+NOTE: The exact shape SNIFs states for ABI-6 comes from its own thread and
+has not yet been compared with this text. Aligning the two is open question
+Q1 (<<questions>>). Until then, SNIFs' statement governs for SNIFs.
+
+== 2. The rule
+
+=== 2.1 Model
+
+* *Addresses* are natural numbers; a *cell* holds one byte.
+* A *region* `r = ⟨p, n⟩` is a start address and a length in bytes. It
+  *covers* the cells `p ≤ a < p + n`.
+* The host keeps a *live-block table* `T`: the blocks currently allocated to
+  the guest. Allocation adds a block; `free b` removes `b`.
+* A *heap* `m` maps addresses to bytes.
+
+=== 2.2 Validity
+
+`valid(T, r, k)`, for a request whose element kind `k` has size `|k|` and
+alignment `align(k)`, holds iff all three hold:
+
+. *Contained:* `r` lies wholly inside *one* block `b ∈ T`
+  (`base b ≤ p` and `p + n ≤ base b + len b`). Straddling two adjacent live
+  blocks is invalid, even when both are live.
+. *Aligned:* `align(k)` divides `p`, and `|k|` divides `n`.
+. *Non-aliased:* no other region currently held *mutably* by the guest
+  overlaps `r`. (Shared read-only regions may overlap one another.)
+
+A freed block leaves `T`, so every region that was inside it becomes
+invalid: this is what forbids the stale read.
+
+=== 2.3 Assertions
+
+* `r ↦ v`: the cells `r` covers hold the byte sequence `v` (`|v| = n`).
+  This is the points-to predicate of separation logic.
+* `P ∗ Q`: `P` and `Q` hold of disjoint parts of the heap.
+* `own(T, r, k)`: `valid(T, r, k)` together with the guest's permission to
+  access `r` (exclusive for a write, shared for a read).
+
+=== 2.4 Triples
+
+Writing `encode_k` and `decode_k` for the element codec of kind `k`
+(for `k = f32`, IEEE-754 binary32, little-endian):
+
+[cols="1,3",options="header"]
+|===
+|Name |Triple
+
+|*R1 write*
+|`{ own(T,r,k) ∗ r ↦ _ }  write_k(r, xs)  { own(T,r,k) ∗ r ↦ encode_k(xs) }`
+
+|*R2 read*
+|`{ own(T,r,k) ∗ r ↦ v }  read_k(r)  { ret = decode_k(v) ∧ own(T,r,k) ∗ r ↦ v }`
+
+|*R3 round trip*
+|R1 then R2 gives `decode_k(encode_k(xs)) = xs`, *under the codec
+hypothesis* H-codec below. The hypothesis is stated, not hidden.
+
+|*R4 frame*
+|If `{P} op(r) {Q}` and `F` mentions no cell `r` covers, then
+`{P ∗ F} op(r) {Q ∗ F}`. Concretely: a write to `r` changes no cell outside
+`r`, and so leaves every disjoint `s ↦ w` true.
+
+|*R5 refusal*
+|`{ ¬valid(T,r,k) ∧ m = m₀ }  op_k(r, …)  { ret = Refused ∧ m = m₀ }`.
+An invalid request is refused, does not trap, reads nothing and writes
+nothing. Refusal is a value the ABI names (§3.2), not undefined behaviour.
+
+|*R6 lifetime*
+|After `free b`, for every `r` inside `b`, `¬valid(T', r, k)`, so R5
+applies.
+|===
+
+*H-codec* (hypothesis, per kind): `decode_k ∘ encode_k = id`. For `f32` it
+is stated on the 32-bit pattern, not on floating-point values, because NaN
+compares unequal to itself. A guest discharges H-codec for its own codec or
+records it as `ASSUMED` (§5 of PROOF-POLICY).
+
+=== 2.5 Theory and engineering
+
+Under PROOF-POLICY §1, R1–R6 over the abstract model above are *theory*:
+they hold for any implementation of the model. Each guest's claim that *its*
+code implements the model is *engineering*. Both are needed; neither
+substitutes for the other.
+
+== 3. Per-language obligations
+
+=== 3.1 Shared obligations
+
+[cols="1,3,2",options="header"]
+|===
+|Id |Obligation |Prover (PROOF-POLICY §)
+
+|GRC-T
+|R1–R6 over the abstract model.
+|Agda (§1, §2.1), rechecked in Rocq and Lean (§2, §2.2).
+
+|GRC-ABI
+|The ABI of a region request: the `(ptr, len, kind)` layout, the error
+code that means `Refused`, and the rule that a refusal leaves memory
+unchanged.
+|Idris2 (§1).
+
+|GRC-HOST
+|The host's live-block table is accurate: it holds exactly the blocks the
+allocator has live. The allocator and Wasm runtime are usually third-party.
+|`ASSUMED` boundary (§1.1), naming the runtime and its version.
+|===
+
+=== 3.2 Per guest
+
+Each guest proves that its region constructor (the one place a raw
+`(ptr, len)` becomes a usable region) implements `valid`, and that every
+access goes through it.
+
+[cols="1,3,2",options="header"]
+|===
+|Guest |What it must prove |Prover and status rules
+
+|*Rust*
+|GRC-R1: the checked constructor returns a region only when `valid`, and
+`Refused` otherwise (R5). GRC-R2: reads and writes through the region type
+satisfy R1, R2, R4. GRC-R3: every `unsafe` pointer use and FFI seam stays
+inside the region it was given.
+|GRC-R1/R2 with *Creusot* and *Pearlite* contracts, and *Verus* (§1.2): name
+both, plan scopes for both, record any that is not run. GRC-R3 with *Kani*
+(§4.1), reported `TESTED` with its unwinding and size bounds. SNIFs'
+`F32Region` Kani harnesses (snifs#126) are of this kind.
+
+|*Zig*
+|GRC-Z1, GRC-Z2: as GRC-R1, GRC-R2. GRC-Z3: no access path bypasses the
+constructor.
+|*No mapped prover.* PROOF-POLICY §1 names no verifier for Zig. Until the
+owner rules (Q2), a Zig guest either carries the Idris2 ABI contract and a
+§4 exception with a bounded check (`TESTED`, with bounds), or its rows stay
+`OPEN`. Tests alone are `tested-only`.
+
+|*Idris2-generated*
+|GRC-I1: the generator emits only accesses through the checked
+constructor. GRC-I2: the emitted code corresponds to the Idris2 source.
+|GRC-I1 in Idris2 (§1). GRC-I2 is a separate correspondence row, `ASSUMED`
+until a translation-validation check exists (compare §4.1 Aeneas: a model
+proof does not prove the shipped code).
+
+|*Ada*
+|As Rust, without the `unsafe` seam row.
+|*SPARK* (§1).
+
+|*AffineScript / typed-wasm*
+|As Rust; linearity may discharge non-aliasing by type.
+|Not mapped in §1 (Q3). Rows `OPEN` until ruled.
+|===
+
+All guests: the codec hypothesis H-codec is proved for the guest's codec or
+recorded as `ASSUMED`. Shared SMT solvers or a shared specification remain
+shared trust (§1.2, §8); two guests proved against GRC-T are not two
+witnesses of GRC-T.
+
+== 4. Recording conformance
+
+A conforming repository adds rows to its existing proof ledger
+(link:../README-EXPLAINME-STANDARD.adoc#proof-ledger[README-EXPLAINME §5]),
+one per obligation it claims. No new file or format is proposed. Example for
+a Rust guest:
+
+[cols="2,1,2,2,2",options="header"]
+|===
+|Obligation |Status |Checker (version, flags) |Where |Trust boundary
+
+|GRC-R1: `F32Region::new` returns a region iff `valid` (guest-region-contract v0)
+|`open`
+|Creusot `<ver>` (Pearlite), Verus `<ver>`
+|`src/region.rs:F32Region::new`
+|GRC-HOST `ASSUMED` (wasmtime `<ver>`)
+
+|GRC-R3: unsafe reads stay inside the region
+|`tested-only`
+|Kani `<ver>`, unwind `<n>`, len ≤ `<m>`
+|`src/region.rs:kani_*`
+|Bounds as stated; GRC-HOST `ASSUMED`
+
+|H-codec f32 LE, bit-pattern round trip
+|`argued`
+|-
+|`src/codec.rs`
+|Hypothesis until proved
+|===
+
+Rules proposed:
+
+. The *Obligation* cell names the GRC id and the contract version
+  (`guest-region-contract v0` while this is a proposal).
+. A guest that claims conformance has a row for every obligation in §3.1
+  and §3.2 that applies to it, including those that are `open`.
+. The ledger's three axes stay separate (PROOF-POLICY §2.2): status token,
+  correspondence state, Proof Witness Grade.
+. A guest repository with a known violation (such as the SNIFs Zig guest
+  today) records it under the estate departures rule as well
+  (`3-practice/DEPARTURES.adoc`), once this proposal is policy.
+
+== 5. Relation to PROOF-POLICY
+
+[cols="1,3",options="header"]
+|===
+|Section |Relation
+
+|§1 mapping
+|Splits the rule into theory (GRC-T, Agda) and engineering (GRC-ABI in
+Idris2; per-guest rows in the code's own verifier).
+
+|§1.1 third-party
+|The host allocator and Wasm runtime are an `ASSUMED` boundary (GRC-HOST),
+never re-proved.
+
+|§1.2 Rust toolset
+|GRC-R1/R2 follow it unchanged.
+
+|§2, §2.1, §2.2
+|GRC-T is an Agda theory theorem run under `--safe --without-K
+--cubical-compatible`, with Rocq and Lean recheck legs and their
+correspondence states.
+
+|§4, §4.1
+|Kani covers GRC-R3. A Zig bounded check would be a §4 exception.
+
+|§5
+|All rows use the closed status vocabulary; no new status is introduced.
+
+|§6
+|The receipt below installed Agda from the Ubuntu archive in an agent
+session, a §6 deviation (recorded in <<receipt>>).
+
+|§7
+|Adoption is an amendment under §7 and needs an owner ruling.
+
+|§8
+|GRC-T is `ungraded`: no §8.5.1 receipt exists. Once a receipt exists, a
+theorem whose recheck legs are both `OPEN` is at most `PWG-3`.
+|===
+
+[[receipt]]
+== 6. What has been checked
+
+`docs/proposals/guest-region/GuestRegion.agda` is a small, self-contained
+statement of part of GRC-T (no standard library, no postulates), with one
+instance: the SNIFs failure shape.
+
+[cols="2,1,3",options="header"]
+|===
+|Statement in the module |Status |Note
+
+|`write-establishes`: after `write r src m`, `r ↦ src` (R1 shape)
+|`proven`
+|Raw cells; no codec.
+
+|`frame-cell`, `frame`: a write to `r` keeps any disjoint `s ↦ w` (R4)
+|`proven`
+|Disjointness given cell-wise.
+
+|`refusal`, `acceptance`, `read-refusal`: a checked write or read is
+refused iff the region is not inside one live block (R5, containment only)
+|`proven`
+|Validity here is *containment only*.
+
+|`Instance.neighbour-refused`, `neighbour-write-refused`: the 4-byte
+overrun of an 8-byte block is refused
+|`proven`
+|One concrete instance, by computation.
+
+|`Instance.stale-refused`, `stale-read-refused`: the same region is refused
+after its block is freed (R6)
+|`proven`
+|Free modelled as removal from the table.
+
+|Alignment, non-aliasing, R2 decode, R3 codec, H-codec, all language
+bindings, GRC-ABI, GRC-HOST
+|`open`
+|Proposal text only.
+
+|Rocq and Lean recheck legs
+|`open`
+|Not attempted. Correspondence state: `AGDA-VERIFIED` for the module above,
+nothing beyond.
+|===
+
+Receipt (2026-12-01, agent session):
+
+* Tool: Agda 2.6.3, from the Ubuntu 24.04 archive package `agda-bin`
+  (`2.6.3-1build1`). §6 deviation: installed outside Guix or a container
+  because the session had none; state `open`.
+* Source: `GuestRegion.agda`, SHA-256
+  `fe471761cfb25f94e511696ba0ed834227a322860582e235e7a223621244b72a`.
+* Invocation: `agda --safe --without-K --cubical-compatible GuestRegion.agda`
+  (from `docs/proposals/guest-region/`). Result: exit 0.
+* Postulates: none (`--safe` refuses them; the only occurrence of the word
+  is in a comment). No imports, so the import cone is the file itself.
+* Negative control: a module importing `GuestRegion` and asserting
+  `bad : valid live neighbour ≡ true; bad = refl` was refused
+  (`false != true of type Bool`, exit 42). Not committed, so that no failing
+  file sits in the tree.
+
+The proof shows that the *model* satisfies the rule. It says nothing about
+any guest's code (README-EXPLAINME §5 rule 3).
+
+== 7. Alternatives considered
+
+[cols="1,3,1",options="header"]
+|===
+|Approach |Trade-off |Fit
+
+|*Checked region type + this contract* (proposed)
+|One statement, every language proves against it with its own prover;
+refusal is explicit; works on today's Wasm.
+|Recommended.
+
+|*Linear capabilities by construction* (AffineScript/typed-wasm, Idris2
+quantities)
+|Validity and non-aliasing carried in the type, so most of R5 becomes
+unreachable rather than refused. More elegant, but only for guests written in
+a linear language; the host boundary still needs R5.
+|Complement for new guests.
+
+|*Full separation-logic framework* (Iris in Rocq)
+|Strongest and most general (concurrency, ghost state). Heavy, Rocq-first
+rather than Agda-first, so it inverts the §2 order.
+|Not now.
+
+|*Runtime fat pointers* (CHERI-style capabilities, Wasm memory64 bounds
+proposals)
+|Enforced by hardware or runtime, so no per-guest proof of containment; not
+available on current targets, and does not cover stale reads alone.
+|Watch.
+|===
+
+[[questions]]
+== 8. Open questions for the owner
+
+Q1:: Align this text with the exact ABI-6 shape SNIFs states (byte-level
+live-block table, aligned, non-aliased, codec hypothesis, frame, refusal).
+Should SNIFs' statement become GRC-T, or this one?
+Q2:: Zig has no mapped prover in PROOF-POLICY §1, though it is the estate
+default for FFI. Which route: Idris2-generated Zig, a §4 exception with a
+bounded checker, or a new mapping?
+Q3:: AffineScript/typed-wasm is likewise unmapped in §1. Is non-aliasing by
+linearity accepted as discharging the non-aliased clause?
+Q4:: Should refusal be a distinguished return value (proposed) or a trap?
+A trap reads and writes nothing too, but it is not a value the caller can
+handle.
+Q5:: Where should GRC-T's Agda live once adopted: here, in `snifs`, or in
+`echo-types` or another theory library?
+
+== 9. Work outside this repository
+
+Recorded here for tracking; none is done by this proposal.
+
+* `hyperpolymath/snifs`: fix the Zig guest and add the GRC rows to its proof
+  ledger; compare its ABI-6 statement with §2 (Q1).
+* `hyperpolymath/proven` and the Idris2 ABI work: GRC-ABI.
+* `hyperpolymath/typed-wasm`, `affinescript`: Q3.
+* `hyperpolymath/hypatia`: a possible rule that flags a guest exporting a
+  raw `(ptr, len)` entry point with no GRC rows in its ledger.
