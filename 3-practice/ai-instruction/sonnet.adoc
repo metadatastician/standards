@@ -116,7 +116,8 @@ new file gets a header.
 `3-practice/PROOF-POLICY.adoc` ("`Rust`" means Rust, verified with
 Creusot with Pearlite contracts and Verus by default; name all three in plans
 and proof-status files, record each verifier's scope and any pending or
-inapplicable work (§1.2). SPARK belongs to Ada code).
+inapplicable work (§1.2). SPARK belongs to Ada code; `patsopt` checks
+ATS2 code, §1.3).
 . *Architectural defaults* — Idris2 for ABI, Zig for FFI, Chainguard
 base images, Containerfile not Dockerfile, Podman not Docker, Deno first
 (pnpm fallback only when forced). V-lang is banned.

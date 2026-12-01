@@ -11,7 +11,9 @@
 
 [NOTE]
 ====
-*Version Status*: v1.9.0 — first-party Rust verification defaults to
+*Version Status*: v1.10.0 — ATS2 is admitted as a permitted estate language
+and prover option, checked by `patsopt` (owner ruling 2026-12-01,
+`3-practice/PROOF-POLICY.adoc` §1.3). v1.9.0: first-party Rust verification defaults to
 Creusot with Pearlite contracts and Verus (owner ruling 2026-11-07,
 `3-practice/PROOF-POLICY.adoc` §1.2). v1.8.0: "Rust" means Rust, verified with Creusot;
 the Rust/SPARK terminology note is withdrawn (owner ruling 2026-10-26,
@@ -74,7 +76,8 @@ NOTE: For full rationale and migration guides, see the link:{source-repo}[CCCP r
 | Formal verification: APIs, ABIs and engineering properties
 | Idris2 verifies APIs, ABIs and engineering properties. Other proof
   obligations are assigned by link:../../3-practice/PROOF-POLICY.adoc[PROOF-POLICY]
-  (Creusot/Pearlite and Verus for Rust, SPARK for Ada, Agda for theory). ATS2 is rejected.
+  (Creusot/Pearlite and Verus for Rust, SPARK for Ada, `patsopt` for ATS2
+  code, Agda for theory).
   See the `proven` repo for the canonical library status.
 
 | *Bun*
@@ -134,6 +137,13 @@ NOTE: For full rationale and migration guides, see the link:{source-repo}[CCCP r
 | *Bash/POSIX Shell*
 | Scripts, automation
 | Keep minimal
+
+| *ATS2*
+| Linear and dependent types compiled to C; external verification and attestation
+| Admitted 2026-12-01 (owner ruling). `patsopt` is its mapped verifier;
+  `3-practice/PROOF-POLICY.adoc` §1.3 says when a `patsopt` result counts
+  as `PROVEN`. Used in `stapeln` (external verifier, attestation) and
+  `grip-off-merchant` (linear core).
 |===
 
 == Banned Languages
@@ -326,13 +336,6 @@ NOTE: For full rationale and migration guides, see the link:{source-repo}[CCCP r
   `/v-client`), (4) archived repos (`polystack/`), and
   (5) Coq + Verilog + linguist + echidna-fixtures disambiguator
   (`.v` is also Coq's and Verilog's source extension). See §Amendments.
-
-| *ATS2*
-| Idris2 (APIs, ABIs, engineering properties), Rust using Creusot/Pearlite and Verus (safety-critical code)
-| Which prover carries which proof is set by `3-practice/PROOF-POLICY.adoc`.
-  ATS2 was previously considered for correctness-critical work but is
-  rejected in favour of Idris2 (proven ecosystem) and Rust verified with
-  Creusot with Pearlite contracts and Verus (formal verification on the code itself).
 
 | *Makefiles*
 | Mustfile / Justfile
@@ -597,6 +600,19 @@ not prose alone.
 
 == Amendments
 
+=== v1.10.0 — 2026-12-01 (Jonathan D.A. Jewell)
+
+* ATS2 is admitted as a permitted estate language and prover option. It
+  moves from Banned Languages to Allowed Languages. The rejection recorded
+  in the v1.x amendment "Formal verification is Idris2-only" is withdrawn.
+* `patsopt` is the mapped verifier for ATS2 code. PROOF-POLICY §1.3 sets
+  the conditions for a `PROVEN` row: the discharge scope, escape hatches,
+  sealed certificates, negative controls and the `ASSUMED` trust boundary.
+  Those conditions are not a usage gate.
+* No gate enforced the ATS2 ban when it was lifted: on 2026-12-01 the
+  `language-policy` job of `governance-reusable.yml` checked `.py`, `v.mod`
+  and `.res` files only.
+
 === v1.9.0 — 2026-11-07 (Jonathan D.A. Jewell)
 
 * Adopt Creusot, Pearlite and Verus as the default first-party Rust
@@ -800,8 +816,8 @@ The v1.0.0 freeze was lifted to reflect architectural decisions made in the
 . **Formal verification is Idris2-only.** ATS2 is explicitly rejected (it was
   already rejected in project memory; this amendment codifies it in the
   standard). Idris2 is the sole formal-verification language.
-  _Superseded 2026-10-26 by `3-practice/PROOF-POLICY.adoc`; the ATS2
-  rejection stands._
+  _Superseded 2026-10-26 by `3-practice/PROOF-POLICY.adoc`. The ATS2
+  rejection is withdrawn on 2026-12-01: ATS2 is admitted (v1.10.0)._
 
 . **Python SaltStack exception removed.** The SaltStack exception noted in
   v1.0.0 was removed on 2026-01-03 (prior to this amendment). All Python is
