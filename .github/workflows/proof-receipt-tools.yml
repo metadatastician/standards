@@ -6,7 +6,7 @@ name: proof-receipt-tools
 # (scripts/proof-inputs-sha256.sh), the git checker of §8.5.3
 # (scripts/check-proof-receipt.sh), the generator
 # (scripts/proof-receipt.sh) and the Agda trusted-base scan of §8.4
-# (scripts/agda-postulates.js, scripts/check-agda-trusted-base.sh), each by
+# (tools/agda-postulates, scripts/check-agda-trusted-base.sh), each by
 # its own self-test.  Home repositories
 # and Mathesis pin these files by commit and sha256, so each is tested where
 # it is written.  The reader they share is tested by deed-conformance.yml.
@@ -17,9 +17,9 @@ on:
       - 'scripts/proof-inputs-sha256.sh'
       - 'scripts/check-proof-receipt.sh'
       - 'scripts/proof-receipt.sh'
-      - 'scripts/agda-postulates.js'
+      - 'tools/agda-postulates/**'
       - 'scripts/check-agda-trusted-base.sh'
-      - 'scripts/tests/agda-trusted-base-test.sh'
+      - 'scripts/tests/agda/agda-trusted-base-test.sh'
       - 'scripts/tests/fixtures/agda-trusted-base/**'
       - 'scripts/tests/proof-inputs-sha256-test.sh'
       - 'scripts/tests/check-proof-receipt-test.sh'
@@ -33,9 +33,9 @@ on:
       - 'scripts/proof-inputs-sha256.sh'
       - 'scripts/check-proof-receipt.sh'
       - 'scripts/proof-receipt.sh'
-      - 'scripts/agda-postulates.js'
+      - 'tools/agda-postulates/**'
       - 'scripts/check-agda-trusted-base.sh'
-      - 'scripts/tests/agda-trusted-base-test.sh'
+      - 'scripts/tests/agda/agda-trusted-base-test.sh'
       - 'scripts/tests/fixtures/agda-trusted-base/**'
       - 'scripts/tests/proof-inputs-sha256-test.sh'
       - 'scripts/tests/check-proof-receipt-test.sh'
@@ -88,14 +88,15 @@ jobs:
       - name: Install the pinned prover
         run: |
           apt-get update
-          apt-get install --no-install-recommends -y ca-certificates curl unzip git agda-bin=2.6.4.3-1+b2
+          apt-get install --no-install-recommends -y ca-certificates curl unzip git agda-bin=2.6.4.3-1+b2 cargo
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: "1.4.2"
       - name: Verify the checked Agda version
         run: test "$(agda --version)" = 'Agda version 2.6.4.3'
+      # The reader has no dependencies, so it builds offline with Debian's
+      # own cargo; its unit tests run first.
+      - name: Reader unit tests (tools/agda-postulates)
+        run: cargo test --locked --offline --manifest-path tools/agda-postulates/Cargo.toml
       - name: Reader and gate, with the semicolon bypass and a tampered prover
-        run: bash scripts/tests/agda-trusted-base-test.sh
+        run: bash scripts/tests/agda/agda-trusted-base-test.sh

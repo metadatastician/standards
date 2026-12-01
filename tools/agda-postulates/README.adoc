@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: MPL-2.0
+= agda-postulates
+
+Lists every postulate in an Agda import cone, with the `BUILTIN` pragma that
+binds it, from the HTML pages Agda itself writes (`3-practice/PROOF-POLICY.adoc`
+§8.4). It reads no Agda source: Agda's lexer, parser and scope checker decide
+what is declared. `scripts/check-agda-trusted-base.sh` is the gate that uses
+it; the policy (which postulates are admissible) lives there.
+
+It replaces `scripts/agda-postulates.js` (standards #1726), ported under
+CLAUDE.md Enforcement Rule 1 (no hand-authored JavaScript), with the same
+output, exit codes and messages.
+
+== Use
+
+----
+agda-postulates --html-dir DIR [--cone FILE.dot]
+----
+
+`DIR` is what `agda --html --html-dir=DIR ROOT.agda` wrote; `FILE.dot` is
+`--dependency-graph` of the same run. Output is one line per postulate,
+sorted: `module|name|BUILTIN THING`, or `module|name|-` when no `BUILTIN`
+pragma binds it.
+
+[cols="1,4",options="header"]
+|===
+| Exit | Meaning
+
+| 0 | Listed.
+| 2 | Usage: an unknown argument, no `--html-dir`, or not a directory.
+| 3 | Refused (`REFUSE …` on stderr): the pages do not have the shape this
+      reader reads. A page missing from or outside the cone, an anchor it
+      cannot place, a pragma it cannot read, two postulates with one name in
+      a module, or an entity it cannot decode. A refusal is a gate failure:
+      extend the reader, never weaken it.
+| 1 | An input could not be read at all.
+|===
+
+== Install
+
+Home repositories pin `scripts/check-agda-trusted-base.sh` by sha256 at one
+standards commit and build the reader from the same commit:
+
+----
+cargo install --locked --git https://github.com/metadatastician/standards \
+  --rev COMMIT agda-postulates
+----
+
+The gate finds the reader through `AGDA_POSTULATES`, then beside itself, then
+on `PATH`. The crate has no dependencies, so it also builds offline
+(`cargo build --release --locked --offline`).
+
+== Equivalence with the JavaScript reader
+
+Each scan in `src/lib.rs` mirrors one regular expression of the JS reader, in
+the same order: the anchor scan `<a\b([^>]*)>([^<]*)</a>`, the attribute scan
+`\s([a-z]+)="([^"]*)"` with JavaScript's white-space set, the entity scan, the
+`label="…"` scan of the cone, and JavaScript's UTF-16 string order for every
+sort. Measured when the port landed (Agda 2.6.3 pages, the JS reader under
+Bun 1.x):
+
+* the fixtures of `scripts/tests/fixtures/agda-trusted-base`, with and
+  without `--cone`, and each refusal and usage case of the self-test:
+  28 of 28 runs with the same exit code, stdout and stderr;
+* 1,500 cones of mutated real pages (inserted and deleted characters, torn
+  anchors, entities, quotes, Unicode white space, extra classes and pragma
+  tokens): 1,500 of 1,500 identical (282 listed, 1,218 refused).
+* after the core was split out (`src/core.rs`): the fixtures again (18 of
+  18), five refusal-order cases (a duplicate name before or after an
+  unreadable postulate anchor, a bad `BUILTIN` before an unterminated
+  pragma, an unterminated pragma after a good one, a name bound twice; 5
+  of 5), and 2,100 freshly mutated cones (2,100 of 2,100).
+
+The usage line names `agda-postulates`, not `agda-postulates.js`. Beyond
+that, the two readers differ in two places, both where the JS reader was
+wrong, and in both this reader refuses (exit 3):
+
+* entity names that are members of `Object.prototype` (`&toString;`,
+  `&constructor;`, …). The JS reader looked them up in a plain object and
+  inserted the function's source text, whose wording depends on the
+  JavaScript engine;
+* numeric entities that are no character: a surrogate (the JS reader emitted
+  a lone surrogate) or a value above U+10FFFF (it crashed, exit 1).
+
+The JS reader's refusal of an attribute named `constructor` (the same
+plain-object quirk) is kept, because it was a refusal.
+
+`cargo test --locked` runs the unit tests. `scripts/tests/agda/agda-trusted-base-test.sh`
+is the self-test under the pinned prover (Agda 2.6.4.3), run by
+`.github/workflows/proof-receipt-tools.yml`.
+
+== Verification status
+
+Owner requirement (2026-12-01): Rust with Creusot and Pearlite. Rust in the
+estate is verified with Creusot (Pearlite contracts) and Verus
+(`3-practice/PROOF-POLICY.adoc` §1.2).
+
+=== The specified core: `src/core.rs`
+
+The decisions the gate depends on live in pure functions over booleans and
+interned name ids, with no strings, maps or I/O, each with Pearlite
+contracts and loop invariants:
+
+[cols="1,3",options="header"]
+|===
+| Function | Contract (Pearlite)
+
+| `selected(is_def)`
+| Returns exactly the indices `i` with `is_def[i]`, strictly increasing:
+  no definition dropped, none invented.
+
+| `first_repeat(names)`
+| `None` iff the names are pairwise distinct; `Some(j)` is the first index
+  whose name occurs earlier, and the prefix before it is distinct.
+
+| `is_scalar(cp)`
+| True exactly when `cp` is at most U+10FFFF and not a surrogate: the
+  two numeric-entity refusals.
+
+| `code_point(digits, radix)`
+| The value of a numeric entity's digits, or `None`; a loop invariant
+  keeps the accumulator at most U+10FFFF, so no arithmetic overflows.
+
+| `pragma_spans(open, close)`
+| Each span pairs an opener with the first closer after it, no closer lies
+  inside a span, spans are ordered and disjoint, and an opener with no
+  closer after it is reported and ends the scan.
+|===
+
+The contracts are written as `cfg_attr(creusot, ...)`, so an ordinary build
+has no dependency and ignores them; `cargo creusot` (which sets
+`cfg(creusot)`, with `creusot-std` added as a path dependency) turns them on.
+
+*Creusot: NOT RUN.* The contracts have not been discharged. Installing
+Creusot's toolchain (a pinned nightly, OCaml and Why3 through opam, and the
+solvers) was not permitted in the container that wrote this port, so no
+Creusot result exists yet. Until one does, `src/core.rs` is a specification,
+not a proof, and nothing here may be called verified.
+
+=== ASSUMED boundary
+
+Outside the core, and not specified: reading files and directories; the
+anchor, attribute, entity and `label="…"` scans (`anchors`, `decode` apart from its
+numeric part, `cone_labels`), the five-name entity whitelist (which is
+what refuses `&toString;` and the like), which mirror the JS reader's regular expressions; interning
+names; the `HashMap` of definitions and bindings; sorting in UTF-16 order;
+and the standard library. Their evidence is the unit tests, the self-test
+under the pinned prover and the differential above.
+
+=== Verus
+
+PENDING, not scoped. The same three functions are the natural target, but
+PROOF-POLICY §1.2 counts a second witness only if it is independent: Verus
+and Creusot both discharge through SMT solvers (Verus through Z3; Creusot
+through Why3, usually with Z3, CVC5 and Alt-Ergo), so a Verus proof that
+rests on the same solver as the Creusot one is not a second independent
+witness.
+
+There is no `unsafe` and no FFI, so the Kani exception of §4.1 does not
+apply.

@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 # Proves the shared Agda trusted-base scan of PROOF-POLICY §8.4
-# (scripts/agda-postulates.js, scripts/check-agda-trusted-base.sh) finds
+# (tools/agda-postulates, scripts/check-agda-trusted-base.sh) finds
 # every postulate Agda declares, gives each its BUILTIN binding, and refuses
-# what it must refuse.  Needs the pinned prover (Agda 2.6.4.3) and bun or node.
+# what it must refuse.  Needs the pinned prover (Agda 2.6.4.3), and either
+# AGDA_POSTULATES naming a built reader or cargo to build tools/agda-postulates.
 #
 # Reader (fixtures/agda-trusted-base/Fixture, one .expected per module):
 #   Semicolon  two or more postulates on one line, split by explicit
@@ -25,8 +26,7 @@
 # development module, and on a prover whose Agda.Primitive hides an unlisted
 # postulate behind a semicolon.
 set -uo pipefail
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-READER="$ROOT/scripts/agda-postulates.js"
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 GATE="$ROOT/scripts/check-agda-trusted-base.sh"
 FIX="$ROOT/scripts/tests/fixtures/agda-trusted-base"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
@@ -35,11 +35,17 @@ pass=0; fail=0
 ok()  { pass=$((pass+1)); echo "  ok    $1"; }
 bad() { fail=$((fail+1)); echo "  FAIL  $1"; }
 AGDA="${AGDA:-agda}"
-if [[ -n "${JS_RUNTIME:-}" ]]; then JS="$JS_RUNTIME"; elif command -v bun >/dev/null; then JS=bun; else JS=node; fi
+if [[ -n "${AGDA_POSTULATES:-}" ]]; then READER="$AGDA_POSTULATES"
+else
+  cargo build --quiet --release --locked --offline --manifest-path "$ROOT/tools/agda-postulates/Cargo.toml" \
+    || { echo 'FAIL: could not build tools/agda-postulates' >&2; exit 1; }
+  READER="$ROOT/tools/agda-postulates/target/release/agda-postulates"
+fi
+[[ -x "$READER" ]] || { echo "FAIL: no reader at $READER" >&2; exit 1; }
 command -v "$AGDA" >/dev/null || { echo "FAIL: $AGDA is not installed: this test does not skip" >&2; exit 1; }
 want_version='Agda version 2.6.4.3'
 [[ "$("$AGDA" --version)" == "$want_version" ]] || { echo "FAIL: needs $want_version, found $("$AGDA" --version)" >&2; exit 1; }
-echo "agda-trusted-base: $("$AGDA" --version), $JS $("$JS" --version)"
+echo "agda-trusted-base: $("$AGDA" --version), reader $READER"
 
 cp -r "$FIX" "$WORK/fix"
 # html DIR MODULE-FILE: Agda's pages and cone for one module of the fixtures.
@@ -48,7 +54,7 @@ html() {
   ( cd "$WORK/fix" && "$AGDA" --no-libraries --ignore-interfaces --html --html-dir="$WORK/$1" \
       --dependency-graph="$WORK/$1.dot" "$2" ) > "$WORK/$1.log" 2>&1
 }
-reader_rc() { local rc=0; "$JS" "$READER" "$@" > "$WORK/out" 2> "$WORK/err" || rc=$?; echo "$rc"; }
+reader_rc() { local rc=0; "$READER" "$@" > "$WORK/out" 2> "$WORK/err" || rc=$?; echo "$rc"; }
 
 echo '-- reader'
 for src in "$FIX"/Fixture/*.agda; do
@@ -93,7 +99,7 @@ printf '%s\n' 'Agda.Primitive|Level|BUILTIN LEVEL' 'Agda.Primitive|lzero|BUILTIN
 safe=(--safe --without-K --cubical-compatible --no-libraries --ignore-interfaces -W error)
 gate() { # gate LABEL WANT-RC GREP ROOT EXPECT [FLAG...]
   local label=$1 want=$2 pat=$3 root=$4 expect=$5 rc=0; shift 5
-  ( cd "$WORK/fix" && AGDA="$AGDA" JS_RUNTIME="$JS" bash "$GATE" --root "$root" --include . \
+  ( cd "$WORK/fix" && AGDA="$AGDA" AGDA_POSTULATES="$READER" bash "$GATE" --root "$root" --include . \
       --expect "$expect" --cone-out "$WORK/cone" -- "$@" ) > "$WORK/gate.out" 2>&1 || rc=$?
   if [[ "$rc" == "$want" ]] && grep -q -- "$pat" "$WORK/gate.out"; then ok "$label"
   else bad "$label (exit $rc, want $want)"; cat "$WORK/gate.out"; fi
