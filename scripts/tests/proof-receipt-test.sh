@@ -109,11 +109,42 @@ expect "the Agda input set holds the home cone and the pin, not the sibling" 0 "
 out=$(cd "$R" && bash scripts/grade-receipt.sh --inputs agda)
 [ "$out" = $'scripts/sibling.pin\nsrc/T/A.agda\nsrc/T/B.agda' ] && ok "the Agda input set is exactly the home files, sorted" || bad "the Agda input set: $out"
 
+# --trusted-base prints the hook's list unchanged: the --expect of
+# scripts/check-agda-trusted-base.sh is the list the receipt writes.
+out=$(cd "$R" && TB=1 bash scripts/grade-receipt.sh --trusted-base)
+[ "$out" = 'Agda.Primitive|Level|BUILTIN LEVEL' ] && ok "--trusted-base prints the receipt's trusted base" || bad "--trusted-base: $out"
+out=$(cd "$R" && bash scripts/grade-receipt.sh --trusted-base)
+[ -z "$out" ] && ok "--trusted-base prints nothing for an empty trusted base" || bad "--trusted-base (empty): $out"
+FAIL_HOOK=1 expect "--trusted-base stops on a failing hook" 1 "the hook receipt_trusted_base of scripts/grade-receipt.sh failed" --trusted-base
+
 # §8.2 (owner ruling 2026-11-16): a run counts toward PWG-1 only when it
 # recorded the digest-pinned image its checker ran in.  The same run recorded
 # without --image derives PWG-2ii, and a malformed image is refused.
-IMG="ubuntu:24.04@sha256:$(printf 'a%.0s' $(seq 64))"
+# It counts only when the checker-image list names it, with the checker the
+# row records, for the leg's prover, digest included (rulings 2026-11-18,
+# 2026-11-30).  These tests grade in a copy of the standards files whose list
+# names IMG and each row's checker ("$p 1") for all three provers, unless a test
+# says otherwise.
+IMG="ghcr.io/hyperpolymath/prover-images/checker@sha256:$(printf 'a%.0s' $(seq 64))"
 RUN_IMG="$IMG"   # kept: IMG is reused below for an echo image
+checker_list() { # out prover=image[=checker]...  (checker defaults to "prover 1")
+  local out="$1" sep="" pv p rest img chk; shift
+  { printf '{"images":['
+    for pv in "$@"; do
+      p="${pv%%=*}"; rest="${pv#*=}"; img="${rest%%=*}"; chk="$p 1"; [ "$rest" = "$img" ] || chk="${rest#*=}"
+      printf '%s{"checker":"%s","evidence":"test","image":"%s","prover":"%s"}' "$sep" "$chk" "$img" "$p"; sep=","
+    done
+    printf '],"schema_version":"1.0.0"}\n'; } > "$out"
+}
+make_std() { # dir prover=image[=checker]...: a copy of the standards files with its own list
+  local d="$1"; shift
+  mkdir -p "$d/scripts" "$d/1-formats/deed/tools" "$d/3-practice"
+  cp "$ROOT/scripts/proof-receipt.sh" "$ROOT/scripts/proof-inputs-sha256.sh" "$ROOT/scripts/check-proof-receipt.sh" "$d/scripts/"
+  cp "$ROOT/1-formats/deed/tools/deed_lint.js" "$d/1-formats/deed/tools/"
+  checker_list "$d/3-practice/proof-checker-images.json" "$@"
+}
+make_std "$WORK/std-all" "agda=$IMG" "rocq=$IMG" "lean=$IMG"
+export STD_DIR="$WORK/std-all"
 for p in agda rocq lean; do
   (cd "$R" && bash scripts/grade-receipt.sh --run-row "$p" --run "https://ci.example/run/1" --commit "$C" --checker "$p 1" --reported "ok" --axioms none) >>"$WORK/noimgrows" \
     || bad "--run-row $p without --image"
@@ -143,6 +174,28 @@ grep -q '(file :path "src/Sib.agda"' "$WORK/emitted_praxis.deed" \
   && ok "the import lists the sibling file by its path in the sibling" || bad "the import does not list src/Sib.agda"
 grep -q 'T-2' "$WORK/emitted_praxis.deed" && bad "a demonstration got a claim" || ok "a demonstration has no claim"
 [ "$(grep -c ":image \"$IMG\"" "$WORK/emitted_praxis.deed")" = 3 ] && ok "each current leg receipt names its image" || bad "the receipt does not name the image on each current leg"
+# §8.2: an image counts toward PWG-1 only when the list names it for the leg's
+# prover, digest included.  Under the canonical list (no override), which names
+# only the Rocq image, the same rows derive PWG-2ii; so do a list that names
+# IMG for two provers only, and rows whose image is a base image.
+STD_DIR="$ROOT" expect "under the canonical checker-image list the same rows derive PWG-2ii" 0 "T-1  PWG-2ii" --emit-run "$WORK/rows" --out "$WORK/canon_praxis.deed"
+make_std "$WORK/std-two" "agda=$IMG" "rocq=$IMG"
+STD_DIR="$WORK/std-two" expect "a list that does not name the Lean leg's image derives PWG-2ii" 0 "T-1  PWG-2ii" --emit-run "$WORK/rows" --out "$WORK/two_praxis.deed"
+make_std "$WORK/std-digest" "agda=$IMG" "rocq=${IMG%a}b" "lean=$IMG"
+STD_DIR="$WORK/std-digest" expect "the same image name with another digest does not count" 0 "T-1  PWG-2ii" --emit-run "$WORK/rows" --out "$WORK/digest_praxis.deed"
+# Planted control (Codex P1-a): the image is listed, but with another checker
+# than the row records, as when a checker is installed at run time inside it.
+make_std "$WORK/std-checker" "agda=$IMG" "rocq=$IMG" "lean=$IMG=lean 2"
+STD_DIR="$WORK/std-checker" expect "a listed image running another checker than the list names does not count" 0 "T-1  PWG-2ii" --emit-run "$WORK/rows" --out "$WORK/checker_praxis.deed"
+make_std "$WORK/std-nolist" "agda=$IMG"; rm "$WORK/std-nolist/3-practice/proof-checker-images.json"
+STD_DIR="$WORK/std-nolist" expect "without the list no image counts, and grading still runs" 0 "T-1  PWG-2ii" --emit-run "$WORK/rows" --out "$WORK/nolist_praxis.deed"
+BASE_IMG="ubuntu:24.04@sha256:$(printf 'a%.0s' $(seq 64))"
+sed "s#|$IMG\$#|$BASE_IMG#" "$WORK/rows" > "$WORK/baserows"
+[ "$(grep -c "|$BASE_IMG\$" "$WORK/baserows")" = 3 ] || bad "the base-image rows were not built"
+expect "rows naming a base image the list does not name derive PWG-2ii" 0 "T-1  PWG-2ii" --emit-run "$WORK/baserows" --out "$WORK/base_praxis.deed"
+make_std "$WORK/std-bad" "agda=$IMG"
+printf '{"images":[],"schema_version":"9"}\n' > "$WORK/std-bad/3-practice/proof-checker-images.json"
+STD_DIR="$WORK/std-bad" expect "a malformed checker-image list is refused, never read as empty" 1 "refused the checker-image list" --emit-run "$WORK/rows" --out "$WORK/badlist_praxis.deed"
 
 # Record the run, write, check.
 cp "$WORK/rows" "$R/runs.rows"; gitq -C "$R" commit -qam "record the run"
@@ -184,9 +237,9 @@ gitq -C "$R" checkout -q -- verification/receipts/t_praxis.deed
 # The git checks run against the default branch only.  A clone without it
 # cannot run them, and a checker that cannot run is exit 2, not a failed check.
 DEFAULT_BRANCH=trunk expect "a clone without the default branch cannot run the git checks (exit 2)" 2 "neither origin/trunk nor trunk" --check
-mkdir -p "$WORK/std/scripts"
-ln -s "$ROOT/1-formats" "$WORK/std/1-formats"
-for s in proof-receipt.sh proof-inputs-sha256.sh; do ln -s "$ROOT/scripts/$s" "$WORK/std/scripts/$s"; done
+# A copy of the standards files with the test list, and a git checker that
+# cannot run.
+make_std "$WORK/std" "agda=$IMG" "rocq=$IMG" "lean=$IMG"
 printf '#!/usr/bin/env bash\necho "cannot run: jq is not installed" >&2\nexit 2\n' >"$WORK/std/scripts/check-proof-receipt.sh"
 STD_DIR="$WORK/std" expect "a checker that cannot run makes the gate exit 2, not 1" 2 "could not run" --check
 

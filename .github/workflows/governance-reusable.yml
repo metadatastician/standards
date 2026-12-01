@@ -35,8 +35,8 @@ on:
         default: false
       conformance-mode:
         description: >-
-          How the nested DEED and K9 conformance lanes (deed-conformance.yml and
-          k9-conformance.yml at the standards commit pinned in the jobs below)
+          How the DEED and K9 conformance lanes (the jobs deed-conformance and
+          k9-conformance below, run at this reusable's own commit)
           report. `advisory` (default): every finding is a ::warning:: annotation
           and the lane passes, so no repository turns red at once. `enforce`:
           findings fail the lane, as a direct caller of those workflows gets.
@@ -422,29 +422,254 @@ jobs:
           rm -rf .standards-list-deeds
           bash "$RUNNER_TEMP/list-deeds/list-failing-deeds.sh" . "$RUNNER_TEMP/list-deeds/deed_lint.js" || echo "::warning::the failing-deed listing could not run (exit $?)"
 
-  # Nested DEED and K9 conformance lanes (owner ruling 2026-11-14: option A, both
-  # here and in the template's inline governance). Each is the standards
-  # reusable at an immutable commit; `advisory` follows `conformance-mode`.
+  # DEED and K9 conformance lanes (owner ruling 2026-11-14: option A, both here
+  # and in the template's inline governance). They used to be job-level calls of
+  # deed-conformance.yml / k9-conformance.yml at a pinned standards commit. They
+  # are inlined as ordinary jobs so this reusable has no nested `uses:` of its
+  # own: a consumer pinning it by SHA can attest it from its step-level
+  # SHA-pinned actions alone. The lane LOGIC is unchanged and still lives in
+  # scripts/conformance-deed.sh and scripts/conformance-k9.sh, the one
+  # implementation the standalone reusables and the template call too; each job
+  # fetches those scripts and the validators at THIS reusable's own commit
+  # (job.workflow_sha), i.e. exactly the commit the caller pinned.
+  # Advisory unless `conformance-mode` is `enforce`; skipped when it is `off`.
   # Skipped in standards itself: fork-governance already runs both lanes there.
-  # A job that calls a reusable workflow cannot set runs-on, and the called
-  # workflows run on ubuntu-latest.
+  # Unlike the old nested calls these honour `runs-on`.
   deed-conformance:
     name: Deed conformance
     if: ${{ github.repository_id != 1116521501 && inputs.conformance-mode != 'off' }}
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
     permissions:
       contents: read
-    uses: metadatastician/standards/.github/workflows/deed-conformance.yml@bfa851f5291edd82d01dfb33cb8d81b3002d2f89
-    with:
-      advisory: ${{ inputs.conformance-mode != 'enforce' }}
+    env:
+      T: .deed-canon/1-formats/deed/tools
+      LANE: .deed-canon/scripts/conformance-deed.sh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        with:
+          persist-credentials: false
+      # `job.workflow_sha` resolves EMPTY on GitHub Enterprise Server, and
+      # `ref: ''` silently checks out standards' DEFAULT BRANCH. Assert it first.
+      - name: Assert this reusable's own commit resolved
+        env:
+          SELF_WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          if ! grep -Eq '^[0-9a-f]{40}$' <<<"$SELF_WORKFLOW_SHA"; then
+            echo "::error::job.workflow_sha resolved to '${SELF_WORKFLOW_SHA:-<empty>}', not a 40-hex commit, so the standards helper checkout below would follow the default branch. The job workflow-identity properties are unavailable on GitHub Enterprise Server."
+            exit 1
+          fi
+          echo "Standards helper source: $SELF_WORKFLOW_SHA"
+      - name: checkout the deed linter at this workflow's commit
+        id: canon
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: metadatastician/standards
+          ref: ${{ job.workflow_sha }}
+          path: .deed-canon
+          persist-credentials: false
+          sparse-checkout: "1-formats/deed/tools\nscripts/conformance-deed.sh\n"
+          sparse-checkout-cone-mode: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        id: bun
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        with:
+          bun-version: "1.4.2"
+      - name: lint every committed deed
+        id: lint
+        # Advisory: a failing step does not fail the job; the next step turns
+        # the findings into annotations.
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        env:
+          REQUIRE_FILES: "false"
+          ADVISORY: ${{ inputs.conformance-mode != 'enforce' }}
+        run: bash "$LANE" lint
+      - name: Advisory findings as warnings
+        # Also when a prerequisite step failed: a failed checkout leaves an empty
+        # workspace that lints as "nothing to lint" and would otherwise go green.
+        if: ${{ always() && inputs.conformance-mode != 'enforce' && (steps.lint.outcome == 'failure' || steps.checkout.outcome == 'failure' || steps.canon.outcome == 'failure' || steps.bun.outcome == 'failure') }}
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        run: |
+          # The script lives in the canon checkout this step may be reporting on, so
+          # the fallback for its absence is inline: a failed checkout must still warn.
+          if [ -f "$LANE" ]; then
+            bash "$LANE" warn
+          else
+            echo "::warning::deed conformance (advisory): the conformance script could not be staged (a checkout step failed), so conformance did not run; not enforced."
+          fi
 
   k9-conformance:
     name: K9 conformance
     if: ${{ github.repository_id != 1116521501 && inputs.conformance-mode != 'off' }}
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 15
     permissions:
       contents: read
-    uses: metadatastician/standards/.github/workflows/k9-conformance.yml@bfa851f5291edd82d01dfb33cb8d81b3002d2f89
-    with:
-      advisory: ${{ inputs.conformance-mode != 'enforce' }}
+    env:
+      CANON: .k9-canon
+      LANE: .k9-canon/scripts/conformance-k9.sh
+      NICKEL_VERSION: '1.18.0'
+      NICKEL_SHA256: '9cba4dd65ae9915ec61f73033aafcff307a377665a83fd8f530df086763318cb'
+      IJSON_JCS_REV: '0fdeea716fd558e9807362acf6f8202d56d8d88f'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Full history: the changed-file list is the merge-base diff and the
+          # ledger ratchet reads the commit messages, on a pull request (base
+          # ..head) and on a push (the push's before..sha) alike.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # `job.workflow_sha` resolves EMPTY on GitHub Enterprise Server, and
+      # `ref: ''` silently checks out standards' DEFAULT BRANCH. Assert it first.
+      - name: Assert this reusable's own commit resolved
+        env:
+          SELF_WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          if ! grep -Eq '^[0-9a-f]{40}$' <<<"$SELF_WORKFLOW_SHA"; then
+            echo "::error::job.workflow_sha resolved to '${SELF_WORKFLOW_SHA:-<empty>}', not a 40-hex commit, so the standards helper checkout below would follow the default branch. The job workflow-identity properties are unavailable on GitHub Enterprise Server."
+            exit 1
+          fi
+          echo "Standards helper source: $SELF_WORKFLOW_SHA"
+      - name: checkout the K9 validator, contract and renderer at this workflow's commit
+        id: canon
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: metadatastician/standards
+          ref: ${{ job.workflow_sha }}
+          path: .k9-canon
+          persist-credentials: false
+          sparse-checkout: "1-formats/k9\n2-protocols/k9-coordination/spec/abnf\n2-protocols/k9-coordination/tools/validate\nscripts/k9-grid.sh\nscripts/lib/k9-grid.jq\nscripts/conformance-k9.sh\n"
+          sparse-checkout-cone-mode: false
+
+      - name: Record which standards commit supplies validator, contract and renderer
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        env:
+          # The job context is not available to job-level env, so the canon
+          # ref is recorded here. This job never runs in standards itself, so
+          # the canon is always this workflow's own commit.
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: echo "CANON_REF=$WORKFLOW_SHA" >> "$GITHUB_ENV"
+
+      - name: Install Nickel (pinned, sha256-verified; one version estate-wide)
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        run: |
+          set -euo pipefail
+          URL="https://github.com/tweag/nickel/releases/download/${NICKEL_VERSION}/nickel-x86_64-linux"
+          curl -sSfL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 -o "$RUNNER_TEMP/nickel" "$URL"
+          echo "${NICKEL_SHA256}  ${RUNNER_TEMP}/nickel" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/nickel"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Cache the ijson-jcs canonicaliser
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        id: jcs-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/ijson-jcs
+          key: ijson-jcs-${{ env.IJSON_JCS_REV }}-${{ runner.os }}
+
+      - name: Install ijson-jcs (3-practice/JSON-POLICY.adoc, D306)
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        if: steps.jcs-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          # Best effort: the renderer falls back to jq's sorted compact form,
+          # byte-identical for its ASCII integer-only documents, and the grid
+          # records which serialiser ran.
+          cargo install --quiet --git https://github.com/hyperpolymath/ijson-jcs --rev "$IJSON_JCS_REV" --locked ijson-jcs \
+            || echo "::warning::ijson-jcs did not install; report.json falls back to jq -S -c"
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        with:
+          bun-version: "1.4.2"
+
+      - name: Validator self-test
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        run: bash "$LANE" selftest
+      - name: Contract typecheck
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        run: bash "$LANE" typecheck
+      - name: Enumerate the committed K9 files, the changed files and ledger growth
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        env:
+          # A pull request compares with its base; a push with the commit the
+          # push replaced (all zeros when the ref is new: nothing to compare).
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          LEDGER: .machine_readable/k9-contract-debt.txt
+          ADVISORY: ${{ inputs.conformance-mode != 'enforce' }}
+        run: bash "$LANE" enumerate
+      - name: Validate every committed K9 file (L0–L2, strict)
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        run: bash "$LANE" validate
+      - name: Validate coordination.k9 files against the v1.2 ABNF (own grid category)
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        # A file the K9 validator routes to the coordination dialect is
+        # checked by 2-protocols/k9-coordination/tools/validate at this
+        # workflow's commit (apg-js on coordination-k9-grammar_v1.2.abnf, plus
+        # the schema and line-length rules). The step never fails the job: the
+        # grid grades it. If the validator cannot run, no record is written
+        # and the routed file stays indeterminate (orange), never green.
+        run: bash "$LANE" coord
+      - name: Grade the base tree with this checker (delta column)
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        # The same validator and renderer on the commit this change compares
+        # with (a pull request's merge base; a push's `before`), so "This PR vs
+        # its base" is like-for-like by construction.
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          LEDGER: .machine_readable/k9-contract-debt.txt
+          ADVISORY: ${{ inputs.conformance-mode != 'enforce' }}
+          REQUIRE_FILES: "false"
+          PR_NUMBER: ${{ github.event.pull_request.number || 'local' }}
+        run: bash "$LANE" base
+      - name: Render the verdict grid
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        id: grid
+        env:
+          REQUIRE_FILES: "false"
+          PR_NUMBER: ${{ github.event.pull_request.number || 'local' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash "$LANE" render
+      - name: Archive the grid and its evidence
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        if: ${{ always() && steps.grid.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: k9-grid
+          path: ${{ runner.temp }}/k9-grid
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Gate
+        continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
+        env:
+          STATE: ${{ steps.grid.outputs.state }}
+          FAIL_ON_INDETERMINATE: "false"
+          ADVISORY: ${{ inputs.conformance-mode != 'enforce' }}
+          CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
+          CANON_OUTCOME: ${{ steps.canon.outcome }}
+        run: |
+          # The script lives in the canon checkout this step may be reporting on, so the
+          # fallback for its absence is inline: a failed checkout must still say so.
+          if [ -f "$LANE" ]; then
+            bash "$LANE" gate
+          elif [ "$ADVISORY" = "true" ]; then
+            echo "::warning::K9 conformance (advisory): the conformance script could not be staged (a checkout step failed), so conformance did not run; not enforced."
+          else
+            echo "::error::K9 conformance could not run: the conformance script could not be staged (a checkout step failed)"; exit 1
+          fi
 
   allowlist-preflight:
     name: Allowlist Preflight
@@ -487,6 +712,8 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Run tree allowlist preflight check
+        env:
+          SELF_WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: |
           # Bootstrap rule: standards must test the scripts from its PR tree;
           # consumers use the canonical copies checked out from standards.
@@ -500,9 +727,35 @@ jobs:
             cp .standards-checkout/rhodium-standard-repositories/actions-allowlist/allowed-actions.json \
                "$RUNNER_TEMP/allowed-actions.json"
           fi
-          bash "$RUNNER_TEMP/check-allowed-actions.sh" \
-            "$RUNNER_TEMP/allowed-actions.json" .github/workflows
           rm -rf .standards-checkout
+          # Report-only in callers. The allowlist below is the copy at the
+          # caller's PINNED standards commit, which can only lag the estate's
+          # list: a pattern added later (new reusable, owner move) would turn
+          # every older pin red with nothing wrong in the caller. The verdict
+          # lives at the source, in standards' Estate Allowlist Census.
+          # Standards itself, and a broken checker (exit 2), stay red.
+          set +e
+          out="$(bash "$RUNNER_TEMP/check-allowed-actions.sh" \
+            "$RUNNER_TEMP/allowed-actions.json" .github/workflows 2>&1)"
+          rc=$?
+          set -e
+          printf '%s\n' "$out"
+          # Exit 1 also means "the checker crashed"; only a run that printed
+          # its summary line is a gap report.
+          if [ "$rc" -eq 1 ] && ! grep -Eq '^checked [0-9]+ .* not covered by the allowlist$' <<< "$out"; then
+            rc=2
+          fi
+          if [ "$rc" -eq 0 ] || [ "$rc" -ge 2 ] || [ "${GITHUB_REPOSITORY_ID:-}" = "1116521501" ]; then
+            exit "$rc"
+          fi
+          echo "::warning title=Allowlist gaps (report-only)::Refs above are not covered by the allowlist at this repository's pinned standards commit. That copy can be older than the estate's list; the authoritative verdict is the Estate Allowlist Census in metadatastician/standards."
+          printf '%s\n' \
+            '### Allowlist gaps (report-only)' \
+            '' \
+            "Judged against the allowlist pinned at standards \`${SELF_WORKFLOW_SHA:-unknown}\`." \
+            'A pinned copy can lag the estate list, so this does not fail the run.' \
+            'Authoritative verdict: the Estate Allowlist Census in metadatastician/standards.' \
+            >> "$GITHUB_STEP_SUMMARY"
 
   actions-policy-live:
     name: Live Actions policy (credentialed advisory)

@@ -107,8 +107,10 @@ job that commits `badge.json` files to a `governance-badges` branch.
 
 == Install checklist for a repository
 
-. Pin: every `uses: hyperpolymath/standards/…@<sha>` in the repository
-  moves to one SHA, and `actions.lock` is repaired with the chain
+. Pin: every `uses: metadatastician/standards/…@<sha>` in the repository
+  moves to one SHA (a `uses:` still spelled with the former owner,
+  `hyperpolymath/standards/…`, is rewritten to the new name in the same
+  change), and `actions.lock` is repaired with the chain
   (`gh actions-lock`, `relock-sha-keys`, `complete-job-refs`,
   `close-lock`, `prune-stale`; never by hand).
 . Replace any in-tree deed or K9 validation (`k9-ecosystem` action,
