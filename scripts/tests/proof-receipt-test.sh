@@ -112,8 +112,19 @@ out=$(cd "$R" && bash scripts/grade-receipt.sh --inputs agda)
 # §8.2 (owner ruling 2026-11-16): a run counts toward PWG-1 only when it
 # recorded the digest-pinned image its checker ran in.  The same run recorded
 # without --image derives PWG-2ii, and a malformed image is refused.
-IMG="ubuntu:24.04@sha256:$(printf 'a%.0s' $(seq 64))"
+# It counts only when the checker-image list names it for the leg's prover,
+# digest included (rulings 2026-11-18, 2026-11-30).  These tests grade with a
+# list that names IMG for all three provers, unless a test says otherwise.
+IMG="ghcr.io/hyperpolymath/prover-images/checker@sha256:$(printf 'a%.0s' $(seq 64))"
 RUN_IMG="$IMG"   # kept: IMG is reused below for an echo image
+checker_list() { # out prover=image...
+  local out="$1" sep="" pv; shift
+  { printf '{"images":['
+    for pv in "$@"; do printf '%s{"checker":"c 1","evidence":"test","image":"%s","prover":"%s"}' "$sep" "${pv#*=}" "${pv%%=*}"; sep=","; done
+    printf '],"schema_version":"1.0.0"}\n'; } > "$out"
+}
+checker_list "$WORK/checker-images.json" "agda=$IMG" "rocq=$IMG" "lean=$IMG"
+export RECEIPT_CHECKER_IMAGES="$WORK/checker-images.json"
 for p in agda rocq lean; do
   (cd "$R" && bash scripts/grade-receipt.sh --run-row "$p" --run "https://ci.example/run/1" --commit "$C" --checker "$p 1" --reported "ok" --axioms none) >>"$WORK/noimgrows" \
     || bad "--run-row $p without --image"
@@ -143,6 +154,22 @@ grep -q '(file :path "src/Sib.agda"' "$WORK/emitted_praxis.deed" \
   && ok "the import lists the sibling file by its path in the sibling" || bad "the import does not list src/Sib.agda"
 grep -q 'T-2' "$WORK/emitted_praxis.deed" && bad "a demonstration got a claim" || ok "a demonstration has no claim"
 [ "$(grep -c ":image \"$IMG\"" "$WORK/emitted_praxis.deed")" = 3 ] && ok "each current leg receipt names its image" || bad "the receipt does not name the image on each current leg"
+# §8.2: an image counts toward PWG-1 only when the list names it for the leg's
+# prover, digest included.  Under the canonical list (no override), which names
+# only the Rocq image, the same rows derive PWG-2ii; so do a list that names
+# IMG for two provers only, and rows whose image is a base image.
+RECEIPT_CHECKER_IMAGES="" expect "under the canonical checker-image list the same rows derive PWG-2ii" 0 "T-1  PWG-2ii" --emit-run "$WORK/rows" --out "$WORK/canon_praxis.deed"
+checker_list "$WORK/two-images.json" "agda=$IMG" "rocq=$IMG"
+RECEIPT_CHECKER_IMAGES="$WORK/two-images.json" expect "a list that does not name the Lean leg's image derives PWG-2ii" 0 "T-1  PWG-2ii" --emit-run "$WORK/rows" --out "$WORK/two_praxis.deed"
+checker_list "$WORK/digest-images.json" "agda=$IMG" "rocq=${IMG%a}b" "lean=$IMG"
+RECEIPT_CHECKER_IMAGES="$WORK/digest-images.json" expect "the same image name with another digest does not count" 0 "T-1  PWG-2ii" --emit-run "$WORK/rows" --out "$WORK/digest_praxis.deed"
+BASE_IMG="ubuntu:24.04@sha256:$(printf 'a%.0s' $(seq 64))"
+sed "s#|$IMG\$#|$BASE_IMG#" "$WORK/rows" > "$WORK/baserows"
+[ "$(grep -c "|$BASE_IMG\$" "$WORK/baserows")" = 3 ] || bad "the base-image rows were not built"
+expect "rows naming a base image the list does not name derive PWG-2ii" 0 "T-1  PWG-2ii" --emit-run "$WORK/baserows" --out "$WORK/base_praxis.deed"
+printf '{"images":[],"schema_version":"9"}\n' > "$WORK/bad-images.json"
+RECEIPT_CHECKER_IMAGES="$WORK/bad-images.json" expect "a malformed checker-image list is refused, never read as empty" 1 "refused the checker-image list" --emit-run "$WORK/rows" --out "$WORK/badlist_praxis.deed"
+RECEIPT_CHECKER_IMAGES="$WORK/no-such-list.json" expect "an override list that does not exist is refused" 1 "refused the checker-image list" --emit-run "$WORK/rows" --out "$WORK/nolist_praxis.deed"
 
 # Record the run, write, check.
 cp "$WORK/rows" "$R/runs.rows"; gitq -C "$R" commit -qam "record the run"

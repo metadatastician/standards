@@ -88,9 +88,14 @@ Usage: deed_lint.js FILE...     exit 0 iff all files conform
                                               generate the A5 contractile rule registry from the six edicts (A7 J13)
        deed_lint.js --ast-json FILE           emit the validated AST as JSON (integer lexemes stay strings)
        deed_lint.js --mustfile-json FILE      validate the Mustfile check profile and emit records
-       deed_lint.js --proof-receipt-json FILE validate a proof receipt (PROOF-POLICY §8.5), derive
+       deed_lint.js --proof-receipt-json FILE [--checker-images LIST]
+                                              validate a proof receipt (PROOF-POLICY §8.5), derive
                                               each claim's PWG, refuse a recorded grade that differs
-                                              (receipts, axioms and echoes: §8.5.1 to §8.5.2)
+                                              (receipts, axioms and echoes: §8.5.1 to §8.5.2). PWG-1
+                                              counts only images on the checker-image list (§8.2):
+                                              3-practice/proof-checker-images.json, or LIST
+       deed_lint.js --checker-images-lines [LIST]
+                                              print the checker-image list as prover|image lines
 `;
 
 import { createHash } from "node:crypto";
@@ -873,6 +878,77 @@ export const PROOF_RECEIPT_VOCABULARY = {
   controlExpect: ["refused"],
 };
 
+// An OCI image reference pinned by its manifest digest, NAME[:TAG]@sha256:<64 hex>,
+// with NAME and TAG as the distribution/reference grammar defines them: an
+// optional registry host (with port), then path components of lower-case
+// alphanumerics joined by one separator ("." "_" "__" or "-" runs), none empty.
+// A host is a DNS name or a bracketed IPv6 address, either with a port. A tag
+// may hold upper case; the digest is lower-case hex. NAME (host and path) is
+// at most 255 characters, the grammar's NameTotalLengthMax.
+const IMG_COMPONENT = "[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*";
+const IMG_DOMAIN = "(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*|\\[[a-fA-F0-9:]+\\])";
+const IMG_HOST = `(?:${IMG_DOMAIN}(?::[0-9]+)?/)`;
+const IMAGE_RE = new RegExp(`^(${IMG_HOST}?${IMG_COMPONENT}(?:/${IMG_COMPONENT})*)(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}$`);
+const DIGEST_PINNED_IMAGE = { test: (s) => { const m = IMAGE_RE.exec(s); return m !== null && m[1].length <= 255; } };
+
+/**
+ * The canonical list of checker images (PROOF-POLICY §8.2): each entry names a
+ * prover and an image, pinned by digest, that ships that prover's checker. A
+ * receipt's :image counts toward PWG-1 only when its (prover, image) pair is
+ * listed here exactly, digest included. Kept at the standards root so that a
+ * home repository fetching standards files keeps the same layout.
+ */
+export const CHECKER_IMAGES_URL = new URL("../../../3-practice/proof-checker-images.json", import.meta.url);
+
+/** A malformed checker-image list (PROOF-POLICY §8.2). */
+export class CheckerImagesError extends Error {
+  constructor(msg) { super(msg); this.name = "CheckerImagesError"; }
+}
+
+/**
+ * Parse the checker-image list into a Map from prover to the Set of images
+ * that ship its checker. Strict: an unknown key, an unknown prover, an image
+ * not pinned by digest, an empty field or a duplicate pair is refused, so a
+ * malformed list fails loudly rather than granting or withholding PWG-1.
+ */
+export function readCheckerImages(text, filename = "proof-checker-images.json") {
+  const fail = (m) => { throw new CheckerImagesError(`${filename}: ${m}`); };
+  let doc;
+  try { doc = JSON.parse(text); } catch (e) { fail(`not JSON: ${e.message}`); }
+  if (doc === null || typeof doc !== "object" || Array.isArray(doc)) fail("must be a JSON object");
+  const top = Object.keys(doc).sort().join(",");
+  if (top !== "images,schema_version") fail(`must have exactly the keys images and schema_version, not ${top}`);
+  if (doc.schema_version !== "1.0.0") fail(`schema_version must be "1.0.0"`);
+  if (!Array.isArray(doc.images)) fail("images must be an array");
+  const out = new Map();
+  doc.images.forEach((e, i) => {
+    const at = `images[${i}]`;
+    if (e === null || typeof e !== "object" || Array.isArray(e)) fail(`${at} must be an object`);
+    const keys = Object.keys(e).sort().join(",");
+    if (keys !== "checker,evidence,image,prover") fail(`${at} must have exactly the keys checker, evidence, image and prover, not ${keys}`);
+    for (const k of ["checker", "evidence", "image", "prover"]) {
+      if (typeof e[k] !== "string" || e[k].trim() === "") fail(`${at}.${k} must be a non-empty string`);
+    }
+    if (!PROOF_RECEIPT_VOCABULARY.dttProvers.includes(e.prover)) fail(`${at}.prover ${e.prover} is not one of ${PROOF_RECEIPT_VOCABULARY.dttProvers.join(", ")}`);
+    if (!DIGEST_PINNED_IMAGE.test(e.image)) fail(`${at}.image must be NAME[:TAG]@sha256:<64 hex>`);
+    if (!out.has(e.prover)) out.set(e.prover, new Set());
+    if (out.get(e.prover).has(e.image)) fail(`${at} repeats ${e.prover} ${e.image}`);
+    out.get(e.prover).add(e.image);
+  });
+  return out;
+}
+
+/**
+ * Load a checker-image list (default: the canonical one). A missing file
+ * yields an empty list, so no image counts and no claim can derive PWG-1:
+ * the absence of the list can only lower a grade, never raise one. A file
+ * that is present but malformed is refused.
+ */
+export function loadCheckerImages(where = CHECKER_IMAGES_URL) {
+  if (!existsSync(where)) return new Map();
+  return readCheckerImages(readFileSync(where, "utf8"), String(where));
+}
+
 /**
  * Read a proof receipt (PROOF-POLICY §8.5, the proof-receipt profile of
  * praxis-deed) into a plain record, and derive every claim's Proof Witness
@@ -888,25 +964,16 @@ export const PROOF_RECEIPT_VOCABULARY = {
  * a gate that has git (§8.5.3). Layout-independent: nothing here depends on
  * physical lines.
  */
-export function readProofReceipt(text, filename = null) {
+export function readProofReceipt(text, filename = null, opts = {}) {
   const [head, items] = validate(text, filename);
   const fail = (m) => { throw new ProofReceiptError(m); };
   if (head !== "praxis-deed") fail("a proof receipt must be a praxis-deed");
   const V = PROOF_RECEIPT_VOCABULARY;
   const HEX40 = /^[0-9a-f]{40}$/;
   const HEX64 = /^[0-9a-f]{64}$/;
-  // An OCI image reference pinned by its manifest digest, NAME[:TAG]@sha256:<64 hex>,
-  // with NAME and TAG as the distribution/reference grammar defines them: an
-  // optional registry host (with port), then path components of lower-case
-  // alphanumerics joined by one separator ("." "_" "__" or "-" runs), none empty.
-  // A host is a DNS name or a bracketed IPv6 address, either with a port. A tag
-  // may hold upper case; the digest is lower-case hex. NAME (host and path) is
-  // at most 255 characters, the grammar's NameTotalLengthMax.
-  const IMG_COMPONENT = "[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*";
-  const IMG_DOMAIN = "(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*|\\[[a-fA-F0-9:]+\\])";
-  const IMG_HOST = `(?:${IMG_DOMAIN}(?::[0-9]+)?/)`;
-  const IMAGE_RE = new RegExp(`^(${IMG_HOST}?${IMG_COMPONENT}(?:/${IMG_COMPONENT})*)(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}$`);
-  const IMAGE = { test: (s) => { const m = IMAGE_RE.exec(s); return m !== null && m[1].length <= 255; } };
+  const IMAGE = DIGEST_PINNED_IMAGE;
+  // §8.2: the (prover, image) pairs whose image ships that prover's checker.
+  const checkerImages = opts.checkerImages ?? loadCheckerImages();
 
   // Collect a clause's fields, refusing unknown, duplicate and mistyped ones.
   const fieldsOf = (where, members, spec, allowedClauses) => {
@@ -1250,8 +1317,13 @@ export function readProofReceipt(text, filename = null) {
       const counted = [agda, ...recheck];
       // §8.2: PWG-1 needs every counted witness checked at the source commit by a
       // pinned, headless, isolated checker: its current receipt names the image,
-      // pinned by digest, that the checker ran in (owner ruling 2026-11-16).
-      const isolated = (l) => current(l).image !== undefined;
+      // pinned by digest, that the checker ran in (owner ruling 2026-11-16), and
+      // that image ships the leg's checker. "Ships" is decided by the canonical
+      // list 3-practice/proof-checker-images.json, by exact digest: a base image
+      // the checker was installed into at run time is not on it (owner rulings
+      // 2026-11-18 and 2026-11-30).
+      const isolated = (l) => current(l).image !== undefined
+        && checkerImages.get(l.prover)?.has(current(l).image) === true;
       if (recheck.length === 2 && counted.every(describesSource) && counted.every(isolated)) pwg = "PWG-1";
     }
     if (pwg !== cl.fields.get("pwg")) {
@@ -3985,14 +4057,33 @@ function registryMain(argv) {
 
 
 function main(argv) {
+  if (argv.includes("--checker-images-lines")) {
+    if (argv[0] !== "--checker-images-lines" || argv.length > 2 || (argv.length === 2 && argv[1].startsWith("-"))) {
+      console.error("usage: deed_lint.js --checker-images-lines [LIST]");
+      return 2;
+    }
+    try {
+      const images = argv.length === 2 ? readCheckerImages(readFileSync(argv[1], "utf8"), argv[1]) : loadCheckerImages();
+      for (const [prover, set] of [...images].sort(([a], [b]) => a.localeCompare(b))) {
+        for (const image of [...set].sort()) console.log(`${prover}|${image}`);
+      }
+      return 0;
+    } catch (e) {
+      console.error("FAIL " + (e instanceof Error ? e.message : String(e)));
+      return 1;
+    }
+  }
   if (argv.includes("--proof-receipt-json")) {
-    if (argv.length !== 2 || argv[0] !== "--proof-receipt-json" || argv[1].startsWith("-")) {
-      console.error("usage: deed_lint.js --proof-receipt-json FILE");
+    const ok = argv[0] === "--proof-receipt-json" && argv.length >= 2 && !argv[1].startsWith("-")
+      && (argv.length === 2 || (argv.length === 4 && argv[2] === "--checker-images" && !argv[3].startsWith("-")));
+    if (!ok) {
+      console.error("usage: deed_lint.js --proof-receipt-json FILE [--checker-images LIST]");
       return 2;
     }
     const file = argv[1];
     try {
-      console.log(JSON.stringify(readProofReceipt(readFileSync(file, "utf8"), file)));
+      const checkerImages = argv.length === 4 ? readCheckerImages(readFileSync(argv[3], "utf8"), argv[3]) : loadCheckerImages();
+      console.log(JSON.stringify(readProofReceipt(readFileSync(file, "utf8"), file, { checkerImages })));
       return 0;
     } catch (e) {
       console.error("FAIL " + file + ": " + (e instanceof LintError ? e.toString() : e.message));

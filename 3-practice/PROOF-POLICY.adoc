@@ -560,10 +560,22 @@ base image pinned by digest (a distribution image such as `debian` or
 `ubuntu`) into which the checker is installed at run time, by package manager
 or from an archive checked by its SHA-256: what runs is still fetched when the
 job runs, so the digest does not fix the checker. Such a witness still counts
-toward `PWG-3`, `PWG-2i` and `PWG-2ii`, and its receipt names no image; the
-checker field may say which base image the job used. The reader of §8.5.1
-derives `PWG-1` only when the current receipt of every counted witness names
-an image.
+toward `PWG-3`, `PWG-2i` and `PWG-2ii`.
++
+Which images ship a checker is decided by one list,
+`3-practice/proof-checker-images.json` (owner ruling 2026-11-30). Each entry
+names a prover, an image pinned by its digest, the checker the image ships and
+the evidence for it, such as a run that asserted the checker's version inside
+that image. The reader of §8.5.1, and the shared generator, which asks the
+reader, derive `PWG-1` only when the current receipt of every counted witness
+names an image that the list names for that witness's prover, digest
+included. A receipt may name whatever digest-pinned image its checker ran in.
+An image the list does not name, such as a base image, is kept as a record of
+where the run happened, but it does not count. Without the list no image
+counts. An image joins the list through a pull request to standards that
+carries its evidence. Images that `hyperpolymath/prover-images` publishes
+join when they are built. A signed manifest published by that repository may
+later replace the entries kept here by hand.
 
 === 8.3 Foundational diversity is a tag, not a grade
 
@@ -691,10 +703,10 @@ prover-supplied postulates of §8.4, by name and binding;
 :inputs-sha256 … :state … (inputs-manifest …) (axioms …))` records, with a
 `:reason` on any that is not `current`;
 ** a receipt may carry `:image`, the image its checker ran in, as
-`NAME[:TAG]@sha256:<64 hex>`, and only when that image ships the checker; a
-base image the checker was installed into at run time is not named here
-(§8.2). A witness counts toward `PWG-1` only through a current receipt that
-has one (§8.2);
+`NAME[:TAG]@sha256:<64 hex>`. A witness counts toward `PWG-1` only through a
+current receipt whose `:image` the checker-image list
+(`3-practice/proof-checker-images.json`) names for its prover, digest
+included (§8.2);
 * zero or more `(echo …)` records (§8.5.2).
 
 Every `current` receipt carries `:inputs-sha256`, `(inputs-manifest …)` and

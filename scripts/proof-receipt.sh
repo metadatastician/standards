@@ -84,6 +84,16 @@
 #                           same for --write and --check: a receipt written
 #                           with it does not match a check without it.  With
 #                           0 the output is what it was before the option.
+#   RECEIPT_CHECKER_IMAGES  optional: a checker-image list to grade with
+#                           instead of the canonical one, for tests.  The
+#                           canonical list is
+#                           $RECEIPT_STD/3-practice/proof-checker-images.json,
+#                           which the home script fetches with the other
+#                           pinned files.  A row's image counts toward PWG-1
+#                           only when its (prover, image) pair is on the list,
+#                           digest included (PROOF-POLICY §8.2).  Without the
+#                           list no image counts, so a missing list can lower
+#                           a grade but never raise one.
 # Functions (each prints to stdout):
 #   receipt_claims          the claim list: id | §5 token of the Agda proof |
 #                           kind | Rocq route | Rocq §2.2 state | Lean route |
@@ -628,9 +638,34 @@ _receipt_describes_source() {
     c="$img"
   done
 }
-# §8.2 (owner ruling 2026-11-16): a witness counts toward PWG-1 only when its
-# current run recorded the digest-pinned image its checker ran in (field 13).
-_receipt_isolated() { [[ -n "$(_receipt_current_field "$1" 13)" ]]; }
+# §8.2 (owner rulings 2026-11-16, 2026-11-18 and 2026-11-30): a witness counts
+# toward PWG-1 only when its current run recorded the digest-pinned image its
+# checker ran in (field 13), and that image ships the leg's checker: its
+# (prover, image) pair is on the checker-image list, digest included.  The
+# reader parses the list; the generator asks it, so both judge from one file.
+_receipt_checker_images_file=
+_receipt_checker_images_args() {
+  [[ -z "${RECEIPT_CHECKER_IMAGES:-}" ]] || printf '%s\n' --checker-images "$RECEIPT_CHECKER_IMAGES"
+}
+_receipt_load_checker_images() {
+  local -a args=()
+  [[ -z "$_receipt_checker_images_file" ]] || return 0
+  _receipt_checker_images_file="$(mktemp)"; _receipt_tmpfiles+=("$_receipt_checker_images_file")
+  command -v bun >/dev/null || receipt_die 'bun is needed to read the checker-image list'
+  if [[ -n "${RECEIPT_CHECKER_IMAGES:-}" ]]; then
+    args=("$RECEIPT_CHECKER_IMAGES")
+    printf 'NOTE: grading with the checker-image list %s, not the canonical one\n' "$RECEIPT_CHECKER_IMAGES" >&2
+  fi
+  bun "$(_receipt_reader)" --checker-images-lines "${args[@]}" > "$_receipt_checker_images_file" \
+    || receipt_die "the pinned reader refused the checker-image list ${RECEIPT_CHECKER_IMAGES:-$RECEIPT_STD/3-practice/proof-checker-images.json}"
+}
+_receipt_isolated() {
+  local img
+  img="$(_receipt_current_field "$1" 13)"
+  [[ -n "$img" ]] || return 1
+  _receipt_load_checker_images
+  grep -Fxq -- "$1|$img" "$_receipt_checker_images_file"
+}
 _receipt_pwg_of() {
   local token="$1" coq_route="$2" coq_state="$3" lean_route="$4" lean_state="$5" n=0 p route state
   [[ "$token" == proven || "$token" == proven-with-postulates ]] || { printf 'ungraded'; return; }
@@ -930,6 +965,9 @@ _receipt_prepare() {
   # derived superseded run may carry one.
   _receipt_derive_states
   _receipt_load_scope
+  # §8.2: the checker-image list, read once here in the parent shell (the
+  # grades are derived in subshells, which would lose a lazily read copy).
+  _receipt_load_checker_images
   while IFS= read -r row; do _receipt_check_echo "$row"; done < "$_receipt_echo_file"
   [[ "$(cut -d'|' -f1 "$_receipt_echo_file" | sort | uniq -d | wc -l)" == 0 ]] || receipt_die 'an echo source has two images'
   # §8.5.2: no echo chain may cycle, whether or not the current receipts use it.
@@ -1134,8 +1172,10 @@ _receipt_check_currency() {
 # refused, so a reader that stopped deriving grades cannot pass this gate.
 _receipt_read_with_reader() {
   local file="$1" json first wrong ctl err
+  local -a ci_args=()
   command -v bun >/dev/null || receipt_die 'bun is needed to run the pinned reader'
-  json="$(bun "$(_receipt_reader)" --proof-receipt-json "$file")" || receipt_die "the pinned reader refused $file"
+  mapfile -t ci_args < <(_receipt_checker_images_args)
+  json="$(bun "$(_receipt_reader)" --proof-receipt-json "$file" "${ci_args[@]}")" || receipt_die "the pinned reader refused $file"
   printf 'PASS: the pinned reader (standards %s) accepts %s\n' "${RECEIPT_STANDARDS_COMMIT:0:12}" "$file"
   grep -oE '"source_commit":"[0-9a-f]{40}"' <<< "$json" | sed 's/"source_commit":"\(.*\)"/  source-commit \1/'
   grep -oE '"id":"[^"]*","pwg":"[^"]*","foundation_diverse":(true|false)' <<< "$json" \
@@ -1146,7 +1186,7 @@ _receipt_read_with_reader() {
   case "$first" in PWG-1) wrong=PWG-2ii ;; *) wrong=PWG-1 ;; esac
   ctl="$(mktemp -d)"; _receipt_tmpfiles+=("$ctl")
   awk -v w="$wrong" '!done && /^  \(claim :id "[^"]*" :pwg /{sub(/:pwg [A-Za-z0-9-]+/, ":pwg " w); done=1} {print}' "$file" > "$ctl/control_praxis.deed"
-  if err="$(bun "$(_receipt_reader)" --proof-receipt-json "$ctl/control_praxis.deed" 2>&1)"; then
+  if err="$(bun "$(_receipt_reader)" --proof-receipt-json "$ctl/control_praxis.deed" "${ci_args[@]}" 2>&1)"; then
     receipt_die "negative control: the reader accepted a receipt whose first claim records :pwg $wrong"
   fi
   grep -q 'records :pwg' <<< "$err" || { printf '%s\n' "$err" >&2; receipt_die 'negative control: refused for another reason than the grade'; }

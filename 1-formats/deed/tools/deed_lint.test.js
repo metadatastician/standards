@@ -6,7 +6,7 @@ import { cpSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writ
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { validate, blankComments, LintError, SELF_TEST_CASES, checkEgress, EgressError, checkAnchor, AnchorError, profileCOfBody, readMustfileChecks, MustfileError, readProofReceipt, ProofReceiptError, checkContractiles, ContractilesError, contractilePaths, CONTRACTILE_VERBS, checkEdict, EdictError, verbOfFilename, checkVerbDescriptile, VerbDescriptileError, verbOfDescriptile, choraRepoUuid, rootChora, FIXTURE_TODAY, checkEcosystem, EcosystemError, ECOSYSTEM_RELATIONSHIPS, checkState, StateError, STATE_PHASES, MATURITY_LEVELS, checkRsrScorecard, RsrScorecardError, RSR_TIERS, RSR_VERDICTS, checkMeta, MetaError, META_PROJECT_TYPES, ADR_STATUSES, checkAgentic, AgenticError, J19_SETTINGS, checkNeurosym, NeurosymError, SCAN_DEPTHS, REPORT_FORMATS, checkRsrProfile, RsrProfileError, checkChoraLanguage, ChoraLanguageError, CHORA_LANGUAGE_SPEC, RSR_PROFILE_FIELDS, layoutPathFault } from "./deed_lint.js";
+import { validate, blankComments, LintError, SELF_TEST_CASES, checkEgress, EgressError, checkAnchor, AnchorError, profileCOfBody, readMustfileChecks, MustfileError, readProofReceipt, ProofReceiptError, readCheckerImages, loadCheckerImages, CheckerImagesError, CHECKER_IMAGES_URL, checkContractiles, ContractilesError, contractilePaths, CONTRACTILE_VERBS, checkEdict, EdictError, verbOfFilename, checkVerbDescriptile, VerbDescriptileError, verbOfDescriptile, choraRepoUuid, rootChora, FIXTURE_TODAY, checkEcosystem, EcosystemError, ECOSYSTEM_RELATIONSHIPS, checkState, StateError, STATE_PHASES, MATURITY_LEVELS, checkRsrScorecard, RsrScorecardError, RSR_TIERS, RSR_VERDICTS, checkMeta, MetaError, META_PROJECT_TYPES, ADR_STATUSES, checkAgentic, AgenticError, J19_SETTINGS, checkNeurosym, NeurosymError, SCAN_DEPTHS, REPORT_FORMATS, checkRsrProfile, RsrProfileError, checkChoraLanguage, ChoraLanguageError, CHORA_LANGUAGE_SPEC, RSR_PROFILE_FIELDS, layoutPathFault } from "./deed_lint.js";
 import { generateContractileRegistry as generateRegistry } from "./deed_lint.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -381,7 +381,12 @@ describe("proof-receipt profile (PROOF-POLICY §8.5)", () => {
   const manifest = (files) => `\n  (inputs-manifest${files.map(([p, h]) => `\n    (file :path "${p}" :sha256 "${h}")`).join("")})`;
   const D = digestOf(FILES), D2 = digestOf(FILES2), T = "c".repeat(64);
   // §8.2: the digest-pinned image a checker ran in (owner ruling 2026-11-16).
-  const IMG = "debian:trixie-slim@sha256:" + "a".repeat(64);
+  // PWG-1 counts it only when the checker-image list names it for the leg's
+  // prover (rulings 2026-11-18, 2026-11-30); these tests grade with a list that
+  // names IMG for all three, unless a test says otherwise.
+  const IMG = "ghcr.io/hyperpolymath/prover-images/checker@sha256:" + "a".repeat(64);
+  const images = (o = {}) => new Map(["agda", "rocq", "lean"].map((p) => [p, new Set(o[p] ?? [IMG])]));
+  const TEST_IMAGES = images();
   const rcpt = (o = {}) => `\n(receipt :run "${o.run ?? "https://ci/run/1"}" :commit "${o.commit ?? C}" :checker "${o.checker ?? "agda 2.6.4.3"}"`
     + ` :invocation "${o.inv ?? "agda --safe --without-K --cubical-compatible"}"`
     + (o.digest === null ? "" : ` :inputs-sha256 "${o.digest ?? D}"`)
@@ -397,7 +402,7 @@ describe("proof-receipt profile (PROOF-POLICY §8.5)", () => {
   const claim = (pwg, legs, o = {}) => `(claim :id "${o.id ?? "T-1"}" :pwg ${pwg} :foundation-diverse ${o.fd ?? "#f"} ${legs})`;
   const doc = (claims, o = {}) => HDR + `(praxis-deed :schema-version "1.0.0" :canonical-name "r" :profile ${o.profile ?? "proof-receipt"}`
     + ` :repository "${o.repo ?? "hyperpolymath/x"}" :source-commit "${o.commit ?? C}" ${o.extra ?? ""} ${claims})`;
-  const read = (src) => readProofReceipt(src, "x_praxis.deed");
+  const read = (src, checkerImages = TEST_IMAGES) => readProofReceipt(src, "x_praxis.deed", { checkerImages });
   const none = recheck("rocq", { counted: false }) + " " + recheck("lean", { counted: false });
 
   test("the worked example derives to PWG-3 and reports its trusted base", () => {
@@ -406,9 +411,21 @@ describe("proof-receipt profile (PROOF-POLICY §8.5)", () => {
     expect(r.trusted_base.map((p) => p.name)).toEqual(["Level", "lzero", "lsuc", "_⊔_"]);
   });
   test("the worked echo example derives to PWG-1 through its echo (§8.5.2)", () => {
-    const r = readProofReceipt(readFileSync(join(FIX, "proof-receipt", "echo_praxis.deed"), "utf8"), "echo_praxis.deed");
+    // Its illustrative prover images count only under a list that names them.
+    const fixImages = new Map(["agda", "rocq", "lean"].map((p) => [p, new Set(["ghcr.io/hyperpolymath/prover-images/" + p + "@sha256:" + "e".repeat(64)])]));
+    const text = readFileSync(join(FIX, "proof-receipt", "echo_praxis.deed"), "utf8");
+    const r = readProofReceipt(text, "echo_praxis.deed", { checkerImages: fixImages });
     expect(r.claims.map((c) => c.pwg)).toEqual(["PWG-1"]);
     expect(r.echoes.map((e) => e.image)).toEqual([r.source_commit, r.source_commit]);
+    // Under the canonical list they are not checker images, so PWG-1 is refused.
+    expect(() => readProofReceipt(text, "echo_praxis.deed")).toThrow(/records :pwg PWG-1, but .* support PWG-2ii/);
+    // The same receipt with a base image on every leg is refused PWG-1 whatever
+    // list it is graded with, unless that list names the base image.
+    const base = text.replace(/ghcr\.io\/hyperpolymath\/prover-images\/(agda|rocq|lean)@sha256:e{64}/g,
+      "docker.io/library/debian:trixie-slim@sha256:a29215f6a35e51e22adffa17f89e9d2ef06214e64a2bad10d765c46aea49f11f");
+    expect(() => readProofReceipt(base, "echo_praxis.deed")).toThrow(/support PWG-2ii/);
+    expect(() => readProofReceipt(base, "echo_praxis.deed", { checkerImages: fixImages })).toThrow(/support PWG-2ii/);
+    expect(readProofReceipt(base.replace(":pwg PWG-1", ":pwg PWG-2ii"), "echo_praxis.deed").claims[0].pwg).toBe("PWG-2ii");
   });
   test("each grade is derived from the legs, and only that grade is accepted", () => {
     const rocqOk = recheck("rocq"), leanOk = recheck("lean");
@@ -440,8 +457,56 @@ describe("proof-receipt profile (PROOF-POLICY §8.5)", () => {
     for (const good of ["ghcr.io/o/coq:8.18@sha256:" + "b".repeat(64), "ghcr.io/o/checker:RC1@sha256:" + d,
       "localhost:5000/coq@sha256:" + d, "ubuntu@sha256:" + d, "docker.io/library/debian:trixie-slim@sha256:" + d,
       "[2001:db8::1]:5000/checker@sha256:" + d, "a".repeat(255) + "@sha256:" + d]) {
-      expect(read(doc(claim("PWG-1", at({ rocq: { image: good } })))).claims[0].pwg).toBe("PWG-1");
+      expect(read(doc(claim("PWG-1", at({ rocq: { image: good } }))), images({ rocq: [good] })).claims[0].pwg).toBe("PWG-1");
     }
+  });
+  test("PWG-1 counts an image only when the checker-image list names it for that prover, digest included (§8.2, rulings 2026-11-18, 2026-11-30)", () => {
+    const at = (o) => agda(o.agda ?? {}) + " " + recheck("rocq", o.rocq ?? {}) + " " + recheck("lean", o.lean ?? {});
+    const d = "a".repeat(64);
+    // A base image the checker was installed into at run time is not on the list.
+    const base = "ubuntu:24.04@sha256:" + d;
+    expect(read(doc(claim("PWG-2ii", at({ lean: { image: base } })))).claims[0].pwg).toBe("PWG-2ii");
+    expect(() => read(doc(claim("PWG-1", at({ lean: { image: base } }))))).toThrow(/records :pwg PWG-1, but .* support PWG-2ii/);
+    // The same name with another digest is a different image.
+    const otherDigest = IMG.replace(/a{64}$/, "b".repeat(64));
+    expect(() => read(doc(claim("PWG-1", at({ rocq: { image: otherDigest } }))))).toThrow(/support PWG-2ii/);
+    // An image listed for one prover does not count for another.
+    expect(() => read(doc(claim("PWG-1", at({}))), images({ lean: ["ghcr.io/o/other@sha256:" + d] }))).toThrow(/support PWG-2ii/);
+    // An empty list, as when the list file is missing, grants no PWG-1.
+    expect(read(doc(claim("PWG-2ii", at({}))), new Map()).claims[0].pwg).toBe("PWG-2ii");
+    // The canonical list: the Rocq image counts for the rocq leg, and only there.
+    const canonical = loadCheckerImages();
+    const ROCQ = "rocq/rocq-prover:9.3.0@sha256:97a68f230e785726c3bab4ba17e1d416fdd630de4af4548eb49b08712f29af93";
+    expect([...canonical.get("rocq")]).toEqual([ROCQ]);
+    expect(canonical.has("agda") || canonical.has("lean")).toBe(false);
+    const withCanonicalRocq = new Map([...canonical, ["agda", new Set([IMG])], ["lean", new Set([IMG])]]);
+    expect(read(doc(claim("PWG-1", at({ rocq: { image: ROCQ } }))), withCanonicalRocq).claims[0].pwg).toBe("PWG-1");
+    expect(() => read(doc(claim("PWG-1", at({ agda: { image: ROCQ }, rocq: { image: ROCQ }, lean: { image: ROCQ } }))), canonical)).toThrow(/support PWG-2ii/);
+  });
+  test("the checker-image list is strict, and the canonical one is well formed and canonical JSON", () => {
+    const d = "a".repeat(64);
+    const entry = (o = {}) => ({ checker: "c 1", evidence: "run 1", image: "o/c@sha256:" + d, prover: "rocq", ...o });
+    const list = (images, extra = {}) => JSON.stringify({ images, schema_version: "1.0.0", ...extra });
+    expect([...readCheckerImages(list([entry()])).get("rocq")]).toEqual(["o/c@sha256:" + d]);
+    expect(readCheckerImages(list([])).size).toBe(0);
+    expect(() => readCheckerImages("{")).toThrow(CheckerImagesError);
+    expect(() => readCheckerImages("[]")).toThrow(/must be a JSON object/);
+    expect(() => readCheckerImages(list([], { extra: 1 }))).toThrow(/exactly the keys images and schema_version/);
+    expect(() => readCheckerImages(JSON.stringify({ images: [], schema_version: "2.0.0" }))).toThrow(/schema_version/);
+    expect(() => readCheckerImages(list([entry({ prover: "isabelle" })]))).toThrow(/is not one of agda, rocq, lean/);
+    expect(() => readCheckerImages(list([entry({ image: "o/c:1" })]))).toThrow(/NAME\[:TAG\]@sha256/);
+    expect(() => readCheckerImages(list([entry({ evidence: " " })]))).toThrow(/evidence must be a non-empty string/);
+    expect(() => readCheckerImages(list([{ ...entry(), note: "x" }]))).toThrow(/exactly the keys checker, evidence, image and prover/);
+    expect(() => readCheckerImages(list([entry(), entry()]))).toThrow(/repeats rocq/);
+    // A missing file is an empty list (no PWG-1), never an error.
+    expect(loadCheckerImages(join(tmpdir(), "no-such-checker-images.json")).size).toBe(0);
+    // The canonical file parses, and is written in canonical form (sorted keys, no
+    // insignificant whitespace, one trailing newline): JCS for this ASCII content.
+    const raw = readFileSync(CHECKER_IMAGES_URL, "utf8");
+    const sortKeys = (v) => Array.isArray(v) ? v.map(sortKeys)
+      : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v;
+    expect(raw).toBe(JSON.stringify(sortKeys(JSON.parse(raw))) + "\n");
+    expect(loadCheckerImages().get("rocq").size).toBe(1);
   });
   test("a recorded grade the receipts do not support is refused (grades are derived, not asserted)", () => {
     expect(() => read(doc(claim("PWG-2i", agda() + " " + none)))).toThrow(/records :pwg PWG-2i, but .* support PWG-3/);
