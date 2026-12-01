@@ -66,6 +66,16 @@ alignment `align(k)`, holds iff all three hold:
 A freed block leaves `T`, so every region that was inside it becomes
 invalid: this is what forbids the stale read.
 
+*Well-formed table* (allocator obligation GRC-ALLOC, §3.1). Validity is only
+meaningful over a table whose live blocks are *pairwise disjoint*. If the
+allocator hands out a block that overlaps a live one, two regions that are
+each valid can share cells, and the frame rule R4 fails across them. This
+happened in practice: an arena roll-back sentinel bug let SNIFs' Zig
+allocator hand out a block overlapping a live block. GitHub code scanning
+caught it, and it was fixed in snifs#135 with a test. The model in <<receipt>>
+proves that the cross-block frame holds on a well-formed table, and fails on
+that overlapping shape.
+
 === 2.3 Assertions
 
 * `r ↦ v`: the cells `r` covers hold the byte sequence `v` (`|v| = n`).
@@ -73,6 +83,15 @@ invalid: this is what forbids the stale read.
 * `P ∗ Q`: `P` and `Q` hold of disjoint parts of the heap.
 * `own(T, r, k)`: `valid(T, r, k)` together with the guest's permission to
   access `r` (exclusive for a write, shared for a read).
+
+*Intended reading, as SNIFs states it.* The SNIFs thread relayed a reading
+in separation logic, which this proposal adopts as the intended one but has
+not checked. Borrowing a region of `n` f32 elements at `p` consumes a block
+token `blk` and yields `[p, p+4n) ↦ bs` together with a `lent` token and a
+magic wand (`↦ … −∗ blk`) that hands the block back when the borrow ends.
+Read and write triples act on `[p, p+4n) ↦ bs`, and refusal is "`blk`
+unavailable". It maps onto the module's `_↦_∈_` (points-to) and `frame`.
+The token, the wand and lending are not in the module.
 
 === 2.4 Triples
 
@@ -165,6 +184,15 @@ exists (§2.2).
 |The host's live-block table is accurate: it holds exactly the blocks the
 allocator has live. The allocator and Wasm runtime are usually third-party.
 |`ASSUMED` boundary (§1.1), naming the runtime and its version.
+
+|GRC-ALLOC
+|The allocator keeps the table *well formed*: every block it hands out is
+disjoint from every live block, so `WellFormed(T)` holds after each allocate
+and free. Each guest's allocator must prove this or test it, and the row
+says which.
+|The allocator's language prover, as in §3.2. A test or a bounded check is
+`TESTED`, with its bounds. A third-party allocator is an `ASSUMED` boundary,
+like GRC-HOST.
 |===
 
 === 3.2 Per guest
@@ -246,6 +274,24 @@ a Rust guest:
 |-
 |`src/codec.rs`
 |Hypothesis until proved
+|===
+
+A GRC-REF row, as the SNIFs thread states its own (relayed through the hub;
+neither its wording nor its status has been checked here):
+
+[cols="2,1,2,2,2",options="header"]
+|===
+|Obligation |Status |Checker (version, flags) |Where |Trust boundary
+
+|ABI-6-REF (GRC-REF): a SNIFs region that SNIFs accepts is `valid` in the
+abstract rule. SNIFs also requires 4-byte alignment and that the block is not
+lent, so it is strictly stronger. Declared modes: region `refusal: trap`,
+allocator `refusal: value`.
+|as recorded by SNIFs
+|SNIFs' prover for ABI-6
+|SNIFs ledger; matching row beside GRC-T
+|One-directional (accept ⇒ valid). Correspondence state `BRIDGE-PENDING`
+until the statements are compared (§2.2).
 |===
 
 Rules proposed:
@@ -338,9 +384,37 @@ after its block is freed (R6)
 |`proven`
 |Free modelled as removal from the table.
 
+|`WellFormed`, `wf-disjoint`: the allocator obligation (live blocks
+pairwise disjoint) gives disjointness of any two distinct live blocks
+|`proven`
+|A definition and its consequence. Whether an allocator maintains it is
+GRC-ALLOC, which is open per guest.
+
+|`frame-blocks`: on a well-formed table, a write through a region inside
+block `b` keeps `c ↦ w` for every other live block `c` (cross-block R4)
+|`proven`
+|Uses `inside-covers` and `inside-disjoint` (a region inside `b` covers
+only cells of `b`).
+
+|`valid-inside`: a valid region lies inside some live block
+|`proven`
+|Links the checked operations to `frame-blocks`.
+
+|`Instance.two-wf`, `write-keeps-neighbour`: two adjacent blocks
+`[16,24)` and `[24,32)` form a well-formed table, and a write inside the
+first keeps the second
+|`proven`
+|One concrete instance.
+
+|`Instance.bad-not-wf`, `overlap-breaks-frame`: the snifs#135 shape, a
+block `[20,28)` overlapping the live `[16,24)`, is not well formed, and
+writing the first block clobbers cell 20 of the second
+|`proven`
+|Shows the obligation is needed: without it the frame fails.
+
 |Alignment, non-aliasing, R2 decode, R3 codec, H-codec, the trap refusal
-mode, all language bindings, GRC-ABI, GRC-HOST, GRC-REF (SNIFs ABI-6
-refining GRC-T)
+mode, lending and the block token, all language bindings, GRC-ABI,
+GRC-HOST, GRC-ALLOC (per allocator), GRC-REF (SNIFs ABI-6 refining GRC-T)
 |`open`
 |Proposal text only.
 
@@ -356,15 +430,22 @@ Receipt (2026-12-01, agent session):
   (`2.6.3-1build1`). §6 deviation: installed outside Guix or a container
   because the session had none; state `open`.
 * Source: `GuestRegion.agda`, SHA-256
-  `fe471761cfb25f94e511696ba0ed834227a322860582e235e7a223621244b72a`.
-* Invocation: `agda --safe --without-K --cubical-compatible GuestRegion.agda`
-  (from `docs/proposals/guest-region/`). Result: exit 0.
+  `b581e5d36a0d483dff45e1b400345e7ac10279a72c0bdae31b38809f79a0790d`.
+  This replaces the first receipt (`fe471761…`, before `WellFormed` and
+  `frame-blocks` were added).
+* Invocation: `agda --safe --without-K --cubical-compatible GuestRegion.agda`,
+  run from `docs/proposals/guest-region/` (the top-level module name must
+  match the path), with a UTF-8 locale. Result: exit 0, no warnings.
 * Postulates: none (`--safe` refuses them; the only occurrence of the word
   is in a comment). No imports, so the import cone is the file itself.
-* Negative control: a module importing `GuestRegion` and asserting
-  `bad : valid live neighbour ≡ true; bad = refl` was refused
-  (`false != true of type Bool`, exit 42). Not committed, so that no failing
-  file sits in the tree.
+* Negative controls, each a module importing `GuestRegion`, both refused
+  with `false != true of type Bool`, exit 42:
+** `neighbour-ok : valid live neighbour ≡ true; neighbour-ok = refl`
+   (the overrun claimed valid);
+** `bad-wf : WellFormed bad` built from `before-disjoint blockA overlapping
+   refl` (the overlapping table claimed well formed).
++
+They are not committed, so that no failing file sits in the tree.
 
 The proof shows that the *model* satisfies the rule. It says nothing about
 any guest's code (README-EXPLAINME §5 rule 3).
@@ -527,7 +608,8 @@ Recorded here for tracking; none is done by this proposal.
 
 * `hyperpolymath/snifs`: fix the Zig guest, add the GRC rows (each with its
   refusal mode) to its proof ledger, prove GRC-REF (ABI-6 refines GRC-T),
-  and host the Zig route experiment of <<zig-routes>>.
+  record GRC-ALLOC for its allocator (the snifs#135 fix and its test), and
+  host the Zig route experiment of <<zig-routes>>.
 * `hyperpolymath/proven` and the Idris2 ABI work: GRC-ABI.
 * `hyperpolymath/typed-wasm`, `affinescript`: Q3.
 * `hyperpolymath/hypatia`: a possible rule that flags a guest exporting a
