@@ -89,9 +89,9 @@
 #                           canonical list is
 #                           $RECEIPT_STD/3-practice/proof-checker-images.json,
 #                           which the home script fetches with the other
-#                           pinned files.  A row's image counts toward PWG-1
-#                           only when its (prover, image) pair is on the list,
-#                           digest included (PROOF-POLICY §8.2).  Without the
+#                           pinned files.  A row counts toward PWG-1 only
+#                           when its (prover, image, checker) triple is on
+#                           the list, digest included (PROOF-POLICY §8.2).  Without the
 #                           list no image counts, so a missing list can lower
 #                           a grade but never raise one.
 # Functions (each prints to stdout):
@@ -640,9 +640,10 @@ _receipt_describes_source() {
 }
 # §8.2 (owner rulings 2026-11-16, 2026-11-18 and 2026-11-30): a witness counts
 # toward PWG-1 only when its current run recorded the digest-pinned image its
-# checker ran in (field 13), and that image ships the leg's checker: its
-# (prover, image) pair is on the checker-image list, digest included.  The
-# reader parses the list; the generator asks it, so both judge from one file.
+# checker ran in (field 13), and that image ships the checker the run recorded
+# (field 4): the (prover, image, checker) triple is on the checker-image list,
+# digest included.  The reader parses the list; the generator asks it, so both
+# judge from one file.
 _receipt_checker_images_file=
 _receipt_checker_images_args() {
   [[ -z "${RECEIPT_CHECKER_IMAGES:-}" ]] || printf '%s\n' --checker-images "$RECEIPT_CHECKER_IMAGES"
@@ -660,11 +661,12 @@ _receipt_load_checker_images() {
     || receipt_die "the pinned reader refused the checker-image list ${RECEIPT_CHECKER_IMAGES:-$RECEIPT_STD/3-practice/proof-checker-images.json}"
 }
 _receipt_isolated() {
-  local img
+  local img checker
   img="$(_receipt_current_field "$1" 13)"
   [[ -n "$img" ]] || return 1
+  checker="$(_receipt_current_field "$1" 4)"
   _receipt_load_checker_images
-  grep -Fxq -- "$1|$img" "$_receipt_checker_images_file"
+  grep -Fxq -- "$1|$img|$checker" "$_receipt_checker_images_file"
 }
 _receipt_pwg_of() {
   local token="$1" coq_route="$2" coq_state="$3" lean_route="$4" lean_state="$5" n=0 p route state

@@ -381,11 +381,14 @@ describe("proof-receipt profile (PROOF-POLICY §8.5)", () => {
   const manifest = (files) => `\n  (inputs-manifest${files.map(([p, h]) => `\n    (file :path "${p}" :sha256 "${h}")`).join("")})`;
   const D = digestOf(FILES), D2 = digestOf(FILES2), T = "c".repeat(64);
   // §8.2: the digest-pinned image a checker ran in (owner ruling 2026-11-16).
-  // PWG-1 counts it only when the checker-image list names it for the leg's
-  // prover (rulings 2026-11-18, 2026-11-30); these tests grade with a list that
-  // names IMG for all three, unless a test says otherwise.
+  // PWG-1 counts it only when the checker-image list names it, with the checker
+  // the receipt records, for the leg's prover (rulings 2026-11-18, 2026-11-30);
+  // these tests grade with a list that names IMG and each leg's default checker
+  // for all three, unless a test says otherwise.
   const IMG = "ghcr.io/hyperpolymath/prover-images/checker@sha256:" + "a".repeat(64);
-  const images = (o = {}) => new Map(["agda", "rocq", "lean"].map((p) => [p, new Set(o[p] ?? [IMG])]));
+  const CHECKER = { agda: "agda 2.6.4.3", rocq: "rocq", lean: "lean" };
+  const images = (o = {}) => new Map(["agda", "rocq", "lean"].map((p) =>
+    [p, new Map((o[p] ?? [IMG]).map((i) => [i, new Set([CHECKER[p]])]))]));
   const TEST_IMAGES = images();
   const rcpt = (o = {}) => `\n(receipt :run "${o.run ?? "https://ci/run/1"}" :commit "${o.commit ?? C}" :checker "${o.checker ?? "agda 2.6.4.3"}"`
     + ` :invocation "${o.inv ?? "agda --safe --without-K --cubical-compatible"}"`
@@ -398,7 +401,7 @@ describe("proof-receipt profile (PROOF-POLICY §8.5)", () => {
   const agda = (o = {}) => `\n(leg :prover agda :route source :token ${o.tok ?? "proven"} :state ${o.state ?? "AGDA-VERIFIED"} ${o.receipts ?? rcpt(o)})`;
   const recheck = (p, o = {}) => o.route === "unavailable" || o.route === "waived" || o.route === undefined && o.counted === false
     ? `\n(leg :prover ${p} :route ${o.route ?? "unavailable"} :reason "none yet")`
-    : `\n(leg :prover ${p} :route ${o.route ?? "transported"} :token ${o.tok ?? "proven"} :state ${o.state ?? "RECONCILED"} ${rcpt({ checker: p, inv: p, commit: o.commit, digest: o.digest, axioms: o.axioms, image: o.image })})`;
+    : `\n(leg :prover ${p} :route ${o.route ?? "transported"} :token ${o.tok ?? "proven"} :state ${o.state ?? "RECONCILED"} ${rcpt({ checker: o.checker ?? p, inv: p, commit: o.commit, digest: o.digest, axioms: o.axioms, image: o.image })})`;
   const claim = (pwg, legs, o = {}) => `(claim :id "${o.id ?? "T-1"}" :pwg ${pwg} :foundation-diverse ${o.fd ?? "#f"} ${legs})`;
   const doc = (claims, o = {}) => HDR + `(praxis-deed :schema-version "1.0.0" :canonical-name "r" :profile ${o.profile ?? "proof-receipt"}`
     + ` :repository "${o.repo ?? "hyperpolymath/x"}" :source-commit "${o.commit ?? C}" ${o.extra ?? ""} ${claims})`;
@@ -412,7 +415,9 @@ describe("proof-receipt profile (PROOF-POLICY §8.5)", () => {
   });
   test("the worked echo example derives to PWG-1 through its echo (§8.5.2)", () => {
     // Its illustrative prover images count only under a list that names them.
-    const fixImages = new Map(["agda", "rocq", "lean"].map((p) => [p, new Set(["ghcr.io/hyperpolymath/prover-images/" + p + "@sha256:" + "e".repeat(64)])]));
+    const fixChecker = { agda: "agda 2.6.4.3", rocq: "rocq 9.0.0", lean: "lean 4.19.0" };
+    const fixImages = new Map(["agda", "rocq", "lean"].map((p) =>
+      [p, new Map([["ghcr.io/hyperpolymath/prover-images/" + p + "@sha256:" + "e".repeat(64), new Set([fixChecker[p]])]])]));
     const text = readFileSync(join(FIX, "proof-receipt", "echo_praxis.deed"), "utf8");
     const r = readProofReceipt(text, "echo_praxis.deed", { checkerImages: fixImages });
     expect(r.claims.map((c) => c.pwg)).toEqual(["PWG-1"]);
@@ -426,6 +431,12 @@ describe("proof-receipt profile (PROOF-POLICY §8.5)", () => {
     expect(() => readProofReceipt(base, "echo_praxis.deed")).toThrow(/support PWG-2ii/);
     expect(() => readProofReceipt(base, "echo_praxis.deed", { checkerImages: fixImages })).toThrow(/support PWG-2ii/);
     expect(readProofReceipt(base.replace(":pwg PWG-1", ":pwg PWG-2ii"), "echo_praxis.deed").claims[0].pwg).toBe("PWG-2ii");
+    // Planted control (Codex P1-a): a listed image running another checker than
+    // the list names, as when a checker is installed at run time inside it, is
+    // not isolated. It derived PWG-1 before the checker was bound.
+    const otherChecker = text.replace(':checker "rocq 9.0.0"', ':checker "coq 8.18.0 installed at run time"');
+    expect(otherChecker).not.toBe(text);
+    expect(() => readProofReceipt(otherChecker, "echo_praxis.deed", { checkerImages: fixImages })).toThrow(/support PWG-2ii/);
   });
   test("each grade is derived from the legs, and only that grade is accepted", () => {
     const rocqOk = recheck("rocq"), leanOk = recheck("lean");
@@ -474,20 +485,36 @@ describe("proof-receipt profile (PROOF-POLICY §8.5)", () => {
     expect(() => read(doc(claim("PWG-1", at({}))), images({ lean: ["ghcr.io/o/other@sha256:" + d] }))).toThrow(/support PWG-2ii/);
     // An empty list, as when the list file is missing, grants no PWG-1.
     expect(read(doc(claim("PWG-2ii", at({}))), new Map()).claims[0].pwg).toBe("PWG-2ii");
-    // The canonical list: the Rocq image counts for the rocq leg, and only there.
+    // The canonical list: the Rocq image counts for the rocq leg, and only there,
+    // and only with the checker it ships as the receipt records it.
     const canonical = loadCheckerImages();
     const ROCQ = "rocq/rocq-prover:9.3.0@sha256:97a68f230e785726c3bab4ba17e1d416fdd630de4af4548eb49b08712f29af93";
-    expect([...canonical.get("rocq")]).toEqual([ROCQ]);
+    const ROCQ_CHECKER = "Rocq 9.3.0, then rocqchk";
+    expect([...canonical.get("rocq")].map(([i, c]) => [i, [...c]])).toEqual([[ROCQ, [ROCQ_CHECKER]]]);
     expect(canonical.has("agda") || canonical.has("lean")).toBe(false);
-    const withCanonicalRocq = new Map([...canonical, ["agda", new Set([IMG])], ["lean", new Set([IMG])]]);
-    expect(read(doc(claim("PWG-1", at({ rocq: { image: ROCQ } }))), withCanonicalRocq).claims[0].pwg).toBe("PWG-1");
-    expect(() => read(doc(claim("PWG-1", at({ agda: { image: ROCQ }, rocq: { image: ROCQ }, lean: { image: ROCQ } }))), canonical)).toThrow(/support PWG-2ii/);
+    const withCanonicalRocq = new Map([...canonical, ["agda", images().get("agda")], ["lean", images().get("lean")]]);
+    expect(read(doc(claim("PWG-1", at({ rocq: { image: ROCQ, checker: ROCQ_CHECKER } }))), withCanonicalRocq).claims[0].pwg).toBe("PWG-1");
+    expect(() => read(doc(claim("PWG-1", at({ rocq: { image: ROCQ } }))), withCanonicalRocq)).toThrow(/support PWG-2ii/);
+    expect(() => read(doc(claim("PWG-1", at({ agda: { image: ROCQ }, rocq: { image: ROCQ, checker: ROCQ_CHECKER }, lean: { image: ROCQ } }))), canonical)).toThrow(/support PWG-2ii/);
+  });
+  test("PWG-1 binds each listed image to the checker it ships (Codex P1-a)", () => {
+    const at = (o) => agda(o.agda ?? {}) + " " + recheck("rocq", o.rocq ?? {}) + " " + recheck("lean", o.lean ?? {});
+    // The receipt's :checker must be the one listed for its (prover, image).
+    expect(read(doc(claim("PWG-1", at({})))).claims[0].pwg).toBe("PWG-1");
+    expect(read(doc(claim("PWG-2ii", at({ lean: { checker: "lean 4.9.0, installed at run time" } })))).claims[0].pwg).toBe("PWG-2ii");
+    expect(() => read(doc(claim("PWG-1", at({ lean: { checker: "lean 4.9.0, installed at run time" } }))))).toThrow(/support PWG-2ii/);
+    // One image may ship several checkers when the list says so.
+    const two = images(); two.get("lean").get(IMG).add("lean 4.9.0, installed at run time");
+    expect(read(doc(claim("PWG-1", at({ lean: { checker: "lean 4.9.0, installed at run time" } }))), two).claims[0].pwg).toBe("PWG-1");
   });
   test("the checker-image list is strict, and the canonical one is well formed and canonical JSON", () => {
     const d = "a".repeat(64);
     const entry = (o = {}) => ({ checker: "c 1", evidence: "run 1", image: "o/c@sha256:" + d, prover: "rocq", ...o });
     const list = (images, extra = {}) => JSON.stringify({ images, schema_version: "1.0.0", ...extra });
-    expect([...readCheckerImages(list([entry()])).get("rocq")]).toEqual(["o/c@sha256:" + d]);
+    expect([...readCheckerImages(list([entry()])).get("rocq").get("o/c@sha256:" + d)]).toEqual(["c 1"]);
+    expect(() => readCheckerImages(list([entry({ checker: "c|1" })]))).toThrow(/checker must not hold "\|"/);
+    expect(() => readCheckerImages(list([entry({ checker: "c\n1" })]))).toThrow(/line break/);
+    expect(readCheckerImages(list([entry(), entry({ checker: "c 2" })])).get("rocq").get("o/c@sha256:" + d).size).toBe(2);
     expect(readCheckerImages(list([])).size).toBe(0);
     expect(() => readCheckerImages("{")).toThrow(CheckerImagesError);
     expect(() => readCheckerImages("[]")).toThrow(/must be a JSON object/);

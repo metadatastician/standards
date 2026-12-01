@@ -92,10 +92,10 @@ Usage: deed_lint.js FILE...     exit 0 iff all files conform
                                               validate a proof receipt (PROOF-POLICY §8.5), derive
                                               each claim's PWG, refuse a recorded grade that differs
                                               (receipts, axioms and echoes: §8.5.1 to §8.5.2). PWG-1
-                                              counts only images on the checker-image list (§8.2):
-                                              3-practice/proof-checker-images.json, or LIST
+                                              counts only (image, checker) pairs on the checker-image
+                                              list: 3-practice/proof-checker-images.json, or LIST
        deed_lint.js --checker-images-lines [LIST]
-                                              print the checker-image list as prover|image lines
+                                              print the checker-image list as prover|image|checker lines
 `;
 
 import { createHash } from "node:crypto";
@@ -893,10 +893,12 @@ const DIGEST_PINNED_IMAGE = { test: (s) => { const m = IMAGE_RE.exec(s); return 
 
 /**
  * The canonical list of checker images (PROOF-POLICY §8.2): each entry names a
- * prover and an image, pinned by digest, that ships that prover's checker. A
- * receipt's :image counts toward PWG-1 only when its (prover, image) pair is
- * listed here exactly, digest included. Kept at the standards root so that a
- * home repository fetching standards files keeps the same layout.
+ * prover, an image pinned by digest that ships that prover's checker, and the
+ * checker it ships, as a receipt's :checker records it. A receipt counts toward
+ * PWG-1 only when its (prover, :image, :checker) triple is listed here exactly,
+ * digest included, so a different checker run inside a listed image does not
+ * count. Kept in the standards layout beside the reader; a home repository
+ * pins it by SHA-256 with the other standards files.
  */
 export const CHECKER_IMAGES_URL = new URL("../../../3-practice/proof-checker-images.json", import.meta.url);
 
@@ -906,10 +908,12 @@ export class CheckerImagesError extends Error {
 }
 
 /**
- * Parse the checker-image list into a Map from prover to the Set of images
- * that ship its checker. Strict: an unknown key, an unknown prover, an image
- * not pinned by digest, an empty field or a duplicate pair is refused, so a
- * malformed list fails loudly rather than granting or withholding PWG-1.
+ * Parse the checker-image list into a Map from prover to a Map from image to
+ * the Set of checkers that image ships. Strict: an unknown key, an unknown
+ * prover, an image not pinned by digest, an empty field, a checker holding "|"
+ * or a line break (the generator reads the list as prover|image|checker
+ * lines), or a duplicate triple is refused, so a malformed list fails loudly
+ * rather than granting or withholding PWG-1.
  */
 export function readCheckerImages(text, filename = "proof-checker-images.json") {
   const fail = (m) => { throw new CheckerImagesError(`${filename}: ${m}`); };
@@ -931,9 +935,12 @@ export function readCheckerImages(text, filename = "proof-checker-images.json") 
     }
     if (!PROOF_RECEIPT_VOCABULARY.dttProvers.includes(e.prover)) fail(`${at}.prover ${e.prover} is not one of ${PROOF_RECEIPT_VOCABULARY.dttProvers.join(", ")}`);
     if (!DIGEST_PINNED_IMAGE.test(e.image)) fail(`${at}.image must be NAME[:TAG]@sha256:<64 hex>`);
-    if (!out.has(e.prover)) out.set(e.prover, new Set());
-    if (out.get(e.prover).has(e.image)) fail(`${at} repeats ${e.prover} ${e.image}`);
-    out.get(e.prover).add(e.image);
+    if (/[|\r\n]/.test(e.checker)) fail(`${at}.checker must not hold "|" or a line break`);
+    if (!out.has(e.prover)) out.set(e.prover, new Map());
+    const byImage = out.get(e.prover);
+    if (!byImage.has(e.image)) byImage.set(e.image, new Set());
+    if (byImage.get(e.image).has(e.checker)) fail(`${at} repeats ${e.prover} ${e.image} ${e.checker}`);
+    byImage.get(e.image).add(e.checker);
   });
   return out;
 }
@@ -1319,11 +1326,12 @@ export function readProofReceipt(text, filename = null, opts = {}) {
       // pinned, headless, isolated checker: its current receipt names the image,
       // pinned by digest, that the checker ran in (owner ruling 2026-11-16), and
       // that image ships the leg's checker. "Ships" is decided by the canonical
-      // list 3-practice/proof-checker-images.json, by exact digest: a base image
-      // the checker was installed into at run time is not on it (owner rulings
-      // 2026-11-18 and 2026-11-30).
+      // list 3-practice/proof-checker-images.json, by exact digest and checker:
+      // a base image the checker was installed into at run time is not on it,
+      // and another checker run inside a listed image does not match it (owner
+      // rulings 2026-11-18 and 2026-11-30).
       const isolated = (l) => current(l).image !== undefined
-        && checkerImages.get(l.prover)?.has(current(l).image) === true;
+        && checkerImages.get(l.prover)?.get(current(l).image)?.has(current(l).checker) === true;
       if (recheck.length === 2 && counted.every(describesSource) && counted.every(isolated)) pwg = "PWG-1";
     }
     if (pwg !== cl.fields.get("pwg")) {
@@ -4064,8 +4072,10 @@ function main(argv) {
     }
     try {
       const images = argv.length === 2 ? readCheckerImages(readFileSync(argv[1], "utf8"), argv[1]) : loadCheckerImages();
-      for (const [prover, set] of [...images].sort(([a], [b]) => a.localeCompare(b))) {
-        for (const image of [...set].sort()) console.log(`${prover}|${image}`);
+      for (const [prover, byImage] of [...images].sort(([a], [b]) => a.localeCompare(b))) {
+        for (const [image, checkers] of [...byImage].sort(([a], [b]) => a.localeCompare(b))) {
+          for (const checker of [...checkers].sort()) console.log(`${prover}|${image}|${checker}`);
+        }
       }
       return 0;
     } catch (e) {

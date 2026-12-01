@@ -24,6 +24,7 @@ on:
     paths:
       - '**.deed'
       - '1-formats/deed/**'
+      - '3-practice/proof-checker-images.json'
       - '.github/workflows/deed-conformance.yml'
       - 'scripts/conformance-deed.sh'
       - 'scripts/tests/conformance-deed-test.sh'
