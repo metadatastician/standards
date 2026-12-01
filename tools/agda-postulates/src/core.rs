@@ -24,7 +24,7 @@ use creusot_std::prelude::*;
 #[cfg_attr(creusot, ensures(forall<a, b> 0 <= a && a < b && b < result@.len() ==> result@[a]@ < result@[b]@))]
 #[cfg_attr(creusot, ensures(forall<i> 0 <= i && i < is_def@.len() && is_def@[i] ==> exists<k> 0 <= k && k < result@.len() && result@[k]@ == i))]
 pub fn selected(is_def: &[bool]) -> Vec<usize> {
-    let mut out = Vec::new();
+    let mut out: Vec<usize> = Vec::new();
     let mut i = 0;
     #[cfg_attr(creusot, invariant(i@ <= is_def@.len()))]
     #[cfg_attr(creusot, invariant(forall<k> 0 <= k && k < out@.len() ==> out@[k]@ < i@ && is_def@[out@[k]@]))]
@@ -118,13 +118,47 @@ pub const MAX_SCALAR: u32 = 0x10FFFF;
 /// surrogate (U+D800 to U+DFFF). The JS reader turned a surrogate into a
 /// lone surrogate and crashed above U+10FFFF; this reader refuses both.
 #[cfg_attr(creusot, ensures(result == (cp@ <= 0x10FFFF && (cp@ < 0xD800 || cp@ > 0xDFFF))))]
+// Spelled out, not `(0xD800..=0xDFFF).contains(&cp)`: Creusot has no contract for
+// `RangeInclusive::contains`, which would leave an unprovable precondition.
+#[allow(clippy::manual_range_contains)]
 pub fn is_scalar(cp: u32) -> bool {
-    cp <= MAX_SCALAR && !(0xD800..=0xDFFF).contains(&cp)
+    cp <= MAX_SCALAR && !(cp >= 0xD800 && cp <= 0xDFFF)
+}
+
+/// The value Pearlite gives an ASCII digit: 0-9, a-f and A-F as 0 to 15,
+/// anything else as -1.
+#[cfg(creusot)]
+#[logic(open)]
+pub fn digit_model(c: u8) -> Int {
+    pearlite! {
+        if 48 <= c@ && c@ <= 57 { c@ - 48 }
+        else if 97 <= c@ && c@ <= 102 { c@ - 87 }
+        else if 65 <= c@ && c@ <= 70 { c@ - 55 }
+        else { -1 }
+    }
+}
+
+/// Whether `c` is a digit of `radix`.
+#[cfg(creusot)]
+#[logic(open)]
+pub fn valid_digit(c: u8, radix: Int) -> bool {
+    pearlite! { 0 <= digit_model(c) && digit_model(c) < radix }
+}
+
+/// The number the first `n` digits of `s` spell in `radix`.
+#[cfg(creusot)]
+#[logic(open)]
+#[variant(n)]
+pub fn digits_value(s: Seq<u8>, radix: Int, n: Int) -> Int {
+    pearlite! { if n <= 0 { 0 } else { digits_value(s, radix, n - 1) * radix + digit_model(s[n - 1]) } }
 }
 
 /// The value of an ASCII digit in `radix` (10 or 16), if it is one.
 #[cfg_attr(creusot, requires(radix@ == 10 || radix@ == 16))]
-#[cfg_attr(creusot, ensures(match result { Some(v) => v@ < radix@, None => true }))]
+#[cfg_attr(creusot, ensures(match result {
+    Some(v) => v@ == digit_model(c) && v@ < radix@,
+    None => !valid_digit(c, radix@),
+}))]
 pub fn digit_value(c: u8, radix: u32) -> Option<u32> {
     let v = match c {
         b'0'..=b'9' => (c - b'0') as u32,
@@ -144,12 +178,21 @@ pub fn digit_value(c: u8, radix: u32) -> Option<u32> {
 /// no arithmetic can overflow: the accumulator stays at most U+10FFFF, and
 /// `acc * 16 + 15` then fits in a `u32`.
 #[cfg_attr(creusot, requires(radix@ == 10 || radix@ == 16))]
-#[cfg_attr(creusot, ensures(match result { Some(v) => v@ <= 0x10FFFF, None => true }))]
+#[cfg_attr(creusot, ensures(match result {
+    Some(v) => v@ <= 0x10FFFF
+        && v@ == digits_value(digits@, radix@, digits@.len())
+        && (forall<k> 0 <= k && k < digits@.len() ==> valid_digit(digits@[k], radix@)),
+    None => exists<n> 0 < n && n <= digits@.len()
+        && (forall<k> 0 <= k && k < n - 1 ==> valid_digit(digits@[k], radix@))
+        && (!valid_digit(digits@[n - 1], radix@) || digits_value(digits@, radix@, n) > 0x10FFFF),
+}))]
 pub fn code_point(digits: &[u8], radix: u32) -> Option<u32> {
     let mut acc: u32 = 0;
     let mut i = 0;
     #[cfg_attr(creusot, invariant(i@ <= digits@.len()))]
     #[cfg_attr(creusot, invariant(acc@ <= 0x10FFFF))]
+    #[cfg_attr(creusot, invariant(acc@ == digits_value(digits@, radix@, i@)))]
+    #[cfg_attr(creusot, invariant(forall<k> 0 <= k && k < i@ ==> valid_digit(digits@[k], radix@)))]
     while i < digits.len() {
         let d = digit_value(digits[i], radix)?;
         acc = acc * radix + d;
