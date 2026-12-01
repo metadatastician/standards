@@ -600,6 +600,35 @@ estate's count of hand-authored JavaScript does not grow
 Until `standards` has its own edicts (A7 M4), CI runs `--check` against the
 fixture repo `fixtures/edict/registry/root/`.
 
+== `deed_fmt` — the printer (AffineScript)
+
+`deed_fmt.affine` is the DEED printer. It is written in AffineScript, compiled
+to a Bun ES module and run under bun. There is no hand-written JavaScript for
+it in this repository: the No-JS ratchet (`.github/no-js-baseline.txt`) is not
+raised for it.
+
+*Running it locally.* Put two things on `PATH`: `bun`, and an `affinescript`
+compiler that supports `compile --bun-esm` (or point
+`AFFINESCRIPT=/path/to/affinescript` at one). Then:
+
+    just deed-fmt --check path/to/x_chora.deed    # exit 1 if the file would change
+    just deed-fmt --write path/to/x_chora.deed    # rewrite in place
+    just deed-fmt-check                           # build + tests + golden, as CI does
+
+`scripts/affinescript-tool-lane.sh` does the work. Compiled output goes to
+`out/deed_fmt/` only. That path is gitignored, and the No-JS scan prunes
+`*/out/*`, so generated JS is never committed and never counted as authored.
+
+*CI.* The `tool-lane` job of `.github/workflows/affinescript-verify.yml` builds
+the compiler at `TOOL_LANE_COMPILER_REF` (one variable, separate from
+`COMPILER_REF` because that pin predates `--bun-esm`). It compiles
+`deed_fmt.affine` and `deed_fmt_test.affine` with `--bun-esm`, runs the tests
+under bun, and runs the golden check: the wrapped clause of
+`fixtures/fmt/template-wrap_chora.deed` is joined back into one over-long line,
+formatted, and must come back byte for byte. While `deed_fmt.affine` does not
+exist the job skips with a notice. Once it exists, a missing test file, a
+silent test run, a missing compiler or a golden mismatch fails the job.
+
 == Fixtures
 
 `fixtures/valid/` and `fixtures/invalid/` mirror the embedded self-test

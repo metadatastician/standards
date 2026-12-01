@@ -44,6 +44,12 @@ env:
   LEGACY_BLOCKING: "false"
   COMPILER_REPO: hyperpolymath/affinescript
   COMPILER_REF: d2875a552f1d389b4a60c4adfdc02ae53e36aca3
+  # The tool lane (job `tool-lane` below) has its OWN compiler pin, one
+  # variable, because COMPILER_REF (2026-05-15) predates `compile --bun-esm`.
+  # Bump this single SHA to take in affinescript's Unicode/UTF-8 string APIs
+  # (claude/unicode-octets) and typed Bun host I/O (claude/bun-host-io) once
+  # those merge; the job reads nothing else.
+  TOOL_LANE_COMPILER_REF: ee211d30213148128c15f5f152e4923a7b1a0682
 
 jobs:
   verify:
@@ -194,3 +200,64 @@ jobs:
             exit 1
           fi
           echo "Verification complete (added files clean)."
+
+  # ── Tool lane ────────────────────────────────────────────────────────────
+  # Builds an AffineScript TOOL (today: the DEED printer, deed_fmt) to a Bun ES
+  # module, runs its AffineScript test suite under bun, and runs its golden
+  # check. All logic lives in scripts/affinescript-tool-lane.sh so a deed
+  # author runs the identical steps locally (`just deed-fmt-check`).
+  #
+  # Unlike `verify` above, this lane is BLOCKING once its tool exists: the
+  # toolchain steps carry no continue-on-error, so an OCaml/bun failure goes
+  # red instead of skipping. While 1-formats/deed/tools/deed_fmt.affine is
+  # absent the lane skips with a ::notice and a step-summary line, building
+  # nothing — never green by silence once the file lands.
+  #
+  # Generated JS goes to out/deed_fmt/ only: /out/ is gitignored and the No-JS
+  # ratchet (no-js-scan.yml, baseline untouched) prunes */out/*. Nothing built
+  # here is committed or uploaded.
+  tool-lane:
+    timeout-minutes: 30
+    name: AffineScript tool lane (deed_fmt)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout standards
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Detect tool
+        id: detect
+        run: scripts/affinescript-tool-lane.sh --detect
+
+      - name: Checkout AffineScript compiler
+        if: steps.detect.outputs.present == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.COMPILER_REPO }}
+          ref: ${{ env.TOOL_LANE_COMPILER_REF }}
+          path: .affinescript-compiler
+
+      - name: Set up OCaml
+        if: steps.detect.outputs.present == 'true'
+        uses: ocaml/setup-ocaml@ff66428f72b64472e749b22e0ad4dded4b2ddca6 # v3
+        with:
+          ocaml-compiler: "5.1"
+
+      - name: Set up bun
+        if: steps.detect.outputs.present == 'true'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Build compiler
+        if: steps.detect.outputs.present == 'true'
+        working-directory: .affinescript-compiler
+        run: |
+          opam install . --deps-only
+          opam exec -- dune build bin/main.exe
+
+      - name: Build, test and golden-check deed_fmt
+        # No `if`: with the tool absent the script skips loudly itself; with it
+        # present this step must pass. AFFINESCRIPT is only set when built.
+        env:
+          AFFINESCRIPT: ${{ steps.detect.outputs.present == 'true' && format('{0}/.affinescript-compiler/_build/default/bin/main.exe', github.workspace) || 'affinescript' }}
+        run: scripts/affinescript-tool-lane.sh
