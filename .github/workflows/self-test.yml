@@ -176,6 +176,8 @@ jobs:
         run: |
           set -euo pipefail
           bash scripts/tests/check-lock-pin-contract-test.sh
+          bash scripts/check-guix-ci-image-pin.sh
+          bash scripts/tests/check-guix-ci-image-pin-test.sh
           bash scripts/tests/check-standards-helper-pins-test.sh
           bash scripts/tests/check-reusable-closure-test.sh
           bash scripts/tests/governance-canary-test.sh
