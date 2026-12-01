@@ -53,6 +53,10 @@ if [ "${2:-}" = "--verify-local" ]; then
       printf '%s\n' '{"valid":false,"findings":[{"workflow":".github/workflows/runonly.yml","category":"not-pinned","dependency":"actions/checkout@v7.0.1"}]}'
       exit 1
       ;;
+    not-pinned-wf)
+      if [ -n "${FAKE_DEP:-}" ]; then printf '{"valid":false,"findings":[{"workflow":"%s","category":"not-pinned","dependency":"%s"}]}\n' "$FAKE_WF" "$FAKE_DEP"; else printf '{"valid":false,"findings":[{"workflow":"%s","category":"not-pinned","dependency":null}]}\n' "$FAKE_WF"; fi
+      exit 1
+      ;;
     not-pinned-big)
       printf '%s\n' '{"valid":false,"findings":[{"workflow":".github/workflows/big.yml","category":"not-pinned","dependency":null}]}'
       exit 1
@@ -305,6 +309,132 @@ if FAKE_VERIFY_FINDING=reusable-exact GH_BIN="$WORK/bin/fake-gh" \
 fi
 echo "PASS: a run: body mentioning the reusable is not a reference"
 cp "$WORK/reusable.block" .github/workflows/reusable.yml
+
+
+# De-onboarded suite callers (proven-cicd-and-workflows README.adoc). The suite
+# requires its thin callers to stay OUT of actions.lock, so v0.2.0's
+# `not-pinned` "workflow has no lockfile entry" is intended for them. It is
+# accepted only when EVERY `uses:` is at a full 40-hex SHA and names a repo in
+# DEONBOARD_SUITES. The fixtures take the shape of the suite callers in the
+# hvn-dehallucinator migration (a job-level reusable call at a full SHA).
+SUITE=hyperpolymath/proven-cicd-and-workflows
+SHA=50a443f01b1b85e4957b893a6f1a0ed2e8a52459
+deonboard_verify() { # <file-name>; the verifier's exit status
+  FAKE_VERIFY_FINDING=not-pinned-wf FAKE_WF=".github/workflows/$1" GH_BIN="$WORK/bin/fake-gh" \
+    bash "$UPDATE" --verify-local .github/workflows
+}
+mk_deonboard() { # <file-name> <uses value>...: one job per value
+  local name=$1; shift
+  { printf '# SPDX-License-Identifier: MPL-2.0\nname: X\non: push\npermissions: {}\njobs:\n'
+    local i=0 u
+    for u in "$@"; do i=$((i + 1)); printf '  j%d:\n    uses: %s\n' "$i" "$u"; done
+  } > ".github/workflows/$name"
+}
+refuse() { # <label> <file-name>
+  if deonboard_verify "$2" >/dev/null 2>&1; then
+    echo "FAIL: $1 was accepted" >&2
+    exit 1
+  fi
+  echo "PASS: $1 remains blocking"
+}
+
+mk_deonboard suite.yml "$SUITE/.github/workflows/agda-gate.yml@$SHA"
+out="$(deonboard_verify suite.yml)"
+grep -q 'Accepted de-onboarded suite caller' <<<"$out"
+grep -q ".github/workflows/suite.yml" <<<"$out"
+grep -q "all in de-onboarding suite(s): $SUITE" <<<"$out"
+echo "PASS: a suite caller at a full SHA is accepted and the gate says why"
+
+# Job-level suite calls in KYAML, beside a run:-only job (hvn's agda-gate.yml
+# has one). Only job-level reusable-workflow calls are de-onboarded.
+cat > .github/workflows/suite-kyaml.yml <<KYAML
+# SPDX-License-Identifier: MPL-2.0
+{
+  name: "K",
+  on: "push",
+  permissions: {},
+  jobs: {
+    a: { uses: "$SUITE/.github/workflows/tla-gate.yml@$SHA", },
+    b: { "runs-on": "ubuntu-latest", steps: [ { run: "echo verdict", }, ], },
+  },
+}
+KYAML
+out="$(deonboard_verify suite-kyaml.yml)"
+grep -q '1 job-level reusable-workflow call(s)' <<<"$out"
+echo "PASS: a KYAML suite caller with a run:-only job beside the call is accepted"
+printf '# SPDX-License-Identifier: MPL-2.0\nname: X\non: push\npermissions: {}\njobs:\n  a:\n    uses: %s/.github/workflows/agda-gate.yml@%s\n  v:\n    needs: [a]\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n' "$SUITE" "$SHA" > .github/workflows/suite-runjob.yml
+deonboard_verify suite-runjob.yml >/dev/null
+echo "PASS: a block-YAML suite call plus a run:-only job is accepted"
+
+# Only a reusable-workflow call needs de-onboarding. A step-level action, even
+# a suite action at a full SHA, is refused (its transitive deps need lock coverage).
+cat > .github/workflows/near-step-kyaml.yml <<KYAML
+# SPDX-License-Identifier: MPL-2.0
+{
+  name: "K",
+  on: "push",
+  permissions: {},
+  jobs: {
+    a: { uses: "$SUITE/.github/workflows/tla-gate.yml@$SHA", },
+    b: { "runs-on": "ubuntu-latest", steps: [ { uses: "$SUITE/actions/agda-check@$SHA", }, ], },
+  },
+}
+KYAML
+refuse "a KYAML suite call plus a step-level suite action" near-step-kyaml.yml
+printf '# SPDX-License-Identifier: MPL-2.0\nname: X\non: push\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: %s/actions/agda-check@%s\n' "$SUITE" "$SHA" > .github/workflows/near-step-only.yml
+refuse "a workflow whose only uses: is a step-level suite action at a full SHA" near-step-only.yml
+printf '# SPDX-License-Identifier: MPL-2.0\nname: X\non: push\npermissions: {}\njobs:\n  a:\n    uses: %s/actions/agda-check@%s\n' "$SUITE" "$SHA" > .github/workflows/near-notwf.yml
+refuse "a job-level suite ref that is not under .github/workflows/" near-notwf.yml
+printf '# SPDX-License-Identifier: MPL-2.0\nname: X\non: push\npermissions: {}\njobs:\n  a:\n    uses: %s/.github/workflows/agda-gate.yml@%s\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: %s/actions/agda-check@%s\n' "$SUITE" "$SHA" "$SUITE" "$SHA" > .github/workflows/near-job-plus-step.yml
+refuse "a job-level suite call plus a step-level suite action" near-job-plus-step.yml
+
+# GitHub does not distinguish owner/repo case, so the gate does not either.
+mk_deonboard suite-case.yml "HyperPolymath/Proven-CICD-and-Workflows/.github/workflows/rust-ci.yml@$SHA"
+deonboard_verify suite-case.yml >/dev/null
+echo "PASS: the suite name is matched case-insensitively"
+
+mk_deonboard near-tag.yml "$SUITE/.github/workflows/agda-gate.yml@v1"
+refuse "a suite caller pinned by tag" near-tag.yml
+mk_deonboard near-branch.yml "$SUITE/.github/workflows/agda-gate.yml@main"
+refuse "a suite caller pinned by branch" near-branch.yml
+mk_deonboard near-short.yml "$SUITE/.github/workflows/agda-gate.yml@50a443f"
+refuse "a suite caller at a short SHA" near-short.yml
+mk_deonboard near-long.yml "$SUITE/.github/workflows/agda-gate.yml@${SHA}0"
+refuse "a suite caller at a 41-hex ref" near-long.yml
+mk_deonboard near-upper.yml "$SUITE/.github/workflows/agda-gate.yml@$(printf '%s' "$SHA" | tr a-f A-F)"
+refuse "a suite caller at an upper-case SHA" near-upper.yml
+mk_deonboard near-otherrepo.yml "hyperpolymath/standards/.github/workflows/governance-reusable.yml@$SHA"
+refuse "a non-suite repository at a full SHA" near-otherrepo.yml
+mk_deonboard near-prefix.yml "hyperpolymath/proven-cicd-and-workflows-fork/.github/workflows/agda-gate.yml@$SHA"
+refuse "a repository whose name merely starts with the suite's" near-prefix.yml
+mk_deonboard near-owner.yml "someone-else/proven-cicd-and-workflows/.github/workflows/agda-gate.yml@$SHA"
+refuse "the suite's repository name under another owner" near-owner.yml
+mk_deonboard near-local.yml "$SUITE/.github/workflows/agda-gate.yml@$SHA" "./.github/workflows/x.yml"
+refuse "a mixed workflow (suite call plus a ./ call)" near-local.yml
+mk_deonboard near-mixed.yml "$SUITE/.github/workflows/agda-gate.yml@$SHA" "actions/checkout@$SHA"
+refuse "a mixed workflow (suite call plus a non-suite SHA-pinned action)" near-mixed.yml
+mk_deonboard near-mixed-tag.yml "$SUITE/.github/workflows/agda-gate.yml@$SHA" "$SUITE/.github/workflows/tla-gate.yml@v2"
+refuse "a mixed workflow (one suite ref at a SHA, one by tag)" near-mixed-tag.yml
+printf '# SPDX-License-Identifier: MPL-2.0\non: push\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n' > .github/workflows/near-none.yml
+out="$(deonboard_verify near-none.yml)"
+grep -q "Accepted workflow with nothing to pin" <<<"$out"
+! grep -q "de-onboarded suite caller" <<<"$out"
+echo "PASS: a workflow with no uses: is accepted by the nothing-to-pin rule, never as a suite caller"
+printf 'jobs: [\n' > .github/workflows/near-broken.yml
+refuse "an unparseable workflow" near-broken.yml
+# A finding that names a dependency is a different finding, even for a suite caller.
+# A qualifying suite caller (job-level call at a full SHA, would be accepted
+# with a null dependency, see above) reported WITH a dependency must still block;
+# this fails if the -z "$dependency" guard is deleted.
+mk_deonboard dep-suite.yml "$SUITE/.github/workflows/x.yml@$SHA"
+deonboard_verify dep-suite.yml >/dev/null
+if FAKE_VERIFY_FINDING=not-pinned-wf FAKE_WF=.github/workflows/dep-suite.yml FAKE_DEP=actions/checkout@v7.0.1 GH_BIN="$WORK/bin/fake-gh" \
+   bash "$UPDATE" --verify-local .github/workflows >/dev/null 2>&1; then
+  echo "FAIL: a not-pinned finding with a dependency was accepted" >&2
+  exit 1
+fi
+echo "PASS: a not-pinned finding with a dependency remains blocking"
+rm -f .github/workflows/suite*.yml .github/workflows/near-*.yml .github/workflows/dep-suite.yml
 
 advisory_output="$(FAKE_VERIFY_FINDING=valid-advisory GH_BIN="$WORK/bin/fake-gh" \
   bash "$UPDATE" --verify-local .github/workflows)"
