@@ -547,14 +547,28 @@ pub fn basename(p: String) -> String {
   string_sub(p, i + 1, len(p) - i - 1)
 }
 
-/// Where deed_lint.js is: $DEED_LINT, else beside this tool's source. The
-/// compiled bundle lives in out/ next to the source, so that is "..".
+/// Where deed_lint.js is: $DEED_LINT, else the nearest one above the compiled
+/// bundle, either beside it (a bundle in 1-formats/deed/tools/out/) or at
+/// 1-formats/deed/tools/ under an ancestor (a bundle in <repo>/out/deed_fmt/).
 pub fn linter_path() -> Result<String, String> {
   match bun_env_get("DEED_LINT") {
     Some(p) => Ok(p),
     None => match url_path(importMetaUrl()) {
-      Some(p) => Ok(dirname(dirname(p)) ++ "/deed_lint.js"),
-      None => Err("cannot locate deed_lint.js from " ++ importMetaUrl() ++ "; set DEED_LINT")
+      None => Err("cannot locate deed_lint.js from " ++ importMetaUrl() ++ "; set DEED_LINT"),
+      Some(p) => {
+        let mut dir = dirname(p);
+        let mut found = "";
+        let mut more = true;
+        while more && found == "" {
+          let beside = dir ++ "/deed_lint.js";
+          let nested = dir ++ "/1-formats/deed/tools/deed_lint.js";
+          if pathExists(beside) { found = beside; }
+          else if pathExists(nested) { found = nested; }
+          else if dir == "/" { more = false; }
+          else { dir = dirname(dir); }
+        }
+        if found == "" { Err("no deed_lint.js above " ++ p ++ "; set DEED_LINT") } else { Ok(found) }
+      }
     }
   }
 }

@@ -110,8 +110,10 @@ Dependencies sit behind one function each, to be swapped when the sibling
 AffineScript work lands: `octets` (UTF-8 length, counted from UTF-16 code units
 until the octet builtin exists), `lint_ast` (runs `deed_lint.js --ast-json` on a
 copy in a `mktemp -d` directory, under the input's basename, since the linter
-dispatches on it) and `linter_path` (`$DEED_LINT`, else `../deed_lint.js` from
-the bundle in `out/`).
+dispatches on it) and `linter_path` (`$DEED_LINT`, else the nearest
+`deed_lint.js` or `1-formats/deed/tools/deed_lint.js` above the bundle, so a
+bundle in `tools/out/` and one in the tool lane's `<repo>/out/deed_fmt/` both
+find it).
 
 Deviations from the reference:
 
