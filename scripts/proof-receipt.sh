@@ -33,6 +33,10 @@
 #   --digest PROVER      print the §8.5.1 inputs digest of one leg (agda, rocq,
 #                        lean, or a prover receipt_extra_legs names)
 #   --inputs PROVER      print the §8.5.1 input set of one leg, one path a line
+#   --trusted-base       print the trusted base exactly as receipt_trusted_base
+#                        gives it, the list the receipt writes and binds: the
+#                        --expect of scripts/check-agda-trusted-base.sh, so
+#                        the §8.4 gate checks the list the receipt records
 #   --run-row PROVER --run URL --commit SHA --checker TEXT --reported TEXT
 #                        --axioms none|NAME:c|b|debt[,…]
 #                        [--image NAME@sha256:<64 hex>]
@@ -131,7 +135,10 @@
 #   receipt_header          the comment lines that open the receipt, after
 #                           nothing (the SPDX lines are the home's to write)
 #   receipt_trusted_base    module | name | binding, one line per Agda
-#                           prover postulate of §8.4
+#                           prover postulate of §8.4.  The home gate checks
+#                           it against what Agda reports with
+#                           scripts/check-agda-trusted-base.sh --expect,
+#                           fed by --trusted-base
 #   receipt_invocation P    the invocation of leg P
 #   receipt_inputs P        the §8.5.1 input set of leg P: paths of files of
 #                           the home repository, one a line (sorted here)
@@ -1254,6 +1261,7 @@ _receipt_main() {
       --write|--check) mode="$1" ;;
       --digest)   mode=--digest; r_prover="${2:-}"; shift ;;
       --inputs)   mode=--inputs; r_prover="${2:-}"; shift ;;
+      --trusted-base) mode=--trusted-base ;;
       --run-row)  mode=--run-row; r_prover="${2:-}"; shift ;;
       --emit-run) mode=--emit-run; _receipt_extra="${2:-}"; _receipt_new_rows="${2:-}"; shift ;;
       --record)   mode=--record; _receipt_new_rows="${2:-}"; shift ;;
@@ -1274,6 +1282,10 @@ _receipt_main() {
   case "$mode" in
     --digest) _receipt_digest "$r_prover" ;;
     --inputs) _receipt_inputs "$r_prover" ;;
+    --trusted-base)
+      tmp="$(mktemp)"; _receipt_tmpfiles+=("$tmp")
+      _receipt_hook "$tmp" receipt_trusted_base
+      cat -- "$tmp" ;;
     --run-row)
       # The axioms are what the run reported, stated by the caller: a gate
       # that refuses every axiom passes "none", and a leg whose kernel admits

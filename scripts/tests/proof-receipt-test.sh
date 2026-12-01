@@ -109,6 +109,14 @@ expect "the Agda input set holds the home cone and the pin, not the sibling" 0 "
 out=$(cd "$R" && bash scripts/grade-receipt.sh --inputs agda)
 [ "$out" = $'scripts/sibling.pin\nsrc/T/A.agda\nsrc/T/B.agda' ] && ok "the Agda input set is exactly the home files, sorted" || bad "the Agda input set: $out"
 
+# --trusted-base prints the hook's list unchanged: the --expect of
+# scripts/check-agda-trusted-base.sh is the list the receipt writes.
+out=$(cd "$R" && TB=1 bash scripts/grade-receipt.sh --trusted-base)
+[ "$out" = 'Agda.Primitive|Level|BUILTIN LEVEL' ] && ok "--trusted-base prints the receipt's trusted base" || bad "--trusted-base: $out"
+out=$(cd "$R" && bash scripts/grade-receipt.sh --trusted-base)
+[ -z "$out" ] && ok "--trusted-base prints nothing for an empty trusted base" || bad "--trusted-base (empty): $out"
+FAIL_HOOK=1 expect "--trusted-base stops on a failing hook" 1 "the hook receipt_trusted_base of scripts/grade-receipt.sh failed" --trusted-base
+
 # §8.2 (owner ruling 2026-11-16): a run counts toward PWG-1 only when it
 # recorded the digest-pinned image its checker ran in.  The same run recorded
 # without --image derives PWG-2ii, and a malformed image is refused.

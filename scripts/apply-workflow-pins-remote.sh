@@ -185,6 +185,11 @@
 #                         so the hold on pin moves is untouched.)
 #     --no-health         do not read Actions runs (see HEALTH BLOCK); saves the
 #                         per-repository requests when the API budget is short
+#     --hook-defer <dir>  with --fix: DEFER every repository that carries
+#                         scripts/post-pin-bump.sh (phase 1; see POST-PIN-BUMP
+#                         HOOK below). Without it, --fix lands no such repository.
+#     --hook-result <dir> with --fix --hook-defer --to <target.sha>: phase 3, land
+#                         the deferred repositories after judging the hook result.
 #     --self-test         run the pure-function controls and exit
 #
 # PROVEN CONTENT (--proven-sha):
@@ -272,6 +277,214 @@ PROVEN_SHA=""
 PROVEN_MANIFEST=""
 # Templates fetched at --proven-sha, one file per artifact (--fix-content).
 PROVEN_TEMPLATES=""
+
+# POST-PIN-BUMP HOOK (owner ruling 2026-12-01; contract and reasoning in
+# 3-practice/ACTION-PINS-APPLIER.adoc). A repository that carries
+# scripts/post-pin-bump.sh attests something derived from its pins (gitbot-fleet
+# attests every reusable workflow it calls). Re-pointing its standards pins
+# without re-running that hook leaves the attestation stale, so under --fix such
+# a repository is never landed directly. It goes through three phases, the same
+# ones as the action pins applier:
+#   phase 1  --fix --hook-defer DIR        (token, no repo code) re-points and
+#            relocks, then DEFERS: a depth-1 clone of the default branch with the
+#            re-pointed files laid over it, as DIR/<d>/tree.tar plus meta.tsv
+#            (repo, branch, head, pin hash). DIR/target.sha records the target.
+#   phase 2  HOOK_PHASE=prepare scripts/regen-dependabot-locks.sh   (NO token)
+#            runs each hook in its own sandbox and records what it changed.
+#   phase 3  --fix --to <target.sha> --hook-defer DIR --hook-result RES   (token,
+#            no repo code) walks only the deferred repositories, re-derives the
+#            re-point, refuses a stale head or stale pins, and then lands EITHER
+#            the re-point plus the hook's allow-listed files (hook ok) OR the
+#            re-point alone as a REVIEW ITEM labelled $REVIEW_LABEL (hook did not
+#            re-attest: the standards workflow changed, which is the usual case).
+# Without --hook-defer, --fix lands no hook repository: HOOK-NOT-DEFERRED.
+# shellcheck source-path=SCRIPTDIR source=lib/post-pin-bump-hook.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/post-pin-bump-hook.sh"
+HOOK_DEFER_DIR=""
+HOOK_RESULT_DIR=""
+# What land_pr adds beyond the re-pointed workflow files (phase 3 only): paths
+# relative to the repository, read from LAND_EXTRA_ROOT; text for the PR body;
+# a label for the PR.
+LAND_EXTRA=()
+LAND_EXTRA_ROOT=""
+LAND_EXTRA_BODY=""
+LAND_LABEL=""
+# Phase 3 bookkeeping: repositories landed or refused, and whether any refused.
+declare -A AWP_SEEN=()
+AWP_HOOK_FAILED=0
+
+# awp_has_hook <repo>: true when the default branch carries the hook script.
+awp_has_hook() {
+  [ "$(gh api "repos/$1/contents/${HOOK_SCRIPT}" --jq .type 2>/dev/null)" = file ]
+}
+
+# awp_clone <dest> <repo> <branch>: a depth-1 clone of the branch. Read-only
+# data: nothing in it is run here. The offline tests replace this function.
+awp_clone() {
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 \
+    git -c core.hooksPath=/dev/null clone -q --depth 1 --branch "$3" "https://github.com/$2" "$1" 2>/dev/null
+}
+
+# awp_tree <repo> <rdir> <dest> <changed name>...: the default branch as a
+# checkout in <dest>, with each re-pointed file from <rdir> laid over
+# .github/workflows/. Sets AWP_BASE (branch) and AWP_SHA (head). On failure sets
+# AWP_WHY and returns 1.
+awp_tree() {
+  local repo="$1" rdir="$2" dest="$3" f
+  shift 3
+  AWP_WHY=""; AWP_BASE=""; AWP_SHA=""
+  AWP_BASE=$(gh api "repos/${repo}" --jq .default_branch 2>/dev/null) || AWP_BASE=""
+  [[ "$AWP_BASE" =~ ^[A-Za-z0-9._/-]+$ ]] || { AWP_WHY="default branch unreadable"; return 1; }
+  AWP_SHA=$(gh api "repos/${repo}/commits/${AWP_BASE}" --jq .sha 2>/dev/null) || AWP_SHA=""
+  [[ "$AWP_SHA" =~ ^[0-9a-f]{40}$ ]] || { AWP_WHY="default-branch head unreadable"; return 1; }
+  awp_clone "$dest" "$repo" "$AWP_BASE" || { AWP_WHY="clone failed"; return 1; }
+  [ "$(git -C "$dest" rev-parse HEAD 2>/dev/null)" = "$AWP_SHA" ] \
+    || { AWP_WHY="the default branch moved during the run"; return 1; }
+  mkdir -p "$dest/.github/workflows"
+  for f in "$@"; do
+    case "$f" in ''|.|..|*/*) AWP_WHY="unexpected changed name"; return 1 ;; esac
+    cp -- "${rdir}/${f}" "$dest/.github/workflows/${f}" || { AWP_WHY="cannot lay ${f} over the checkout"; return 1; }
+  done
+  return 0
+}
+
+# awp_defer <repo> <rdir> <changed name>... (phase 1): print one census
+# `STATUS<TAB>DETAIL` for the deferral of a hook repository.
+awp_defer() {
+  local repo="$1" rdir="$2" vis t d
+  shift 2
+  # The deferral is a whole checkout in a workflow artifact of this PUBLIC
+  # repository: only a public repository may be deferred.
+  vis=$(gh api "repos/${repo}" --jq .visibility 2>/dev/null) || vis=unknown
+  if [ "$vis" != public ]; then
+    printf 'HOOK-REFUSED-NONPUBLIC\tvisibility is %s; its tree would be published in a public artifact\n' "${vis:-unknown}"; return 0
+  fi
+  t=$(mktemp -d)
+  if ! awp_tree "$repo" "$rdir" "$t/r" "$@"; then
+    printf 'HOOK-DEFER-FAILED\t%s\n' "$AWP_WHY"; rm -rf "$t"; return 0
+  fi
+  if d=$(mktemp -d "${HOOK_DEFER_DIR}/d.XXXXXX") \
+     && tar -C "$t/r" --exclude=./.git -cf "$d/tree.tar" . \
+     && printf '%s\t%s\t%s\t%s\n' "$repo" "$AWP_BASE" "$AWP_SHA" "$(pin_hash "$t/r")" > "$d/meta.tsv"; then
+    printf 'HOOK-DEFERRED\t%s at %s\n' "${d##*/}" "${AWP_SHA:0:12}"
+  else
+    [ -n "${d:-}" ] && rm -rf "$d"
+    printf 'HOOK-DEFER-FAILED\tcannot write the deferral\n'
+  fi
+  rm -rf "$t"
+}
+
+# awp_deferrals: print `name<TAB>repo` for each deferral directory.
+awp_deferrals() {
+  local d
+  for d in "$HOOK_DEFER_DIR"/*/; do
+    [ -f "${d}meta.tsv" ] || continue
+    printf '%s\t%s\n' "$(basename -- "${d%/}")" "$(cut -f1 "${d}meta.tsv" | head -c 200)"
+  done
+}
+
+# awp_hook_check (phase 3, before any walk): the deferrals are the authority.
+# Every result directory must name a deferral, and every deferral must have one.
+# Returns 1, naming each fault, when they do not pair up.
+awp_hook_check() {
+  local r name bad=0
+  local -A want=()
+  while IFS=$'\t' read -r name _; do want["$name"]=1; done < <(awp_deferrals)
+  for r in "$HOOK_RESULT_DIR"/* "$HOOK_RESULT_DIR"/.[!.]*; do
+    [ -e "$r" ] || [ -L "$r" ] || continue
+    name=$(basename -- "$r")
+    if [ -z "${want[$name]:-}" ]; then
+      log "FATAL: hook-result-extra: result '${name//[^A-Za-z0-9_.-]/?}' matches no deferral"; bad=1
+    fi
+  done
+  for name in "${!want[@]}"; do
+    if [ -L "$HOOK_RESULT_DIR/$name" ] || [ ! -d "$HOOK_RESULT_DIR/$name" ]; then
+      log "FATAL: hook-result-missing: no result for deferral '$name'"; bad=1
+    fi
+  done
+  return "$bad"
+}
+
+# awp_hook_land <repo> <rdir> <changed name>... (phase 3): judge the hook result
+# for this repository against a fresh re-derivation, then land. Print one census
+# `STATUS<TAB>DETAIL`. A refusal sets AWP_HOOK_FAILED and lands nothing.
+awp_hook_land() {
+  local repo="$1" rdir="$2" def="" name d res repo_row base sha pins status allow t moved run_link="" url f
+  shift 2
+  AWP_SEEN["$repo"]=1
+  while IFS=$'\t' read -r name repo_row; do
+    [ "$repo_row" = "$repo" ] || continue
+    if [ -n "$def" ]; then printf 'HOOK-REFUSED\tmore than one deferral for this repository\n'; AWP_HOOK_FAILED=1; return 0; fi
+    def="$HOOK_DEFER_DIR/$name"
+  done < <(awp_deferrals)
+  if [ -z "$def" ]; then
+    printf 'HOOK-NOT-DEFERRED\tnot deferred in phase 1 of this run; not landed\n'; return 0
+  fi
+  name=$(basename -- "$def"); res="$HOOK_RESULT_DIR/$name"
+  if ! cmp -s "$def/meta.tsv" "$res/meta.tsv"; then
+    printf 'HOOK-RESULT-MISMATCH\tthe result row differs from the deferral\n'; AWP_HOOK_FAILED=1; return 0
+  fi
+  IFS=$'\t' read -r _ base sha pins < "$def/meta.tsv"
+  if ! { [[ "$sha" =~ ^[0-9a-f]{40}$ ]] && [[ "$pins" =~ ^[0-9a-f]{64}$ ]] && [[ "$base" =~ ^[A-Za-z0-9._/-]+$ ]]; }; then
+    printf 'HOOK-REFUSED\tmalformed deferral row\n'; AWP_HOOK_FAILED=1; return 0
+  fi
+  # Re-derive: nothing of the hook phase's tree is used, only its result files.
+  t=$(mktemp -d)
+  if ! awp_tree "$repo" "$rdir" "$t/r" "$@"; then
+    printf 'HOOK-REFUSED\t%s\n' "$AWP_WHY"; AWP_HOOK_FAILED=1; rm -rf "$t"; return 0
+  fi
+  if [ "$AWP_SHA" != "$sha" ]; then
+    printf 'HOOK-STALE-HEAD\tdeferred at %s, now %s\n' "${sha:0:12}" "${AWP_SHA:0:12}"; AWP_HOOK_FAILED=1; rm -rf "$t"; return 0
+  fi
+  if [ "$(pin_hash "$t/r")" != "$pins" ]; then
+    printf 'HOOK-STALE-PINS\tthe re-derived workflows differ from the deferred ones\n'; AWP_HOOK_FAILED=1; rm -rf "$t"; return 0
+  fi
+  if ! git -C "$t/r" cat-file -e "${sha}:${HOOK_SCRIPT}" 2>/dev/null; then
+    printf 'HOOK-REFUSED\tthe default branch has no %s\n' "$HOOK_SCRIPT"; AWP_HOOK_FAILED=1; rm -rf "$t"; return 0
+  fi
+  status=$(hook_status_norm "$(head -c 100 "$res/status" 2>/dev/null)")
+  LAND_EXTRA=(); LAND_EXTRA_ROOT=""; LAND_EXTRA_BODY=""; LAND_LABEL=""
+  if [ "$status" = ok ]; then
+    # The allow-list comes from the default-branch commit, never from the hook's tree.
+    allow=$(git -C "$t/r" show "${sha}:${HOOK_PATHS}" 2>/dev/null) || allow=""
+    if ! allow=$(printf '%s\n' "$allow" | hook_allowlist); then
+      printf 'HOOK-REFUSED\tinvalid %s\n' "$HOOK_PATHS"; AWP_HOOK_FAILED=1; rm -rf "$t"; return 0
+    fi
+    if ! hook_judge_files "$res" "$t/r" "$sha" "$allow"; then
+      printf 'HOOK-REFUSED\t%s\n' "$HOOK_WHY"; AWP_HOOK_FAILED=1; rm -rf "$t"; return 0
+    fi
+    LAND_EXTRA=("${HOOK_ACCEPTED[@]}"); LAND_EXTRA_ROOT="$res/files"
+    if [ "${#LAND_EXTRA[@]}" -gt 0 ]; then
+      LAND_EXTRA_BODY=$(printf 'Regenerated by the repository'"'"'s own %s in a token-less job, and accepted only because %s on the default branch allows them:\n%s' \
+        "$HOOK_SCRIPT" "$HOOK_PATHS" "$(printf -- '- %s\n' "${LAND_EXTRA[@]}")")
+    fi
+  else
+    # Every file this applier changes carries standards reusable-workflow pins,
+    # so a hook that did not re-attest is a review item, never a silent landing.
+    moved=""
+    for f in "$@"; do
+      [ "$f" = actions.lock ] && continue
+      moved="${moved}- .github/workflows/${f}: ${STANDARDS_REPO} reusable-workflow pins -> ${TARGET_SHA:0:12}"$'\n'
+    done
+    moved="${moved%$'\n'}"
+    [ -n "${GITHUB_RUN_ID:-}" ] && run_link=" (${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-$STANDARDS_REPO}/actions/runs/${GITHUB_RUN_ID})"
+    LAND_EXTRA_BODY=$(hook_review_section "$moved" "$status" "$run_link")
+    LAND_LABEL="$REVIEW_LABEL"
+  fi
+  rm -rf "$t"
+  if url=$(land_pr "$repo" "$rdir" "$@"); then
+    if [ "$status" = ok ]; then
+      printf 'PR-OPENED\t%s (+%s hook file(s))\n' "$url" "${#LAND_EXTRA[@]}"
+    else
+      log "::warning::apply-workflow-pins: review item for ${repo}: hook ${status}"
+      printf 'REVIEW-ITEM\t%s hook %s\n' "$url" "$status"
+    fi
+  else
+    printf 'PR-FAILED\t-\n'; AWP_HOOK_FAILED=1
+  fi
+  LAND_EXTRA=(); LAND_EXTRA_ROOT=""; LAND_EXTRA_BODY=""; LAND_LABEL=""
+  return 0
+}
 
 log() { printf '%s\n' "$*" >&2; }
 
@@ -2153,6 +2366,8 @@ land_pr() {
   [ "$pins" -eq 1 ] && msg_body=$(printf '%s\n\nRe-points this repository'"'"'s pinned references to %s reusable\nworkflows at %s, which is proven reachable from standards main and passes\nlock-selfcheck.sh.' "$msg_body" "$STANDARDS_REPO" "$TARGET_SHA")
   [ "$sq" -eq 1 ] && msg_body=$(printf '%s\n\nAdds .github/workflows/%s, the CICD Squabbler gate, pinned to the same\ncommit. Its chains job fails on a dependency cycle or a dead upstream.' "$msg_body" "$SQUABBLER_FILE")
   printf '%s\n' "$@" | grep -qx actions.lock && msg_body=$(printf '%s\n\nactions.lock is relocked in the same commit (scripts/relock-standards-pin.sh),\nso no workflow starts with a lock that does not match its pins.' "$msg_body")
+  # Phase 3 of a hook repository: the hook's accepted files, or the review item.
+  [ -n "$LAND_EXTRA_BODY" ] && msg_body=$(printf '%s\n\n%s' "$msg_body" "$LAND_EXTRA_BODY")
   msg_body="${msg_body}${run_line}"
 
   # The request body goes in whole via --input. `-F input=<json>` sends the
@@ -2171,6 +2386,13 @@ land_pr() {
   pr=$(gh pr create --repo "$repo" --head "$BRANCH_NAME" --base "$base_branch" \
         --title "$msg_head" --body "$msg_body" \
         2>/dev/null) || { log "  land: PR already open or creation failed for ${repo}"; return 1; }
+  # A review item carries its label. The labels API creates a missing label;
+  # a failure is named after the URL, and the review item still stands.
+  if [ -n "$LAND_LABEL" ]; then
+    if ! gh api -X POST "repos/${repo}/issues/${pr##*/}/labels" -f "labels[]=${LAND_LABEL}" --silent >/dev/null 2>&1; then
+      pr="${pr} (label ${LAND_LABEL} NOT applied)"
+    fi
+  fi
   echo "$pr"
 }
 
@@ -2179,11 +2401,18 @@ land_pr() {
 commit_payload() {
   local repo="$1" head_oid="$2" headline="$3" body="$4" dir="$5"; shift 5
   local f
+  {
   for f in "$@"; do
     jq -n --arg path ".github/workflows/$(basename "$f")" \
           --arg contents "$(base64 -w0 < "${dir}/${f}")" \
           '{path: $path, contents: $contents}'
-  done | jq -s \
+  done
+  # Phase 3 of a hook repository: its accepted files, at their own paths.
+  for f in "${LAND_EXTRA[@]}"; do
+    jq -n --arg path "$f" --arg contents "$(base64 -w0 < "${LAND_EXTRA_ROOT}/${f}")" \
+          '{path: $path, contents: $contents}'
+  done
+  } | jq -s \
     --arg repo "$repo" --arg branch "$BRANCH_NAME" --arg oid "$head_oid" \
     --arg headline "$headline" --arg body "$body" '{
       query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
@@ -2219,6 +2448,8 @@ main() {
       --no-health) HEALTH=0 ;;
       --proven-sha) PROVEN_SHA="$2"; shift ;;
       --fix-content) DO_FIX_CONTENT=1 ;;
+      --hook-defer) HOOK_DEFER_DIR="$2"; shift ;;
+      --hook-result) HOOK_RESULT_DIR="$2"; shift ;;
       --self-test) self_test; exit $? ;;
       -h|--help) sed -n '2,/^set -uo pipefail$/p' "$0" | sed '$d'; exit 0 ;;
       *) log "unknown option: $1"; exit 2 ;;
@@ -2235,6 +2466,13 @@ main() {
     fi
     [ -n "$PROVEN_SHA" ] || { log "--fix-content needs --proven-sha <40-hex>: the commit whose templates are installed."; exit 2; }
     BRANCH_NAME="chore/refresh-proven-cicd-content"
+  fi
+
+  # The hook phases belong to the pin mode only (see POST-PIN-BUMP HOOK).
+  if [ -n "$HOOK_DEFER_DIR" ] || [ -n "$HOOK_RESULT_DIR" ]; then
+    [ "$DO_FIX" -eq 1 ] || { log "--hook-defer and --hook-result need --fix."; exit 2; }
+    if [ -z "$HOOK_DEFER_DIR" ] || [ ! -d "$HOOK_DEFER_DIR" ]; then log "--hook-defer needs an existing directory."; exit 2; fi
+    if [ -n "$HOOK_RESULT_DIR" ] && [ ! -d "$HOOK_RESULT_DIR" ]; then log "--hook-result needs an existing directory."; exit 2; fi
   fi
 
   # The controls run on EVERY invocation, not just --self-test. A census whose
@@ -2264,6 +2502,22 @@ main() {
       || { log "FATAL: ${TARGET_SHA} is not in ${STANDARDS_ROOT} and could not be fetched; the lock relock needs it."; exit 1; }
   fi
   log "== target: ${TARGET_SHA} (reachable from ${STANDARDS_REPO} main; lock self-consistent) =="
+  if [ -n "$HOOK_DEFER_DIR" ] && [ -z "$HOOK_RESULT_DIR" ]; then
+    # Phase 1: phase 3 must re-derive against the SAME target, so record it. One
+    # run per owner shares the directory: a later owner must use the same target.
+    if [ -s "$HOOK_DEFER_DIR/target.sha" ] && [ "$(head -c 41 "$HOOK_DEFER_DIR/target.sha" | tr -d '\n')" != "$TARGET_SHA" ]; then
+      log "FATAL: ${HOOK_DEFER_DIR}/target.sha names another target; pass --to \$(cat target.sha)."; exit 1
+    fi
+    printf '%s\n' "$TARGET_SHA" > "$HOOK_DEFER_DIR/target.sha" || { log "FATAL: cannot write ${HOOK_DEFER_DIR}/target.sha"; exit 1; }
+  elif [ -n "$HOOK_RESULT_DIR" ]; then
+    # Phase 3: the target, the deferrals and the results must all agree before
+    # anything is walked. Any fault stops the run with nothing landed.
+    if [ "$(head -c 41 "$HOOK_DEFER_DIR/target.sha" 2>/dev/null | tr -d '\n')" != "$TARGET_SHA" ]; then
+      log "FATAL: the deferrals were made for another target than ${TARGET_SHA}; pass --to \$(cat target.sha)."; exit 1
+    fi
+    awp_hook_check || { log "FATAL: the hook results do not pair with the deferrals; nothing landed."; exit 1; }
+    log "== MODE: --fix, hook-apply phase (only the deferred repositories) =="
+  fi
   if [ "$DO_FIX" -eq 1 ]; then log "== MODE: --fix (will open PRs) =="
   elif [ "$DO_FIX_CONTENT" -eq 1 ]; then log "== MODE: --fix-content (will open content-only PRs; pins untouched) =="
   else log "== MODE: audit (writes nothing) =="; fi
@@ -2299,7 +2553,17 @@ main() {
 
   WORKDIR=$(mktemp -d); trap 'rm -rf "${WORKDIR:-}"' EXIT
   local repos n=0
-  if [ -n "$ONLY_REPO" ]; then
+  if [ -n "$HOOK_RESULT_DIR" ]; then
+    # Phase 3 walks only the repositories phase 1 deferred, for the owners given.
+    repos=$(awp_deferrals | cut -f2 | sort -u | while IFS= read -r r; do
+      ol="${OWNERS,,}"; ro="${r%%/*}"; case ",${ol}," in *",${ro,,},"*) printf '%s\n' "$r" ;; esac
+    done)
+    if [ -z "$repos" ]; then
+      log "== no deferral for ${OWNERS}; nothing to do =="
+      if [ -n "$OUT_FILE" ]; then cp "$tsv" "$OUT_FILE"; else cat "$tsv"; fi
+      rm -f "$tsv" "${PROVEN_MANIFEST:-}"; return 0
+    fi
+  elif [ -n "$ONLY_REPO" ]; then
     # An explicit repository must exist and be readable with this credential. Without
     # this, a typo, a rename or an inaccessible repository reaches fetch_workflows,
     # whose GraphQL answer for a null repository is an EMPTY tree (a valid answer for
@@ -2468,6 +2732,21 @@ main() {
       [ "$lock_before" != "$(cat "$rdir/actions.lock")" ] && changed+=("actions.lock")
     fi
 
+    # A repository with a post-pin-bump hook is never landed straight from here.
+    if [ "$DO_FIX" -eq 1 ] && [ "${#changed[@]}" -gt 0 ] && awp_has_hook "$repo"; then
+      n=$((n+1))
+      local hrow
+      if [ -z "$HOOK_DEFER_DIR" ]; then
+        hrow=$(printf 'HOOK-NOT-DEFERRED\tthe repository has %s; run with --hook-defer (see POST-PIN-BUMP HOOK)' "$HOOK_SCRIPT")
+      elif [ -z "$HOOK_RESULT_DIR" ]; then
+        hrow=$(awp_defer "$repo" "$rdir" "${changed[@]}")
+      else
+        awp_hook_land "$repo" "$rdir" "${changed[@]}" > "$WORKDIR/hrow"; hrow=$(cat "$WORKDIR/hrow")
+      fi
+      log "  ${hrow%%$'\t'*} ${repo}: ${hrow#*$'\t'}"
+      printf '%s\t-\t%s\n' "$repo" "$hrow" >> "$tsv"
+      continue
+    fi
     if { [ "$DO_FIX" -eq 1 ] || [ "$DO_FIX_CONTENT" -eq 1 ]; } && [ "${#changed[@]}" -gt 0 ]; then
       n=$((n+1))
       local url
@@ -2480,6 +2759,15 @@ main() {
     fi
   done
 
+  # Phase 3: a deferral whose repository no longer needs a re-point is named.
+  if [ -n "$HOOK_RESULT_DIR" ]; then
+    local dr
+    while IFS= read -r dr; do
+      if [ -z "$dr" ] || [ -n "${AWP_SEEN[$dr]:-}" ]; then continue; fi
+      printf '%s\t-\tHOOK-DEFERRAL-UNUSED\tthe re-derivation changed nothing; nothing landed\n' "$dr" >> "$tsv"
+    done <<< "$repos"
+  fi
+
   log "== walked ${walked} repo(s); ${n} counted against --limit ${LIMIT} =="
   # Counts are reported at LANDED, never at PR-open: 545 merged/week means
   # throughput is fine; 249 PRs open and unmerged is an abandoned campaign.
@@ -2488,6 +2776,10 @@ main() {
 
   if [ -n "$OUT_FILE" ]; then cp "$tsv" "$OUT_FILE"; log "== census: ${OUT_FILE} =="; else cat "$tsv"; fi
   rm -f "$tsv" "${PROVEN_MANIFEST:-}"
+  if [ "$AWP_HOOK_FAILED" -ne 0 ]; then
+    log "FAILED: a hook result was refused (see the HOOK-* rows); nothing was landed for it."
+    exit 1
+  fi
   if [ -n "$content_failed" ]; then
     log "FAILED: the content census did not run (${content_failed}); the pin census above is complete."
     exit 1
