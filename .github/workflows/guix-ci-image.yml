@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: MPL-2.0
+# Build and publish the estate Guix CI image (3-practice/provisioning/images/guix-ci)
+# to ghcr.io/metadatastician/guix-ci, with a build-provenance attestation.
+#
+# Publishing is a deliberate act: workflow_dispatch only. The job prints the
+# image digest; recording it is a separate reviewed change to the canon deed
+# (:guix-ci-image-digest) and to the `container:` literal in each consuming
+# workflow, which scripts/check-guix-ci-image-pin.sh keeps in agreement.
+# The attestation is audit evidence. A `container:` job pulls its image before
+# any step runs, so the digest pin is the control, not the attestation.
+name: Guix CI image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guix-ci-image
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/metadatastician/guix-ci
+
+jobs:
+  build:
+    name: Build, smoke-test, publish, attest
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Least privilege: write access exists on this job only.
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="build-${GITHUB_RUN_ID}"
+          docker build --pull \
+            -f 3-practice/provisioning/images/guix-ci/Containerfile \
+            -t "$IMAGE:$tag" \
+            3-practice/provisioning/images/guix-ci
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+
+      - name: Smoke test (version, then daemon and a dry-run build)
+        shell: bash
+        run: |
+          set -euo pipefail
+          got=$(docker run --rm "$IMAGE:$TAG" guix --version)
+          echo "$got"
+          want=$(sed -n 's/^ARG GUIX_VERSION=//p' 3-practice/provisioning/images/guix-ci/Containerfile | head -n 1)
+          case "$got" in *"$want"*) ;; *) echo "::error::expected Guix $want, got: $got"; exit 1 ;; esac
+          # The daemon needs privileges for chroot builds; --privileged is for
+          # this smoke test only, not a requirement placed on consumers.
+          docker run --rm --privileged "$IMAGE:$TAG" bash -euc '
+            guix-ci-daemon & sleep 5
+            guix build --dry-run --no-substitutes hello'
+
+      - name: Log in to GHCR
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Push and read the digest
+        id: push
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker push "$IMAGE:$TAG"
+          ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$TAG")
+          digest="${ref#*@}"
+          case "$digest" in sha256:*) ;; *) echo "::error::no sha256 digest in: $ref"; exit 1 ;; esac
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          {
+            echo "### guix-ci image published"
+            echo
+            echo "\`$IMAGE@$digest\`"
+            echo
+            echo "Record it in the canon deed (:guix-ci-image-digest, state published) and in each consumer's \`container: image:\`, then run scripts/check-guix-ci-image-pin.sh."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attest build provenance
+        # actions/attest-build-provenance v4 wraps actions/attest; new work
+        # may use actions/attest directly.
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
