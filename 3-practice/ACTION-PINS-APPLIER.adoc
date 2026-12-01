@@ -165,17 +165,70 @@ fetch mode, with the current hook tooling laid over the old tree.
 Not yet proved: a live `workflow_dispatch` run of the applier on gitbot-fleet.
 The first scheduled run after merge is that test.
 
+=== The standards pin applier uses the same three phases
+
+`apply-workflow-pins` re-points the `metadatastician/standards` reusable-workflow
+pins, and gitbot-fleet attests four of those as active sources. Under `--fix`, a
+repository that carries `scripts/post-pin-bump.sh` on its default branch is never
+landed directly. It goes through the same phases as this applier:
+
+[cols="1,1,3"]
+|===
+| Phase | Token | What it does
+
+| `apply` (`--fix --hook-defer DIR`) | yes
+| Re-points and relocks as before. For a hook repository it then makes a depth-1
+clone of the default branch, lays the re-pointed files over `.github/workflows/`,
+and records it as a deferral (`tree.tar`, plus `meta.tsv` with repo, branch, head
+and pin hash) instead of opening a PR. A non-public repository is refused,
+`HOOK-REFUSED-NONPUBLIC`. `DIR/target.sha` records the standards target, and
+every owner run in the job shares it.
+
+| `hook-prepare` | no
+| The same job as this applier's. Both workflows call
+`.github/workflows/post-pin-bump-hook-prepare.yml`, which is passed no secret, so
+the image, the egress guard and the sandbox are defined once.
+
+| `hook-apply` (`--fix --to <target.sha> --hook-defer DIR --hook-result RES`) | yes
+| Walks only the deferred repositories. Deferrals and results must pair one to one,
+or nothing lands. For each repository it re-derives the re-point and refuses a
+stale head (`HOOK-STALE-HEAD`), stale pins (`HOOK-STALE-PINS`), a row mismatch,
+or a hook that is no longer on the default branch. If the hook succeeded, it lands
+the re-point plus the files that `hook_judge_files` accepts against the
+default-branch allow-list. If the hook did not succeed, it lands the re-point
+alone as a *review item* (`REVIEW-ITEM`, label `needs-source-review`). Every file
+this applier changes carries standards reusable-workflow pins, so a hook that
+did not re-attest is always a review item here. Any refusal fails the run with
+nothing landed for that repository.
+|===
+
+Without `--hook-defer`, `--fix` reports a hook repository as `HOOK-NOT-DEFERRED`
+and lands nothing for it. Content mode (`--fix-content`) is unchanged.
+A standards re-point usually changes the called workflow, which is the point of
+a cure, so in gitbot-fleet the usual outcome is a review item, and a pin-only
+re-point is re-attested automatically.
+
+The judgement of a hook result lives in one place for both appliers,
+`scripts/lib/post-pin-bump-hook.sh`: path safety, reserved paths, the allow-list,
+`hook_judge_files`, `hook_status_norm` and the review-item text.
+`scripts/tests/apply-workflow-pins-hook-test.sh` runs phase 1 and phase 3 for
+real and the real `hook_prepare` in between, with a real hook. It covers deferral,
+a private repository, a branch that moves mid-run, the pairing of deferrals and
+results, a re-attested landing, review items (including a failed label and a
+forged status), a stale head, stale pins, a row mismatch, a file outside the
+allow-list, a hook that edits a workflow, an invalid allow-list, and a repository
+that was not deferred.
+
 === Still open
 
-* `apply-workflow-pins` moves the standards pins that gitbot-fleet also attests
-  (four active sources), and it has no hook phase. Until it gets one, a standards
-  re-point there leaves the attestation stale. The plan is the same three phases,
-  reusing `hook_prepare`, with the same review-item rule, in a follow-up change.
 * The cadence is weekly, with no "content changed" filter. A pin-only move is
   churn, re-attested automatically. An alternative, recorded but not adopted,
   is to attest by content (repository, path, blob, sha256, edges) and derive the
   commit from the callers at audit time. A pin-only move would then need no write
   at all. That is a gitbot-fleet data-model change.
+* Not proved yet: a live `workflow_dispatch` run of either applier on gitbot-fleet
+  in fix mode with the hook phases (`only: hyperpolymath/gitbot-fleet` for
+  apply-workflow-pins, `repo:` for this applier). The first such run is that test.
 
 == What hook-apply refuses
 

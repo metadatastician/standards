@@ -66,6 +66,8 @@ permissions:
 
 jobs:
   apply:
+    outputs:
+      deferred: ${{ steps.defer.outputs.deferred }}
     name: Re-point standards pins
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -188,6 +190,8 @@ jobs:
           ENSURE_SQUABBLER: ${{ inputs.ensure_squabbler || false }}
           PROVEN_SHA_INPUT: ${{ inputs.proven_sha || '' }}
           ONLY: ${{ inputs.only || '' }}
+          # Fix mode defers repositories that carry a post-pin-bump hook (see below).
+          HOOK_DEFER_DIR: ${{ runner.temp }}/hook-defer
         run: |
           set -euo pipefail
           # GitHub owner slugs are case-insensitive and a dispatch may write `a, b`:
@@ -229,7 +233,13 @@ jobs:
             var="TOK_$(printf '%s' "$owner" | tr 'a-z-' 'A-Z_')"
             args=(--owners "$owner" --limit "$LIMIT" --out "census-${owner}.tsv")
             [ -n "$ONLY" ] && args+=(--only "$ONLY")
-            [ "$MODE" = "fix" ] && args+=(--fix)
+            # Fix mode: a hook repository is deferred, never landed here. Every owner
+            # run shares one target, recorded by the first in target.sha.
+            if [ "$MODE" = "fix" ]; then
+              mkdir -p "$HOOK_DEFER_DIR"
+              args+=(--fix --hook-defer "$HOOK_DEFER_DIR")
+              [ -s "$HOOK_DEFER_DIR/target.sha" ] && args+=(--to "$(head -c 41 "$HOOK_DEFER_DIR/target.sha" | tr -d '\n')")
+            fi
             # content: the script refuses it with a pin mode, or without a
             # proven_sha (`off`), before writing anything.
             [ "$MODE" = "content" ] && args+=(--fix-content)
@@ -269,3 +279,114 @@ jobs:
           name: workflow-pin-census
           path: census.tsv
           if-no-files-found: warn
+
+      # ---- POST-PIN-BUMP HOOK (contract: 3-practice/ACTION-PINS-APPLIER.adoc) ----
+      # A repository with scripts/post-pin-bump.sh attests what its pins point at
+      # (gitbot-fleet: every reusable workflow it calls). Fix mode does not land it
+      # here: it DEFERS the re-pointed tree, the token-less hook-prepare job runs the
+      # repository's hook, and hook-apply lands the re-point with the hook's
+      # allow-listed files, or alone as a labelled review item.
+      - name: Were any repositories deferred to the hook phases?
+        id: defer
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -n "$(find "$RUNNER_TEMP/hook-defer" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -1)" ]; then
+            echo deferred=true >> "$GITHUB_OUTPUT"
+          else
+            echo deferred=false >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.defer.outputs.deferred == 'true' }}
+        with:
+          name: hook-defer
+          path: ${{ runner.temp }}/hook-defer
+          retention-days: 1
+
+  hook-prepare:
+    needs: apply
+    if: ${{ !cancelled() && needs.apply.outputs.deferred == 'true' }}
+    permissions:
+      contents: read
+    # The same token-less phase 2 as action-pins-applier.yml; no secret is passed.
+    uses: ./.github/workflows/post-pin-bump-hook-prepare.yml
+
+  hook-apply:
+    name: Land deferred re-points (hook result judged)
+    needs: [apply, hook-prepare]
+    if: ${{ !cancelled() && needs.hook-prepare.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Harden runner (egress audit)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The token job's own deferrals are the authority; the result is untrusted.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hook-defer
+          path: ${{ runner.temp }}/hook-defer
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hook-result
+          path: ${{ runner.temp }}/hook-result
+      # The same dedicated applier App as the apply job (owner ruling STD-R-3).
+      - name: Mint an App installation token for hyperpolymath
+        id: tok-user
+        if: vars.APP_ID != ''
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        continue-on-error: true
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: hyperpolymath
+      - name: Mint an App installation token for metadatastician
+        id: tok-org
+        if: vars.APP_ID != ''
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        continue-on-error: true
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: metadatastician
+      - name: Mint an App installation token for catachresis-colloquium
+        id: tok-cc
+        if: vars.APP_ID != ''
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        continue-on-error: true
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: catachresis-colloquium
+      - name: Re-derive each deferred re-point and land it
+        env:
+          TOK_HYPERPOLYMATH: ${{ steps.tok-user.outputs.token }}
+          TOK_METADATASTICIAN: ${{ steps.tok-org.outputs.token }}
+          TOK_CATACHRESIS_COLLOQUIUM: ${{ steps.tok-cc.outputs.token }}
+          REPAIR: ${{ inputs.repair_illegal || false }}
+          ENSURE_SQUABBLER: ${{ inputs.ensure_squabbler || false }}
+          HOOK_DEFER_DIR: ${{ runner.temp }}/hook-defer
+          HOOK_RESULT_DIR: ${{ runner.temp }}/hook-result
+        run: |
+          set -euo pipefail
+          # Phase 3 must re-derive exactly what phase 1 deferred: the same target and
+          # the same write flags. It walks only the deferred repositories.
+          target=$(head -c 41 "$HOOK_DEFER_DIR/target.sha" | tr -d '\n')
+          [[ "$target" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::hook-defer has no valid target.sha" >&2; exit 1; }
+          rc=0
+          for owner in hyperpolymath metadatastician catachresis-colloquium; do
+            cut -f1 "$HOOK_DEFER_DIR"/*/meta.tsv 2>/dev/null | grep -qi "^${owner}/" || continue
+            var="TOK_$(printf '%s' "$owner" | tr 'a-z-' 'A-Z_')"
+            if [ -z "${!var:-}" ]; then
+              echo "::error::no App installation token for ${owner}; its deferred repositories were NOT landed" >&2; rc=1; continue
+            fi
+            args=(--fix --to "$target" --owners "$owner" --hook-defer "$HOOK_DEFER_DIR" --hook-result "$HOOK_RESULT_DIR" --out "census-hook-${owner}.tsv")
+            [ "$REPAIR" = "true" ] && args+=(--repair-illegal)
+            [ "$ENSURE_SQUABBLER" = "true" ] && args+=(--ensure-squabbler)
+            echo "::group::hook-apply: ${owner}"
+            GH_TOKEN="${!var}" bash scripts/apply-workflow-pins-remote.sh "${args[@]}" || rc=$?
+            echo "::endgroup::"
+            if [ -f "census-hook-${owner}.tsv" ]; then cat "census-hook-${owner}.tsv"; fi
+          done
+          exit "$rc"
