@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: MPL-2.0
+= agda-postulates
+
+Lists every postulate in an Agda import cone, with the `BUILTIN` pragma that
+binds it, from the HTML pages Agda itself writes (`3-practice/PROOF-POLICY.adoc`
+§8.4). It reads no Agda source: Agda's lexer, parser and scope checker decide
+what is declared. `scripts/check-agda-trusted-base.sh` is the gate that uses
+it; the policy (which postulates are admissible) lives there.
+
+It replaces `scripts/agda-postulates.js` (standards #1726), ported under
+CLAUDE.md Enforcement Rule 1 (no hand-authored JavaScript), with the same
+output, exit codes and messages.
+
+== Use
+
+----
+agda-postulates --html-dir DIR [--cone FILE.dot]
+----
+
+`DIR` is what `agda --html --html-dir=DIR ROOT.agda` wrote; `FILE.dot` is
+`--dependency-graph` of the same run. Output is one line per postulate,
+sorted: `module|name|BUILTIN THING`, or `module|name|-` when no `BUILTIN`
+pragma binds it.
+
+[cols="1,4",options="header"]
+|===
+| Exit | Meaning
+
+| 0 | Listed.
+| 2 | Usage: an unknown argument, no `--html-dir`, or not a directory.
+| 3 | Refused (`REFUSE …` on stderr): the pages do not have the shape this
+      reader reads. A page missing from or outside the cone, an anchor it
+      cannot place, a pragma it cannot read, two postulates with one name in
+      a module, or an entity it cannot decode. A refusal is a gate failure:
+      extend the reader, never weaken it.
+| 1 | An input could not be read at all.
+|===
+
+== Install
+
+Home repositories pin `scripts/check-agda-trusted-base.sh` by sha256 at one
+standards commit and build the reader from the same commit:
+
+----
+cargo install --locked --git https://github.com/metadatastician/standards \
+  --rev COMMIT agda-postulates
+----
+
+The gate finds the reader through `AGDA_POSTULATES`, then beside itself, then
+on `PATH`. The crate has no dependencies, so it also builds offline
+(`cargo build --release --locked --offline`).
+
+== Equivalence with the JavaScript reader
+
+Each scan in `src/lib.rs` mirrors one regular expression of the JS reader, in
+the same order: the anchor scan `<a\b([^>]*)>([^<]*)</a>`, the attribute scan
+`\s([a-z]+)="([^"]*)"` with JavaScript's white-space set, the entity scan, the
+`label="…"` scan of the cone, and JavaScript's UTF-16 string order for every
+sort. Measured when the port landed (Agda 2.6.3 pages, the JS reader under
+Bun 1.x):
+
+* the fixtures of `scripts/tests/fixtures/agda-trusted-base`, with and
+  without `--cone`, and each refusal and usage case of the self-test:
+  28 of 28 runs with the same exit code, stdout and stderr;
+* 1,500 cones of mutated real pages (inserted and deleted characters, torn
+  anchors, entities, quotes, Unicode white space, extra classes and pragma
+  tokens): 1,500 of 1,500 identical (282 listed, 1,218 refused).
+
+The usage line names `agda-postulates`, not `agda-postulates.js`. Beyond
+that, the two readers differ in two places, both where the JS reader was
+wrong, and in both this reader refuses (exit 3):
+
+* entity names that are members of `Object.prototype` (`&toString;`,
+  `&constructor;`, …). The JS reader looked them up in a plain object and
+  inserted the function's source text, whose wording depends on the
+  JavaScript engine;
+* numeric entities that are no character: a surrogate (the JS reader emitted
+  a lone surrogate) or a value above U+10FFFF (it crashed, exit 1).
+
+The JS reader's refusal of an attribute named `constructor` (the same
+plain-object quirk) is kept, because it was a refusal.
+
+`cargo test --locked` runs the unit tests. `scripts/tests/agda-trusted-base-test.sh`
+is the self-test under the pinned prover (Agda 2.6.4.3), run by
+`.github/workflows/proof-receipt-tools.yml`.
+
+== Verification status
+
+Rust in the estate is verified with Creusot (Pearlite contracts) and Verus
+(`3-practice/PROOF-POLICY.adoc` §1.2). Neither is scoped yet for this tool:
+both are PENDING. The obligations to scope first are:
+
+. *Soundness of the listing*: every output line names an anchor of class
+  `Postulate` whose `href` is its own page and id, and every such anchor of
+  a read page is listed (no postulate dropped, none invented).
+. *Binding by position*: a line carries `BUILTIN THING` only if a
+  three-token `BUILTIN` pragma links that exact definition site; a site
+  bound twice to different things is refused.
+. *Refusal is total*: the count check makes any `<a` the scan could not
+  read a refusal, so no anchor is silently skipped.
+. *`decode`* returns only characters it was given or the five named
+  entities and numeric code points, and refuses everything else.
+
+These are pure functions over strings (`decode`, `anchors`, `cone_labels`,
+`list` minus its file reads), which suits Creusot and Verus. There is no
+`unsafe` and no FFI, so the Kani exception of §4.1 does not apply. The
+crate uses only the standard library, which is an ASSUMED boundary. Today
+the evidence is the unit tests, the self-test under the pinned prover and
+the differential above.

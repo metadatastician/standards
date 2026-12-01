@@ -3,9 +3,11 @@
 # Copyright (c) 2026 Jonathan D.A. Jewell (hyperpolymath)
 #
 # check-agda-trusted-base.sh: the shared gate of an Agda development's
-# trusted base (PROOF-POLICY §8.4).  Home repositories pin it, with
-# scripts/agda-postulates.js beside it, at one standards commit by sha256,
-# like the other shared proof tools.
+# trusted base (PROOF-POLICY §8.4).  Home repositories pin it at one
+# standards commit by sha256, like the other shared proof tools, and build
+# its reader, tools/agda-postulates, from that same commit:
+#   cargo install --locked --git https://github.com/metadatastician/standards \
+#     --rev COMMIT agda-postulates
 #
 #   bash check-agda-trusted-base.sh --root FILE.agda --expect FILE|- \
 #        [--include DIR]... [--cone-out FILE] -- AGDA-FLAG...
@@ -22,8 +24,8 @@
 #               the receipt's input set
 #   AGDA-FLAG   the gate's own flags (e.g. proof_flags), so the cone is the one
 #               the proof gate checks
-#   AGDA        the prover (default: agda); JS_RUNTIME the JavaScript runtime
-#               for agda-postulates.js (default: bun, else node)
+#   AGDA        the prover (default: agda); AGDA_POSTULATES the reader
+#               (default: agda-postulates beside this script, else on PATH)
 #
 # What it checks, in order; any failure exits 1:
 #   1. a live control on THIS prover: a module with two postulates on one
@@ -31,7 +33,7 @@
 #      stopped finding postulates fails here first;
 #   2. Agda type-checks the root under the given flags, writes the cone
 #      (--dependency-graph) and its HTML pages (--html), and
-#      agda-postulates.js lists every postulate Agda reports in the cone,
+#      agda-postulates lists every postulate Agda reports in the cone,
 #      with its BUILTIN binding.  A page missing for a cone module is refused;
 #   3. every module of the cone is the development's (under an --include) or
 #      the prover's (under `agda --print-agda-dir`/lib/prim); any other fails;
@@ -52,8 +54,11 @@ die() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 usage() { printf 'usage: %s --root FILE.agda --expect FILE|- [--include DIR]... [--cone-out FILE] -- AGDA-FLAG...\n' "${0##*/}" >&2; exit 2; }
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-reader="$here/agda-postulates.js"
-[[ -f "$reader" ]] || die "agda-postulates.js is not beside this script ($reader): pin both"
+if [[ -n "${AGDA_POSTULATES:-}" ]]; then reader="$AGDA_POSTULATES"
+elif [[ -x "$here/agda-postulates" ]]; then reader="$here/agda-postulates"
+elif command -v agda-postulates >/dev/null; then reader="$(command -v agda-postulates)"
+else die 'the reader agda-postulates is not installed: build tools/agda-postulates at the pinned standards commit (or set AGDA_POSTULATES)'; fi
+[[ -x "$reader" ]] || die "the reader $reader is not executable"
 root='' expect='' cone_out=''
 includes=()
 while (( $# )); do
@@ -72,10 +77,6 @@ flags=("$@")
 for d in "${includes[@]}"; do [[ -d "$d" ]] || die "no include directory $d"; done
 prover="${AGDA:-agda}"
 command -v "$prover" >/dev/null || die "the prover ($prover) is not installed"
-if [[ -n "${JS_RUNTIME:-}" ]]; then js="$JS_RUNTIME"
-elif command -v bun >/dev/null; then js=bun
-elif command -v node >/dev/null; then js=node
-else die 'neither bun nor node is installed (set JS_RUNTIME)'; fi
 # Agda prints Unicode names; the scan compares bytes.
 export LC_ALL=C.UTF-8
 
@@ -92,7 +93,7 @@ printf '%s\n' 'module Control.Semicolon where' '' 'postulate A : Set; Hidden : S
   > "$work/control/Control/Semicolon.agda"
 ( cd "$work/control" && "$prover" --no-libraries --html --html-dir=html Control/Semicolon.agda ) \
   > "$work/control.log" 2>&1 || { cat "$work/control.log" >&2; die 'the live control did not type-check'; }
-"$js" "$reader" --html-dir "$work/control/html" | grep '^Control\.' > "$work/control.out" || true
+"$reader" --html-dir "$work/control/html" | grep '^Control\.' > "$work/control.out" || true
 printf '%s\n' 'Control.Semicolon|A|-' 'Control.Semicolon|Hidden|-' > "$work/control.want"
 diff -u "$work/control.want" "$work/control.out" >&2 || die 'live control: the reader did not find both semicolon-separated postulates'
 echo 'PASS: live control (two postulates on one line, both found)'
@@ -102,8 +103,8 @@ inc=(); for d in "${includes[@]}"; do inc+=(-i "$d"); done
 "$prover" "${flags[@]}" "${inc[@]}" --dependency-graph="$work/cone.dot" \
   --html --html-dir="$work/html" "$root" > "$work/agda.log" 2>&1 \
   || { cat "$work/agda.log" >&2; die "agda refused $root under the gate's flags"; }
-"$js" "$reader" --html-dir "$work/html" --cone "$work/cone.dot" > "$work/found" \
-  || die 'agda-postulates.js refused the cone'
+"$reader" --html-dir "$work/html" --cone "$work/cone.dot" > "$work/found" \
+  || die 'agda-postulates refused the cone'
 sed -n 's/.*label="\([^"]*\)".*/\1/p' "$work/cone.dot" | LC_ALL=C sort -u > "$work/cone"
 [[ -s "$work/cone" ]] || die 'empty dependency graph'
 [[ -n "$cone_out" ]] && cp -- "$work/cone" "$cone_out"
