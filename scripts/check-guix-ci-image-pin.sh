@@ -9,7 +9,8 @@
 # disagrees with it on the Guix release, tarball sha256, signer fingerprint or
 # base image.
 #
-#   state pending    -> no workflow may use the image yet
+#   state pending    -> a workflow may carry only the placeholder
+#                       image@sha256:__GUIX_CI_DIGEST__, never a real digest
 #   state published  -> :guix-ci-image-digest is sha256:<64 hex>; every
 #                       `image: <image>@...` literal equals it; a tag-only
 #                       reference fails; past :guix-ci-expires only warns
@@ -66,8 +67,13 @@ if [ "${#wfs[@]}" -gt 0 ]; then
   lits=$(sed -nE "s#^[[:space:]]*(-[[:space:]]*)?image:[[:space:]]*['\"]?(${image//./\\.}[^'\" ]*).*\$#\2#p" "${wfs[@]}")
 fi
 
+PLACEHOLDER='__GUIX_CI_DIGEST__'
 if [ "$state" = pending ]; then
-  [ -z "$lits" ] || bad "state is pending, but a workflow already uses the image: $(printf '%s' "$lits" | tr '\n' ' ')"
+  # Pending: a workflow may carry only the placeholder, never a real digest.
+  while IFS= read -r lit; do
+    [ -n "$lit" ] || continue
+    [ "$lit" = "$image@sha256:$PLACEHOLDER" ] || bad "state is pending, but a workflow already pins '$lit' (expected the placeholder $image@sha256:$PLACEHOLDER)"
+  done <<< "$lits"
 else
   digest=$(dv guix-ci-image-digest)
   case "$digest" in
@@ -77,7 +83,7 @@ else
   esac
   while IFS= read -r lit; do
     [ -n "$lit" ] || continue
-    [ "$lit" = "$image@$digest" ] || bad "workflow literal '$lit' != $image@$digest"
+    [ "$lit" = "$image@$digest" ] || bad "workflow literal '$lit' != $image@$digest (a leftover __GUIX_CI_DIGEST__ placeholder means the pin was not applied)"
   done <<< "$lits"
   exp=$(dv guix-ci-expires)
   if [ -z "$exp" ]; then bad "published but :guix-ci-expires is missing"

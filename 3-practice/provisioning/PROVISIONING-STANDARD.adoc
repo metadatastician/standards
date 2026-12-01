@@ -170,7 +170,7 @@ and exit 0; they are replaced by `doctor: provision::doctor`, not renamed.
 
 | `ghcr.io/metadatastician/guix-ci`
 | Guix 1.5.0, tarball `aa41025489c5…7817`, signer `A28B F40C 3E55 1372 662D  14F7 41AA E7DC CA3D 8351`, base `debian:trixie-20261104-slim@sha256:a72b4433…b6b2`
-| `pending`: not yet published; no workflow may use it.
+| See `:guix-ci-image-state` in the deed. While `pending`, consumers carry the placeholder `__GUIX_CI_DIGEST__`; `scripts/apply-guix-ci-image-pin.sh sha256:<digest>` records the published digest in the deed and every consumer in one step.
 |===
 * *just ≥ 1.42*: a root recipe depending on a module recipe
   (`doctor: provision::doctor`) fails on 1.31, 1.36, 1.40 and 1.41 and works from
