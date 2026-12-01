@@ -303,6 +303,6 @@ deed-fmt *ARGS:
     scripts/affinescript-tool-lane.sh --run {{ARGS}}
 
 # The CI tool lane, locally: build deed_fmt + its tests, run the tests under bun,
-# run the golden check. Same script as the `tool-lane` job of affinescript-verify.yml.
+# run the golden check. Same script the `AffineScript Verify` job of affinescript-verify.yml runs.
 deed-fmt-check:
     scripts/affinescript-tool-lane.sh

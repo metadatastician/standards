@@ -619,7 +619,7 @@ compiler that supports `compile --bun-esm` (or point
 `out/deed_fmt/` only. That path is gitignored, and the No-JS scan prunes
 `*/out/*`, so generated JS is never committed and never counted as authored.
 
-*CI.* The `tool-lane` job of `.github/workflows/affinescript-verify.yml` builds
+*CI.* The `AffineScript Verify` job of `.github/workflows/affinescript-verify.yml` builds
 the compiler at `TOOL_LANE_COMPILER_REF` (one variable, separate from
 `COMPILER_REF` because that pin predates `--bun-esm`). It compiles
 `deed_fmt.affine` and `deed_fmt_test.affine` with `--bun-esm`, runs the tests

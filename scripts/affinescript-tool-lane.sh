@@ -5,7 +5,7 @@
 # run its AffineScript test suite under bun, and run its golden check.
 #
 # One tool today: the DEED printer, 1-formats/deed/tools/deed_fmt.affine.
-# Used by the `tool-lane` job of .github/workflows/affinescript-verify.yml and
+# Used by the `AffineScript Verify` job of .github/workflows/affinescript-verify.yml and
 # by `just deed-fmt-check` / `just deed-fmt`, so CI and a deed author run the
 # same steps.
 #
@@ -14,6 +14,8 @@
 #              it to skip the OCaml toolchain build while the tool is absent.
 #   (default)  run the lane. Absent tool => loud SKIP, exit 0. Present tool =>
 #              every step must pass; nothing is skipped, nothing is vacuous.
+#   --check    `affinescript check` the .affine files named in ADDED_FILES (gating)
+#              and MODIFIED_FILES (advisory unless LEGACY_BLOCKING=true).
 #   --run FILE... after building, run the compiled printer on FILE... (what the
 #              `just deed-fmt` recipe uses; extra args pass through, e.g.
 #              `--run --check x_chora.deed`).
@@ -52,6 +54,7 @@ MODE=lane
 case "${1:-}" in
   --detect) MODE=detect; shift ;;
   --run) MODE=run; shift ;;
+  --check) MODE=check; shift ;;
 esac
 
 # emit_present true|false: to $GITHUB_OUTPUT in CI (so the ::notice above never lands in it), else stdout.
@@ -62,6 +65,57 @@ fail() {
   summary "### ❌ AffineScript tool lane failed" "$*"
   exit 1
 }
+
+# --check: `affinescript check` every changed .affine file. ADDED_FILES gate
+# hard (new code has no excuse not to compile); MODIFIED_FILES are legacy ports
+# and advisory until LEGACY_BLOCKING=true. Both are newline-separated lists in
+# the environment. A compiler that cannot be found or cannot run is a FAILURE,
+# never a skip: the only clean skip is "no .affine file changed", decided by
+# the caller before it builds anything.
+if [ "$MODE" = check ]; then
+  command -v "${AFFINESCRIPT%% *}" >/dev/null 2>&1 || [ -x "${AFFINESCRIPT%% *}" ] \
+    || fail "compiler '$AFFINESCRIPT' not found; changed .affine files cannot be verified, and that is a failure, not a skip."
+  # shellcheck disable=SC2086 # AFFINESCRIPT may be a multi-word command
+  $AFFINESCRIPT --version >/dev/null 2>&1 \
+    || fail "compiler '$AFFINESCRIPT' cannot run (--version failed); changed .affine files cannot be verified."
+  added_fail=""; legacy_fail=""; checked=0
+  check_list() { # check_list KIND LIST
+    while IFS= read -r f; do
+      f="${f#"${f%%[![:space:]]*}"}"
+      [ -z "$f" ] && continue
+      checked=$((checked + 1))
+      echo "::group::check $f"
+      # shellcheck disable=SC2086
+      if $AFFINESCRIPT check "$PWD/$f" 2>&1; then
+        echo "✅ $f"
+      elif [ "$1" = added ]; then
+        echo "::error file=$f::AffineScript check failed (ADDED file — blocking)"
+        added_fail="$added_fail$f"$'\n'
+      else
+        echo "::warning file=$f::AffineScript check failed (legacy port — advisory until backlog clears)"
+        legacy_fail="$legacy_fail$f"$'\n'
+      fi
+      echo "::endgroup::"
+    done <<< "$2"
+  }
+  check_list added "${ADDED_FILES:-}"
+  check_list legacy "${MODIFIED_FILES:-}"
+  [ "$checked" -gt 0 ] || fail "--check was given no .affine files; the caller must skip explicitly instead of calling it empty."
+  {
+    echo "### AffineScript check (changed .affine files)"
+    if [ -z "$added_fail" ] && [ -z "$legacy_fail" ]; then
+      echo "All $checked changed \`.affine\` file(s) passed \`affinescript check\`."
+    fi
+    [ -n "$added_fail" ] && { echo "#### ❌ ADDED files failing (BLOCKING)"; printf '%s' "$added_fail" | sed '/^$/d; s/^/- /'; }
+    [ -n "$legacy_fail" ] && { echo "#### ⚠️ Legacy ports failing (advisory until LEGACY_BLOCKING=true)"; printf '%s' "$legacy_fail" | sed '/^$/d; s/^/- /'; }
+  } | { if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat >> "$GITHUB_STEP_SUMMARY"; else cat; fi; }
+  [ -z "$added_fail" ] || fail "affinescript check failed for ADDED file(s) (blocking): $(printf '%s' "$added_fail" | tr '\n' ' ')"
+  if [ -n "$legacy_fail" ] && [ "${LEGACY_BLOCKING:-false}" = true ]; then
+    fail "legacy port failure(s) are blocking (LEGACY_BLOCKING=true): $(printf '%s' "$legacy_fail" | tr '\n' ' ')"
+  fi
+  echo "AffineScript check: OK ($checked file(s))"
+  exit 0
+fi
 
 if [ ! -f "$TOOL_SRC" ]; then
   msg="$TOOL_SRC does not exist yet — lane SKIPPED (nothing built, nothing tested). This is not a pass; it starts gating the moment the file lands."
