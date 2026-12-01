@@ -667,17 +667,19 @@ reimplements Agda's lexer and inherits every gap in that copy. Agda 2.6.4.3
 accepts `postulate Level : LevelUniv; Hidden : Level` on one line, and a
 scanner that stops at the first colon reports `Level` and passes `Hidden`.
 The shared implementation therefore reads Agda's own report instead.
-`scripts/check-agda-trusted-base.sh`, with `scripts/agda-postulates.js`
-beside it, type-checks the graded root under the gate's flags with
+`scripts/check-agda-trusted-base.sh`, with its reader `tools/agda-postulates`
+(Rust), type-checks the graded root under the gate's flags with
 `--dependency-graph` and `--html`. It lists each name that Agda marks as a
 postulate at its definition site, with the `BUILTIN` pragma whose name
 links to that site. It then requires the prover's list to equal the
 receipt's (`--trusted-base` of the generator) and allows no postulate in a
-development module. Home repositories pin both files by sha256 at one
-standards commit, like the receipt tools. `scripts/tests/agda-trusted-base-test.sh`
-holds the positive and negative controls, including the semicolon case
-and a prover whose `Agda.Primitive` was altered to hide one. A repository
-that keeps its own scanner owes the same controls.
+development module. Home repositories pin the gate by sha256 at one
+standards commit, like the receipt tools, and build the reader from that
+same commit (`cargo install --locked --git … --rev COMMIT agda-postulates`).
+`scripts/tests/agda/agda-trusted-base-test.sh` holds the positive and negative
+controls, including the semicolon case and a prover whose `Agda.Primitive`
+was altered to hide one. A repository that keeps its own scanner owes the
+same controls.
 . *A census, never a percentage.* Grade counts may be published only as a
 census: a count per grade with the denominator, and the `ungraded` and
 lower rungs named in the same line. Never publish "X% proved", an average

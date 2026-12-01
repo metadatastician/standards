@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "agda-postulates"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "MPL-2.0"
+description = "List every postulate of an Agda import cone with its BUILTIN binding, from Agda's own HTML report (PROOF-POLICY section 8.4)."
+repository = "https://github.com/metadatastician/standards"
+publish = false
+
+[lib]
+name = "agda_postulates"
+path = "src/lib.rs"
+
+[[bin]]
+name = "agda-postulates"
+path = "src/main.rs"
+
+# No dependencies, on purpose: the reader is a trusted-base gate, so its own
+# trusted base is the Rust standard library and nothing else (PROOF-POLICY
+# section 1.1). It also builds offline, in the pinned prover's container.
+[dependencies]
+
+# `cargo creusot` sets cfg(creusot), which turns the Pearlite contracts in
+# src/core.rs on; an ordinary build leaves them out.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(creusot)"] }
