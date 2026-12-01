@@ -32,8 +32,10 @@ expect() { # name want-rc want-text root
   else failn=$((failn+1)); echo "FAIL $1 (rc=$rc, want $2 / '$3'): $out"; fi
 }
 
-r=$(fresh canon);                                  expect "canon (pending, unused) passes" 0 "0 workflow literal" "$r"
-r=$(fresh pend-used); use "$r" "$IMG@$D1";         expect "pending but a workflow uses the image" 1 "already uses the image" "$r"
+r=$(fresh canon);                                  expect "canon (pending, no workflow) passes" 0 "0 workflow literal" "$r"
+r=$(fresh ph); use "$r" "$IMG@sha256:__GUIX_CI_DIGEST__"; expect "pending with the placeholder passes" 0 "1 workflow literal" "$r"
+r=$(fresh phpub); publish "$r" "$D1" 2099-01-01; use "$r" "$IMG@sha256:__GUIX_CI_DIGEST__"; expect "published but the placeholder is left" 1 "placeholder" "$r"
+r=$(fresh pend-used); use "$r" "$IMG@$D1";         expect "pending but a workflow pins a real digest" 1 "already pins" "$r"
 r=$(fresh ok); publish "$r" "$D1" 2099-01-01; use "$r" "$IMG@$D1"
                                                    expect "published, literal matches" 0 "1 workflow literal" "$r"
 r=$(fresh mism); publish "$r" "$D1" 2099-01-01; use "$r" "$IMG@$D2"
@@ -60,6 +62,35 @@ r=$(fresh verdrift); sed -i 's/^ARG GUIX_VERSION=.*/ARG GUIX_VERSION=1.4.0/' "$r
                                                    expect "Containerfile version drift" 1 "GUIX_VERSION" "$r"
 r=$(fresh nodeed); rm "$r/3-practice/provisioning/provisioning-standard_praxis.deed"
                                                    expect "missing deed is 'cannot inspect', not a pass" 2 "cannot inspect" "$r"
+
+
+# apply-guix-ci-image-pin.sh: flips the deed and the placeholder together.
+apply="$here/scripts/apply-guix-ci-image-pin.sh"
+D3=sha256:3333333333333333333333333333333333333333333333333333333333333333
+aexpect() { # name want-rc want-text args...
+  local out rc=0 name=$1 want=$2 text=$3; shift 3
+  out=$(bash "$apply" "$@" 2>&1) || rc=$?
+  if [ "$rc" = "$want" ] && { [ -z "$text" ] || [[ "$out" == *"$text"* ]]; }; then pass=$((pass+1)); echo "ok   $name"
+  else failn=$((failn+1)); echo "FAIL $name (rc=$rc, want $want / '$text'): $out"; fi
+}
+r=$(fresh ap); use "$r" "$IMG@sha256:__GUIX_CI_DIGEST__"
+aexpect "apply: pending + placeholder -> published" 0 "expires 2027-03-02" --root "$r" "$D3" 2026-12-02
+grep -q "guix-ci-image-state published" "$r/3-practice/provisioning/provisioning-standard_praxis.deed" || { failn=$((failn+1)); echo "FAIL apply: deed not flipped"; }
+grep -qF "$IMG@$D3" "$r/.github/workflows/consumer.yml" || { failn=$((failn+1)); echo "FAIL apply: workflow not rewritten"; }
+expect "apply: the result passes the check" 0 "published" "$r"
+aexpect "apply: a second run is refused" 1 "not 'pending'" --root "$r" "$D3" 2026-12-02
+r=$(fresh apbad); use "$r" "$IMG@sha256:__GUIX_CI_DIGEST__"
+aexpect "apply: a malformed digest is refused" 1 "sha256:<64" --root "$r" "sha256:XYZ" 2026-12-02
+aexpect "apply: a malformed date is refused" 1 "YYYY-MM-DD" --root "$r" "$D3" 02-12-2026
+r=$(fresh apnone)
+aexpect "apply: no placeholder anywhere is refused" 1 "no workflow carries" --root "$r" "$D3" 2026-12-02
+r=$(fresh aprb); use "$r" "$IMG@sha256:__GUIX_CI_DIGEST__"
+printf 'jobs:\n  k:\n    container:\n      image: %s\n' "$IMG@$D1" > "$r/.github/workflows/stray.yml"
+cp "$r/3-practice/provisioning/provisioning-standard_praxis.deed" "$work/aprb.deed"
+cp "$r/.github/workflows/consumer.yml" "$work/aprb.wf"
+aexpect "apply: a failing check rolls everything back" 1 "put back" --root "$r" "$D3" 2026-12-02
+cmp -s "$work/aprb.deed" "$r/3-practice/provisioning/provisioning-standard_praxis.deed" || { failn=$((failn+1)); echo "FAIL apply: deed not restored"; }
+cmp -s "$work/aprb.wf" "$r/.github/workflows/consumer.yml" || { failn=$((failn+1)); echo "FAIL apply: workflow not restored"; }
 
 echo "check-guix-ci-image-pin: $pass passed, $failn failed"
 [ "$failn" = 0 ]
