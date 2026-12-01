@@ -26,7 +26,7 @@
 # development module, and on a prover whose Agda.Primitive hides an unlisted
 # postulate behind a semicolon.
 set -uo pipefail
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 GATE="$ROOT/scripts/check-agda-trusted-base.sh"
 FIX="$ROOT/scripts/tests/fixtures/agda-trusted-base"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT

@@ -654,7 +654,7 @@ receipt's (`--trusted-base` of the generator) and allows no postulate in a
 development module. Home repositories pin the gate by sha256 at one
 standards commit, like the receipt tools, and build the reader from that
 same commit (`cargo install --locked --git … --rev COMMIT agda-postulates`).
-`scripts/tests/agda-trusted-base-test.sh` holds the positive and negative
+`scripts/tests/agda/agda-trusted-base-test.sh` holds the positive and negative
 controls, including the semicolon case and a prover whose `Agda.Primitive`
 was altered to hide one. A repository that keeps its own scanner owes the
 same controls.

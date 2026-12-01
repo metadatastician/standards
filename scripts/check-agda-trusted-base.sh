@@ -47,7 +47,7 @@
 # checker decide what is declared, and its HTML backend reports each
 # name's kind and definition site.  Layout, semicolons, comments, pragmas,
 # literals and whitespace are therefore read exactly as the prover reads
-# them.  Positive and negative controls: scripts/tests/agda-trusted-base-test.sh.
+# them.  Positive and negative controls: scripts/tests/agda/agda-trusted-base-test.sh.
 set -euo pipefail
 
 die() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }

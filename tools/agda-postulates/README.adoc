@@ -85,7 +85,7 @@ wrong, and in both this reader refuses (exit 3):
 The JS reader's refusal of an attribute named `constructor` (the same
 plain-object quirk) is kept, because it was a refusal.
 
-`cargo test --locked` runs the unit tests. `scripts/tests/agda-trusted-base-test.sh`
+`cargo test --locked` runs the unit tests. `scripts/tests/agda/agda-trusted-base-test.sh`
 is the self-test under the pinned prover (Agda 2.6.4.3), run by
 `.github/workflows/proof-receipt-tools.yml`.
 
