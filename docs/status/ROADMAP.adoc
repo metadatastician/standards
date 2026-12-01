@@ -51,7 +51,7 @@ Most of the rest stays as it is on purpose:
   `build/just/provision-lib.sh` lacks the canon's `provision_timeout` (PV-E42)
   and `STANDARD_DEED`. The row reports `present` at rsr-template-repo `6e7762f`.
 
-=== What the owner must decide
+=== Owner decision (2026-12-01)
 
 Three canon artefacts still name the former owner. They are
 `.machine_readable/template-capability-gates.toml` (4 comment lines),
@@ -59,19 +59,24 @@ Three canon artefacts still name the former owner. They are
 `0-canon/rsr/SCAFFOLD-LIFECYCLE.adoc` (line 35). `canon.lock` pins each one by
 sha256, so changing any of them is a canon change: a PATCH bump, new hashes,
 and Gate A strict until the spine adopts.
-`1-formats/deed/mappings/rsr-criteria-to-praxis-deed.adoc` §7 already proposes
-PATCH 2.1.5 -> 2.1.6 for the criteria-deed release. That release may repoint the
-same gate table and SCAFFOLD-LIFECYCLE in the same commit. So there are two choices:
 
-. fold the rename into that release, so the spine adopts once; or
-. ship a rename-only PATCH 2.1.6 now, and move the criteria-deed release to 2.1.7.
+The owner chose *reword to the role, in 2.1.6* (selector, 2026-12-01). The
+three passages stop naming any owner and say "the canon repository" (or the
+like), so a later rename never touches a pinned file again. The reword ships
+in the PATCH 2.1.5 -> 2.1.6 that
+`1-formats/deed/mappings/rsr-criteria-to-praxis-deed.adoc` §7 already reserves
+for the criteria-deed release. It is not a separate PATCH, so the spine adopts
+once. That release waits on kyX, and the three files stay as they are until it lands.
+
+The commits that go in by squash merge are signed by GitHub at merge (owner,
+2026-12-01). They are not re-made.
 
 === Next steps, in order
 
-. The owner chooses between the two options above.
-. A canon PR changes the three files, bumps `canon.lock`, and rewrites their sha256.
+. The 2.1.6 canon release (criteria deed, §7) rewords the three passages to the
+  role, bumps `canon.lock`, and rewrites their sha256.
   `standards_chora.deed` `:declares-against` follows.
-. rsr-template-repo follow-up, in one commit: re-vendor
+. rsr-template-repo, at 2.1.6 adoption, in one commit: re-vendor
   `.machine_readable/template-capability-gates.toml` from that canon PR, and move
   `(canon :gates-sha256 …)` and `:version` in `rsr-template-repo_chora.deed`, with
   `:proposed-by "metadatastician/standards#<canon PR>"` (two-phase,
@@ -81,10 +86,10 @@ same gate table and SCAFFOLD-LIFECYCLE in the same commit. So there are two choi
   `:proposed-by`.
 . Separately: bring the template's `build/just/provision-lib.sh` in line with
   the canon (`rsr-template-provision-lib-drift`).
-. Separately, owner decisions: `standards_chora.deed` `:gitlab` and `:bitbucket`
-  still read `hyperpolymath/standards`. Those are mirror coordinates; change them
-  only if the mirrors moved. The A2ML outreach drafts in `3-practice/outreach/`
-  link to `…/tree/main/a2ml`, which no longer exists.
+. Not decided, left as reported: `standards_chora.deed` `:gitlab` and
+  `:bitbucket` still read `hyperpolymath/standards`. Those are mirror
+  coordinates; change them only if the mirrors moved. The A2ML outreach drafts
+  in `3-practice/outreach/` link to `…/tree/main/a2ml`, which no longer exists.
 
 == Position 2026-11-30
 
