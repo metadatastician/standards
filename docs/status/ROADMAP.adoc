@@ -6,6 +6,86 @@ Dated position statements from working threads, newest first. Each says what
 a thread did, where it stands, what the owner must decide and what comes next.
 A statement describes its date; later work can make it out of date.
 
+== Position 2026-12-01
+
+Thread: finishing the rename `hyperpolymath/standards` -> `metadatastician/standards`
+inside this repository (owner chose "fix the layout", 2026-11-30).
+
+=== Where it stands
+
+Measured at main `b598ae8`: 743 matching lines in 222 files (`git grep -c`).
+No workflow under `.github/` has a `uses:` line naming the former owner, and
+`scripts/check-workflow-coordinates.sh` fails on one. The 103 such lines that remain
+are records and fixtures: 59 under `9-archive/`, the rest in dated audits,
+decisions and reorg reports and in test fixtures.
+The former path still resolves: `git ls-remote https://github.com/hyperpolymath/standards`
+returns main `b598ae8`, so SHA pins that downstream repos hold under the old name keep
+working.
+
+Most of the rest stays as it is on purpose:
+
+* *Aliases that tools read.* `deed_lint.js` `REPOSITORY_ALIASES`,
+  `check-lock-pin-contract.sh`, `check-workflow-staleness.sh`,
+  `proof-witness-grades.k9.ncl` `repository_aliases`, the former-owner launcher
+  path (`launcher/`, `docs/UX-standards/launcher-standard.adoc`).
+* *Test vectors and fixtures.* `scripts/tests/` (20 files), `tests/`,
+  `tools/uuid-v8`, `tools/scorecard-lock-reconcile`, and the self-tests inside
+  `apply-workflow-pins-remote.sh` and `integration-hypatia-projection.sh`.
+* *Identity preimages (U1).* `gv-clade-index:github.com/hyperpolymath/standards`
+  in the deed grammar, README, spec and lint tests, and CHORA-SPEC U3.
+* *Dated history.* `9-archive/`, CHANGELOG, `docs/audits/`, `docs/reorg/`,
+  `docs/triage/`, decided ADRs, affirmations, ULTRAPLANs, the dated triage
+  `apply` scripts, and "measured in hyperpolymath/standards" comments.
+* *Retired A2ML.* `.a2ml` files and `1-formats/templates/*.a2ml.template` are not
+  edited (no fact is added to A2ML). They go when they are migrated.
+
+=== Done in this thread
+
+* metadatastician/standards#1722 is green.
+* The install checklist in `docs/CONTRACTILE-DESCRIPTILE-VALIDATION.adoc` names the new owner.
+* `1-formats/deed/vocabulary/canon.adoc` restores the former-name branch of
+  the `:proposed-by` rule. An earlier replace had turned it into
+  "`metadatastician/standards#N` or `metadatastician/standards#N`". The spine's
+  reader (`scripts/canon-pin-check.sh`) accepts both spellings.
+* A departure row `rsr-template-provision-lib-drift` records that the template's
+  `build/just/provision-lib.sh` lacks the canon's `provision_timeout` (PV-E42)
+  and `STANDARD_DEED`. The row reports `present` at rsr-template-repo `6e7762f`.
+
+=== What the owner must decide
+
+Three canon artefacts still name the former owner. They are
+`.machine_readable/template-capability-gates.toml` (4 comment lines),
+`0-canon/TEMPLATE-APPLICABILITY-POLICY.adoc` (line 63) and
+`0-canon/rsr/SCAFFOLD-LIFECYCLE.adoc` (line 35). `canon.lock` pins each one by
+sha256, so changing any of them is a canon change: a PATCH bump, new hashes,
+and Gate A strict until the spine adopts.
+`1-formats/deed/mappings/rsr-criteria-to-praxis-deed.adoc` §7 already proposes
+PATCH 2.1.5 -> 2.1.6 for the criteria-deed release. That release may repoint the
+same gate table and SCAFFOLD-LIFECYCLE in the same commit. So there are two choices:
+
+. fold the rename into that release, so the spine adopts once; or
+. ship a rename-only PATCH 2.1.6 now, and move the criteria-deed release to 2.1.7.
+
+=== Next steps, in order
+
+. The owner chooses between the two options above.
+. A canon PR changes the three files, bumps `canon.lock`, and rewrites their sha256.
+  `standards_chora.deed` `:declares-against` follows.
+. rsr-template-repo follow-up, in one commit: re-vendor
+  `.machine_readable/template-capability-gates.toml` from that canon PR, and move
+  `(canon :gates-sha256 …)` and `:version` in `rsr-template-repo_chora.deed`, with
+  `:proposed-by "metadatastician/standards#<canon PR>"` (two-phase,
+  `1-formats/deed/vocabulary/canon.adoc`). Editing only the vendored copy
+  fails estate-rules and proven on the hash (seen 2026-11-30).
+. The canon PR merges once the spine has adopted it. A later commit drops
+  `:proposed-by`.
+. Separately: bring the template's `build/just/provision-lib.sh` in line with
+  the canon (`rsr-template-provision-lib-drift`).
+. Separately, owner decisions: `standards_chora.deed` `:gitlab` and `:bitbucket`
+  still read `hyperpolymath/standards`. Those are mirror coordinates; change them
+  only if the mirrors moved. The A2ML outreach drafts in `3-practice/outreach/`
+  link to `…/tree/main/a2ml`, which no longer exists.
+
 == Position 2026-11-30
 
 Thread: the `PWG-1` isolation rule (PROOF-POLICY §8.2) and its follow-ups.
