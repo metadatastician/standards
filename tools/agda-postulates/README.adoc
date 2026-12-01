@@ -117,9 +117,16 @@ contracts and loop invariants:
 | True exactly when `cp` is at most U+10FFFF and not a surrogate: the
   two numeric-entity refusals.
 
+| `digit_value(c, radix)`
+| `Some(v)` exactly when `c` is a digit of `radix` (logic `digit_model`,
+  `valid_digit`), with `v` its value; otherwise `None`.
+
 | `code_point(digits, radix)`
-| The value of a numeric entity's digits, or `None`; a loop invariant
-  keeps the accumulator at most U+10FFFF, so no arithmetic overflows.
+| `Some(v)` exactly when every byte is a digit of `radix` and the number
+  they spell (logic `digits_value`) is at most U+10FFFF, with `v` that
+  number; `None` names the first invalid digit or the first prefix above
+  U+10FFFF. A loop invariant keeps the accumulator at most U+10FFFF, so no
+  arithmetic overflows.
 
 | `pragma_spans(open, close)`
 | Each span pairs an opener with the first closer after it, no closer lies
@@ -131,11 +138,56 @@ The contracts are written as `cfg_attr(creusot, ...)`, so an ordinary build
 has no dependency and ignores them; `cargo creusot` (which sets
 `cfg(creusot)`, with `creusot-std` added as a path dependency) turns them on.
 
-*Creusot: NOT RUN.* The contracts have not been discharged. Installing
-Creusot's toolchain (a pinned nightly, OCaml and Why3 through opam, and the
-solvers) was not permitted in the container that wrote this port, so no
-Creusot result exists yet. Until one does, `src/core.rs` is a specification,
-not a proof, and nothing here may be called verified.
+*Creusot: proved by Creusot `eb2323e` on 2026-12-01*, against the
+`src/core.rs` of standards `227f8a2` plus the contract strengthening in this
+file's commit (`digit_model`, `valid_digit`, `digits_value` and the functional
+contracts of `digit_value` and `code_point`). Result: 7 of 7 modules
+proved (`selected`, `first_repeat`, `pragma_spans`, `is_scalar`,
+`digit_value`, `code_point`, and the termination of `digits_value`), 96
+proof leaves, discharged by Alt-Ergo (92) and Z3 (4).
+
+This is one Creusot witness at a pinned toolchain, run outside CI. It is not
+a receipt and does not set a Proof Witness Grade; nothing in CI re-runs it.
+
+[cols="1,3",options="header"]
+|===
+| Component | Pinned at
+
+| Creusot | `creusot-rs/creusot` `eb2323e`, as `cargo creusot`, with
+              `creusot-std` from that checkout
+| Rust | `nightly-2026-10-26`
+| Why3 | `git-05bf4ddf` (OCaml through opam)
+| why3find | `89dd8721`; configuration in `why3find.json`
+| Solvers | Alt-Ergo 2.6.4, Z3, CVC4 1.8, CVC5 1.4.1, Colibri2 0.7.1, as
+            Creusot's installer reports them
+|===
+
+*Mutation check.* Each mutant was proved again without the cache. Killed:
+`is_scalar` with `<` for `<=`; `selected` pushing every index;
+`first_repeat` returning `Some(a)`; `pragma_spans` resuming at `i = j`;
+`code_point` with its overflow bound off by one; `digit_value` with `+ 11`
+for `+ 10`; `code_point` without `+ d`. The last two survived the earlier,
+safety-only contracts, which is why `digit_value` and `code_point` now carry
+functional ones. One mutant survives and changes no behaviour: widening the
+hex letter range to `a..z`, whose extra values are at least 16 and are
+refused by the radix check.
+
+*Not covered by the contracts.* `pragma_spans` states soundness, order,
+disjointness and the unterminated opener; it does not state that no opener
+outside a span is skipped. `selected` and `first_repeat` are fully
+specified.
+
+*Re-running it.*
+
+. Add `creusot-std = { path = "<creusot>/creusot-std" }` under
+  `[dependencies]` in a local copy only; the committed manifest stays
+  dependency-free.
+. Prove the core alone: the shell's `#[derive(PartialEq)]` types need
+  `DeepModel`, so the 2026-12-01 run used a crate root holding only
+  `pub mod core;`.
+. Run `cargo creusot prove` from this directory. `why3find.json` is the
+  configuration `cargo creusot` requires; the caches it writes
+  (`.why3find/`, `why3find.proofs/`) are not committed.
 
 === ASSUMED boundary
 
@@ -149,12 +201,11 @@ under the pinned prover and the differential above.
 
 === Verus
 
-PENDING, not scoped. The same three functions are the natural target, but
-PROOF-POLICY §1.2 counts a second witness only if it is independent: Verus
-and Creusot both discharge through SMT solvers (Verus through Z3; Creusot
-through Why3, usually with Z3, CVC5 and Alt-Ergo), so a Verus proof that
-rests on the same solver as the Creusot one is not a second independent
-witness.
+PENDING, not scoped. The functions of `src/core.rs` are the natural target.
+The Creusot run above was discharged by Alt-Ergo for 92 of its 96 leaves and
+by Z3 for 4. A Verus proof rests on Z3; whether it would count as an
+independent second witness under PROOF-POLICY §1.2 is for that section to
+decide, and nothing here claims it.
 
 There is no `unsafe` and no FFI, so the Kani exception of §4.1 does not
 apply.
