@@ -552,12 +552,34 @@ the kernel behind it. A hosted service counts only if it reports its
 checker version, and that version is recorded on the receipt.
 +
 *Isolated* means that the checker ran in a container image pinned by its
-digest, and the receipt names that image (owner ruling 2026-11-16). A fresh CI
+digest, that the image ships the checker, and that the receipt names that
+image (owner rulings 2026-11-16, 2026-11-18 and 2026-11-30). A fresh CI
 runner on its own, with the prover pinned by package version or by checksum, is
-not isolated: the runner image underneath it changes without notice. Such a
-witness still counts toward `PWG-3`, `PWG-2i` and `PWG-2ii`. The reader of
-§8.5.1 derives `PWG-1` only when the current receipt of every counted witness
-names an image.
+not isolated: the runner image underneath it changes without notice. Nor is a
+base image pinned by digest (a distribution image such as `debian` or
+`ubuntu`) into which the checker is installed at run time, by package manager
+or from an archive checked by its SHA-256: what runs is still fetched when the
+job runs, so the digest does not fix the checker. Such a witness still counts
+toward `PWG-3`, `PWG-2i` and `PWG-2ii`.
++
+Which images ship a checker is decided by one list,
+`3-practice/proof-checker-images.json` (owner ruling 2026-11-30). Each entry
+names a prover, an image pinned by its digest, the checker the image ships,
+written as a receipt's `:checker` records it, and the evidence for it, such as
+a run that asserted the checker's version inside that image. The reader of
+§8.5.1, and the shared generator and git checker, which ask the reader,
+derive `PWG-1` only when the current receipt of every counted witness names
+an image and a checker that the list names together for that witness's
+prover, digest included. Another checker run inside a listed image, such as
+one installed at run time, does not count. A home repository pins the list
+by its SHA-256 with the other standards files. A receipt may name whatever
+digest-pinned image its checker ran in.
+An image the list does not name, such as a base image, is kept as a record of
+where the run happened, but it does not count. Without the list no image
+counts. An image joins the list through a pull request to standards that
+carries its evidence. Images that `hyperpolymath/prover-images` publishes
+join when they are built. A signed manifest published by that repository may
+later replace the entries kept here by hand.
 
 === 8.3 Foundational diversity is a tag, not a grade
 
@@ -700,8 +722,10 @@ prover-supplied postulates of §8.4, by name and binding;
 :inputs-sha256 … :state … (inputs-manifest …) (axioms …))` records, with a
 `:reason` on any that is not `current`;
 ** a receipt may carry `:image`, the image its checker ran in, as
-`NAME[:TAG]@sha256:<64 hex>`; a witness counts toward `PWG-1` only through a
-current receipt that has one (§8.2);
+`NAME[:TAG]@sha256:<64 hex>`. A witness counts toward `PWG-1` only through a
+current receipt whose `:image` and `:checker` the checker-image list
+(`3-practice/proof-checker-images.json`) names together for its prover,
+digest included (§8.2);
 * zero or more `(echo …)` records (§8.5.2).
 
 Every `current` receipt carries `:inputs-sha256`, `(inputs-manifest …)` and
