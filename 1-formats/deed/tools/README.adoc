@@ -69,6 +69,64 @@ arguments produce a nonzero exit and *no JSON*. The tool does not execute
 embedded commands. This is the shared parsing seam for the A2ML retirement
 campaign (#837 and PR #1343), not a substitute for the existing policy gates.
 
+`--ast-json --no-line-length FILE` skips only the 998-octet rule. It exists for
+`deed_fmt`, which must read the AST of a deed whose sole fault is a long line.
+
+== `deed_fmt.affine` — the minimal-reflow printer (phase 1)
+
+    affinescript compile --bun-esm -o out/deed_fmt.bun.js deed_fmt.affine
+    bun out/deed_fmt.bun.js [--check | --write] FILE...
+
+deed.abnf v1.3.0 limits a line to 998 octets. `deed_fmt` rewrites only the
+lines over that limit, and breaks them only at an existing run of spaces between
+tokens, where `token-sep` already admits a line-end, so the parse cannot change.
+It never breaks between a keyword and its value, before a field's `!`, after
+`'` or `(`, or before a trailing comment. The shallowest nesting level breaks
+first, packed greedily to 499 octets; a continuation line is indented two spaces
+per level from the line its `(` is on. It refuses, writing nothing, when one
+string, atom or comment cannot fit (the grammar has no string continuation).
+Before writing it checks, on every run, that the output lints (998-octet rule
+included), has the input's AST, keeps every comment and SPDX line in order, and
+is a fixpoint. Verdicts: `SAME`, `WOULD`, `FMT`, `FAIL`; exit 0, 1 (`--check`
+found a change, or any file failed) or 2 (usage).
+
+It is written in AffineScript because the No-JS ratchet admits no new
+hand-written JavaScript. The bundle is built into `out/`, which git ignores and
+the No-JS scan prunes. The tested JavaScript reference it reproduces is on
+branch `claude/deed-fmt-js-reference` and is not for merge.
+
+Tests: `deed_fmt_test.affine` (the golden wrap of `fixtures/fmt/`, minimal
+change, CRLF, break points, refusals, UTF-8 octets, the CLI's verdicts and exit
+codes, and a squash fuzz over every valid deed in this repository):
+
+    affinescript compile --bun-esm -o out/deed_fmt_test.bun.js deed_fmt_test.affine
+    bun out/deed_fmt_test.bun.js
+
+A failed assertion stops the run with its message and exit 1. (On the Bun
+target a `catch` cannot read a panic's message, and `stdlib/testing.affine`
+keeps `TestCase` private, so the suite does not collect failures.)
+
+Dependencies sit behind one function each, to be swapped when the sibling
+AffineScript work lands: `octets` (UTF-8 length, counted from UTF-16 code units
+until the octet builtin exists), `lint_ast` (runs `deed_lint.js --ast-json` on a
+copy in a `mktemp -d` directory, under the input's basename, since the linter
+dispatches on it) and `linter_path` (`$DEED_LINT`, else `../deed_lint.js` from
+the bundle in `out/`).
+
+Deviations from the reference:
+
+* `format` takes a file name; the reference also accepted none, which skipped
+  the filename dispatch. The CLI always has one, so its behaviour is unchanged.
+* A missing or unreadable file reports `not a readable file`. The reference
+  printed the host's error with a stray `line N:` from the JavaScript runtime.
+  Exit status is 1 in both.
+* The usage line names `deed_fmt`, not `deed_fmt.js`.
+* The squash fuzz finds files with `find(1)`, pruning `.git`, `node_modules`
+  and `invalid` as the reference's walk did.
+
+Phase 1 only. A full canonical form, a string-gap grammar proposal and a formal
+round-trip proof are separate later work.
+
 == `deed_lint.js --mustfile-json` — the Mustfile check profile
 
     bun deed_lint.js --mustfile-json path/to/must_praxis.deed

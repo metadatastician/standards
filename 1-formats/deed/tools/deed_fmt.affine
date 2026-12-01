@@ -1,0 +1,727 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// deed_fmt: the minimal-reflow printer for DEED (deed.abnf v2.0.0).
+//
+// Usage: deed_fmt [--check | --write] FILE...
+//   (no flag)  print each file's verdict: SAME, WOULD (would change) or FAIL
+//   --check    as above, but exit 1 if any file would change or fails (for CI)
+//   --write    rewrite each file that needs it, in place
+//
+// Build and run (the bundle goes to out/, which the No-JS scan prunes and git
+// never tracks):
+//   affinescript compile --bun-esm -o 1-formats/deed/tools/out/deed_fmt.bun.js \
+//     1-formats/deed/tools/deed_fmt.affine
+//   bun 1-formats/deed/tools/out/deed_fmt.bun.js --check FILE...
+//
+// This is a port of the tested JavaScript reference on branch
+// claude/deed-fmt-js-reference (deed_fmt.js). Its behaviour is reproduced
+// exactly; the deviations are listed in README.adoc.
+//
+// Three dependencies sit behind one small function each, so that the sibling
+// threads can replace them without touching the printer:
+//   * octets        UTF-8 length of a string (affinescript claude/unicode-octets)
+//   * lint_ast      the linter's AST of a text (deed_lint.js --ast-json)
+//   * the host I/O externs below (affinescript claude/bun-host-io)
+
+module deed_fmt;
+
+use prelude::{ Option, Some, None, Result, Ok, Err };
+use Bun::{ RunResult, bun_run_capture, bun_env_get, bun_stdout_write, bun_stderr_write, bun_exit };
+
+extern fn readTextFile(path: String) -> String;
+extern fn writeTextFile(path: String, content: String) -> Int;
+extern fn removePath(path: String) -> Int;
+extern fn pathExists(path: String) -> Bool;
+extern fn statIsFile(path: String) -> Bool;
+extern fn args() -> [String];
+extern fn importMetaUrl() -> String;
+extern fn arrayPush<T>(xs: [T], x: T) -> [T];
+
+const DOC: String = "deed-fmt — fit every line of a deed within 998 octets, changing nothing else.
+
+Usage: deed_fmt [--check | --write] FILE...
+  (no flag)  print each file's verdict: SAME, WOULD (would change) or FAIL
+  --check    as above, but exit 1 if any file would change or fails (for CI)
+  --write    rewrite each file that needs it, in place
+
+What it does. Only a physical line longer than MAX_LINE_OCTETS (998, deed.abnf
+v1.3.0) is rewritten; every other byte of the file is kept. Such a line is
+broken only at an existing run of spaces between two tokens, where token-sep
+already admits a line-end, so the parse cannot change. It never breaks between
+a keyword and its value, before a field's \"!\", after \"'\" or \"(\", or before a
+trailing comment. The shallowest nesting level is broken first, packed
+greedily to SOFT_WIDTH (499 octets); a continuation line is indented two
+spaces per nesting level from the line its opening \"(\" is on. With these
+settings the 1159-octet line the estate template once carried comes out
+byte-identical to the template's own hand wrap (rsr-template-repo #356).
+
+What it refuses. A file that is not a deed except for line length, and a line
+that cannot fit because one string, atom or comment alone is too long (the
+grammar has no way to continue a string across lines). Nothing is written then.
+
+Its contract, checked on every run before anything is written: the output
+passes deed_lint.js (including the 998-octet rule), parses to the same AST as
+the input, keeps every comment and SPDX line unchanged and in order, and is a
+fixpoint: formatting it again changes nothing. Any failure: exit 1, no output.
+
+This is phase 1. A full canonical form (one layout for every deed) is a later
+phase, behind its own flag; this tool deliberately changes as little as it can.";
+
+/// deed.abnf v1.3.0: the longest a physical line may be, in octets.
+pub const MAX_LINE_OCTETS: Int = 998;
+
+/// The width a reflowed line is packed to; lines are only reflowed past MAX_LINE_OCTETS.
+pub const SOFT_WIDTH: Int = 499;
+
+// ============================================================================
+// Dependency 1: UTF-8 octets
+// ============================================================================
+
+/// The UTF-8 length of `s`, as TextEncoder would encode it.
+///
+/// Today `len` on the Bun target counts UTF-16 code units, so this walks the
+/// code units: a surrogate pair is one 4-octet code point, and a lone
+/// surrogate is encoded as U+FFFD (3 octets), exactly as TextEncoder does.
+/// Replace the body with the octet builtin once claude/unicode-octets lands.
+pub fn octets(s: String) -> Int {
+  let n = len(s);
+  let mut total = 0;
+  let mut i = 0;
+  while i < n {
+    let u = string_char_code_at(s, i);
+    if u < 128 {
+      total = total + 1;
+      i = i + 1;
+    } else if u < 2048 {
+      total = total + 2;
+      i = i + 1;
+    } else if u >= 55296 && u <= 56319 {
+      let lo = string_char_code_at(s, i + 1);
+      if lo >= 56320 && lo <= 57343 {
+        total = total + 4;
+        i = i + 2;
+      } else {
+        total = total + 3;
+        i = i + 1;
+      }
+    } else {
+      total = total + 3;
+      i = i + 1;
+    }
+  }
+  total
+}
+
+// ============================================================================
+// Tokens
+// ============================================================================
+
+/// A token kind. Hdr is an SPDX header line; Atom is every other token
+/// (keywords, symbols, integers, #-forms, the bang "!").
+pub type Kind = Hdr | Nl | Ws | Cmt | Str | Lp | Rp | Q | Atom
+
+/// A token: its kind, its text, the text's octets, its paren depth, and (for a
+/// Ws token) the indices of the nearest significant tokens around it, or -1.
+pub type Tok = { k: Kind, s: String, o: Int, depth: Int, prev: Int, next: Int }
+
+fn tok(k: Kind, s: String) -> Tok {
+  #{ k: k, s: s, o: octets(s), depth: 0, prev: -1, next: -1 }
+}
+
+/// Is `k` a token that is not part of the parse (space, line-end, comment)?
+fn trivia(k: Kind) -> Bool {
+  match k { Ws => true, Nl => true, Cmt => true, Hdr => true, _ => false }
+}
+
+/// Is code unit `c` one that ends an atom?
+fn atom_end(c: Int) -> Bool {
+  c == 32 || c == 10 || c == 13 || c == 40 || c == 41 || c == 59 || c == 34 || c == 39
+}
+
+/// Lossless tokenizer for a deed that is valid apart from line length: the
+/// tokens' texts concatenate back to the input exactly.
+pub fn tokenize(text: String) -> Result<[Tok], String> {
+  let n = len(text);
+  let mut toks: [Tok] = [];
+  let mut i = 0;
+  let mut header = true;
+  while header {
+    if string_sub(text, i, 8) == ";; SPDX-" {
+      let mut eol = i;
+      while eol < n && string_char_code_at(text, eol) != 10 { eol = eol + 1; }
+      if eol >= n { return Err("SPDX header line has no line-end"); }
+      toks = arrayPush(toks, tok(Hdr, string_sub(text, i, eol - i)));
+      toks = arrayPush(toks, tok(Nl, "\n"));
+      i = eol + 1;
+    } else {
+      header = false;
+    }
+  }
+  while i < n {
+    let c = string_char_code_at(text, i);
+    let st = i;
+    if c == 32 {
+      while i < n && string_char_code_at(text, i) == 32 { i = i + 1; }
+      toks = arrayPush(toks, tok(Ws, string_sub(text, st, i - st)));
+    } else if c == 10 {
+      i = i + 1;
+      toks = arrayPush(toks, tok(Nl, "\n"));
+    } else if c == 13 {
+      i = i + 2;
+      toks = arrayPush(toks, tok(Nl, "\r\n"));
+    } else if c == 59 {
+      while i < n && string_char_code_at(text, i) != 10 && string_char_code_at(text, i) != 13 { i = i + 1; }
+      toks = arrayPush(toks, tok(Cmt, string_sub(text, st, i - st)));
+    } else if c == 34 {
+      i = i + 1;
+      while i < n && string_char_code_at(text, i) != 34 {
+        i = i + (if string_char_code_at(text, i) == 92 { 2 } else { 1 });
+      }
+      i = i + 1;
+      toks = arrayPush(toks, tok(Str, string_sub(text, st, i - st)));
+    } else if c == 40 {
+      i = i + 1;
+      toks = arrayPush(toks, tok(Lp, "("));
+    } else if c == 41 {
+      i = i + 1;
+      toks = arrayPush(toks, tok(Rp, ")"));
+    } else if c == 39 {
+      i = i + 1;
+      toks = arrayPush(toks, tok(Q, "'"));
+    } else {
+      while i < n && !atom_end(string_char_code_at(text, i)) { i = i + 1; }
+      toks = arrayPush(toks, tok(Atom, string_sub(text, st, i - st)));
+    }
+  }
+  Ok(toks)
+}
+
+/// Give every token its paren depth, and every Ws token its neighbours.
+fn annotate(toks: [Tok]) -> [Tok] {
+  let n = len(toks);
+  let mut prevs: [Int] = [];
+  let mut depths: [Int] = [];
+  let mut depth = 0;
+  let mut prev = -1;
+  let mut j = 0;
+  while j < n {
+    let t = toks[j];
+    if t.k == Rp { depth = depth - 1; }
+    depths = arrayPush(depths, depth);
+    if t.k == Lp { depth = depth + 1; }
+    prevs = arrayPush(prevs, prev);
+    if !trivia(t.k) { prev = j; }
+    j = j + 1;
+  }
+  let mut nexts: [Int] = [];
+  let mut next = -1;
+  let mut m = n - 1;
+  while m >= 0 {
+    nexts = arrayPush(nexts, next);
+    if toks[m].k != Ws { next = m; }
+    m = m - 1;
+  }
+  let mut out: [Tok] = [];
+  let mut k = 0;
+  while k < n {
+    let t = toks[k];
+    let ws = t.k == Ws;
+    let a: Tok = #{ k: t.k, s: t.s, o: t.o, depth: depths[k],
+                    prev: if ws { prevs[k] } else { -1 },
+                    next: if ws { nexts[n - 1 - k] } else { -1 } };
+    out = arrayPush(out, a);
+    k = k + 1;
+  }
+  out
+}
+
+/// May this run of spaces become a line-end? Always legal (token-sep); these
+/// are the tasteful ones.
+fn breakable(toks: [Tok], t: Tok) -> Bool {
+  if t.prev < 0 || t.next < 0 {
+    false
+  } else {
+    let p = toks[t.prev];
+    let x = toks[t.next];
+    // trailing space, before ")", before a trailing comment
+    if x.k == Nl || x.k == Rp || x.k == Cmt { false }
+    // keep a field's bang with it
+    else if x.k == Atom && x.s == "!" { false }
+    // a keyword and its value
+    else if p.k == Atom && string_sub(p.s, 0, 1) == ":" { false }
+    else if p.k == Q || p.k == Lp { false }
+    else { true }
+  }
+}
+
+// ============================================================================
+// Rendering
+// ============================================================================
+
+/// A "(" still open: the indent of the line it is on and its nesting level
+/// counted from that line's first token.
+pub type Open = { lp: Int, line_indent: Int, rel: Int }
+
+/// One output line: its text, its tokens, and for each token the indent a
+/// break there would take (meaningful for Ws tokens only).
+pub type Seg = { text: String, toks: [Int], here: [Int] }
+
+/// A rendered physical line and the parens left open after it.
+pub type Render = { segs: [Seg], stack: [Open] }
+
+/// The indent of a continuation line at `depth`: the enclosing paren's line
+/// indent plus two spaces per level it sits from that line's start.
+fn indent_for(stack: [Open], depth: Int) -> Int {
+  if depth >= 1 && depth <= len(stack) {
+    let op = stack[depth - 1];
+    op.line_indent + 2 * op.rel
+  } else {
+    0
+  }
+}
+
+fn spaces(n: Int) -> String {
+  let mut s = "";
+  let mut i = 0;
+  while i < n { s = s ++ " "; i = i + 1; }
+  s
+}
+
+fn seg(text: String, ts: [Int], here: [Int]) -> Seg {
+  #{ text: text, toks: ts, here: here }
+}
+
+/// Render one physical line, turning the Ws tokens marked in `brk` into
+/// line-ends. A continuation line is indented by the paren enclosing the break.
+fn render_line(toks: [Tok], idxs: [Int], brk: [Bool], start: [Open]) -> Render {
+  let mut stack = start;
+  let mut first = -1;
+  for j in idxs { if first < 0 && toks[j].k != Ws { first = j; } }
+  let mut line_indent = if len(idxs) > 0 && toks[idxs[0]].k == Ws { len(toks[idxs[0]].s) } else { 0 };
+  // A ")" carries the depth after it closes; the line still starts inside that paren.
+  let mut line_base = if first < 0 { 0 } else if toks[first].k == Rp { toks[first].depth + 1 } else { toks[first].depth };
+  let mut segs: [Seg] = [];
+  let mut text = "";
+  let mut cur: [Int] = [];
+  let mut here: [Int] = [];
+  for j in idxs {
+    let t = toks[j];
+    if t.k == Ws && brk[j] {
+      let ind = indent_for(stack, t.depth);
+      segs = arrayPush(segs, seg(text, cur, here));
+      text = spaces(ind);
+      cur = [];
+      here = [];
+      line_indent = ind;
+      line_base = t.depth;
+    } else {
+      if t.k == Lp {
+        let rel = if t.depth - line_base + 1 > 1 { t.depth - line_base + 1 } else { 1 };
+        let op: Open = #{ lp: j, line_indent: line_indent, rel: rel };
+        stack = stack ++ [op];
+      } else if t.k == Rp && len(stack) > 0 {
+        stack = slice(stack, 0, len(stack) - 1);
+      }
+      text = text ++ t.s;
+      cur = arrayPush(cur, j);
+      here = arrayPush(here, if t.k == Ws { indent_for(stack, t.depth) } else { 0 });
+    }
+  }
+  segs = arrayPush(segs, seg(text, cur, here));
+  #{ segs: segs, stack: stack }
+}
+
+fn kind_name(k: Kind) -> String {
+  match k { Str => "string", Cmt => "comment", _ => "token" }
+}
+
+/// Choose the breaks for one over-long physical line: the shallowest
+/// breakable level of the first line still too long is packed greedily to
+/// SOFT_WIDTH, until every line fits.
+fn reflow_line(toks: [Tok], idxs: [Int], start: [Open], line_no: Int) -> Result<[Bool], String> {
+  let mut brk: [Bool] = [];
+  for t in toks { brk = arrayPush(brk, false); }
+  let mut guard = 0;
+  while guard < 1024 {
+    let r = render_line(toks, idxs, brk, start);
+    let mut at = -1;
+    let mut s = 0;
+    while s < len(r.segs) {
+      if at < 0 && octets(r.segs[s].text) > MAX_LINE_OCTETS { at = s; }
+      s = s + 1;
+    }
+    if at < 0 { return Ok(brk); }
+    let l = r.segs[at];
+    let seq = l.toks;
+    let mut cands: [Int] = [];
+    for j in seq {
+      if j != idxs[0] && toks[j].k == Ws && breakable(toks, toks[j]) { cands = arrayPush(cands, j); }
+    }
+    if len(cands) == 0 {
+      let mut big = -1;
+      for j in seq {
+        if toks[j].k != Ws && (big < 0 || toks[j].o > toks[big].o) { big = j; }
+      }
+      return Err("line " ++ int_to_string(line_no) ++ ": cannot fit within " ++ int_to_string(MAX_LINE_OCTETS) ++
+                 " octets: a " ++ kind_name(toks[big].k) ++ " of " ++ int_to_string(toks[big].o) ++
+                 " octets has no break point (deed.abnf has no string continuation)");
+    }
+    // Pack the whole output line greedily at the shallowest breakable level.
+    let mut d = toks[cands[0]].depth;
+    for j in cands { if toks[j].depth < d { d = toks[j].depth; } }
+    let mut level: [Bool] = [];
+    for k in seq { level = arrayPush(level, false); }
+    let mut k = 0;
+    while k < len(seq) {
+      let j = seq[k];
+      if toks[j].k == Ws && toks[j].depth == d && j != idxs[0] && breakable(toks, toks[j]) { level[k] = true; }
+      k = k + 1;
+    }
+    let mut width = if at == 0 { 0 } else { len(l.text) - len(trim_start(l.text)) };
+    let mut content = false;
+    let mut added = 0;
+    k = 0;
+    while k < len(seq) {
+      let j = seq[k];
+      let mut chunk = 0;
+      let mut m = k + 1;
+      while m < len(seq) && !level[m] { chunk = chunk + toks[seq[m]].o; m = m + 1; }
+      if level[k] && content && width + toks[j].o + chunk > SOFT_WIDTH {
+        brk[j] = true;
+        added = added + 1;
+        width = l.here[k];
+      } else {
+        width = width + toks[j].o;
+        if toks[j].k != Ws { content = true; }
+      }
+      k = k + 1;
+    }
+    if added == 0 {
+      // Every chunk already fits SOFT_WIDTH together, yet the line is too long: break them all.
+      k = 0;
+      while k < len(seq) {
+        if level[k] { brk[seq[k]] = true; }
+        k = k + 1;
+      }
+    }
+    guard = guard + 1;
+  }
+  Err("line " ++ int_to_string(line_no) ++ ": reflow did not converge")
+}
+
+/// The text with its leading spaces removed.
+fn trim_start(s: String) -> String {
+  let mut i = 0;
+  while i < len(s) && string_char_code_at(s, i) == 32 { i = i + 1; }
+  string_sub(s, i, len(s) - i)
+}
+
+fn concat_all(toks: [Tok]) -> String {
+  let mut parts: [String] = [];
+  for t in toks { parts = arrayPush(parts, t.s); }
+  join_strings(parts, "")
+}
+
+/// Join strings with a separator (one pass, no quadratic concatenation).
+fn join_strings(parts: [String], sep: String) -> String {
+  let mut out = "";
+  let mut i = 0;
+  while i < len(parts) {
+    out = if i == 0 { parts[i] } else { out ++ sep ++ parts[i] };
+    i = i + 1;
+  }
+  out
+}
+
+/// Reflow the over-long lines of a deed. No checks: use format() unless you
+/// are testing.
+pub fn reflow(text: String) -> Result<String, String> {
+  match tokenize(text) {
+    Err(m) => Err(m),
+    Ok(raw) => {
+      if concat_all(raw) != text {
+        return Err("internal: tokenizer is not lossless on this input");
+      }
+      let toks = annotate(raw);
+      let mut none: [Bool] = [];
+      let mut lines: [[Int]] = [];
+      let mut nls: [String] = [];
+      let mut cur: [Int] = [];
+      let mut j = 0;
+      while j < len(toks) {
+        none = arrayPush(none, false);
+        if toks[j].k == Nl {
+          lines = arrayPush(lines, cur);
+          nls = arrayPush(nls, toks[j].s);
+          cur = [];
+        } else {
+          cur = arrayPush(cur, j);
+        }
+        j = j + 1;
+      }
+      lines = arrayPush(lines, cur);
+      let mut stack: [Open] = [];
+      let mut out: [String] = [];
+      let mut li = 0;
+      while li < len(lines) {
+        let idxs = lines[li];
+        let mut raw_octets = 0;
+        for k in idxs { raw_octets = raw_octets + toks[k].o; }
+        let chosen = if raw_octets > MAX_LINE_OCTETS { reflow_line(toks, idxs, stack, li + 1) } else { Ok(none) };
+        match chosen {
+          Err(m) => { return Err(m); },
+          Ok(brk) => {
+            let r = render_line(toks, idxs, brk, stack);
+            stack = r.stack;
+            let le = if li < len(nls) { nls[li] } else { "" };
+            let mut texts: [String] = [];
+            for sg in r.segs { texts = arrayPush(texts, sg.text); }
+            out = arrayPush(out, join_strings(texts, if le == "" { "\n" } else { le }) ++ le);
+          }
+        }
+        li = li + 1;
+      }
+      Ok(join_strings(out, ""))
+    }
+  }
+}
+
+// ============================================================================
+// Dependency 2: the linter
+// ============================================================================
+
+/// Why format() refused: the input is not a deed apart from line length (or
+/// the output failed the linter), or the printer could not or would not.
+pub type Fail = Lint(String) | Fmt(String)
+
+/// The message the CLI prints after "FAIL  FILE: ".
+pub fn fail_message(f: Fail) -> String {
+  match f { Lint(m) => m, Fmt(m) => m }
+}
+
+/// Decode a file: URL path (ASCII percent-escapes only; anything else fails loudly).
+fn url_path(url: String) -> Option<String> {
+  if string_sub(url, 0, 7) != "file://" { return None; }
+  let s = string_sub(url, 7, len(url) - 7);
+  let mut out = "";
+  let mut i = 0;
+  while i < len(s) {
+    let c = string_char_code_at(s, i);
+    if c == 37 {
+      match parse_hex2(string_sub(s, i + 1, 2)) {
+        Some(v) => { if v >= 128 { return None; } out = out ++ string_from_char_code(v); i = i + 3; },
+        None => { return None; }
+      }
+    } else {
+      out = out ++ string_sub(s, i, 1);
+      i = i + 1;
+    }
+  }
+  Some(out)
+}
+
+fn hex_digit(c: Int) -> Int {
+  if c >= 48 && c <= 57 { c - 48 }
+  else if c >= 65 && c <= 70 { c - 55 }
+  else if c >= 97 && c <= 102 { c - 87 }
+  else { -1 }
+}
+
+fn parse_hex2(s: String) -> Option<Int> {
+  if len(s) != 2 { None } else {
+    let a = hex_digit(string_char_code_at(s, 0));
+    let b = hex_digit(string_char_code_at(s, 1));
+    if a < 0 || b < 0 { None } else { Some(a * 16 + b) }
+  }
+}
+
+fn dirname(p: String) -> String {
+  let mut i = len(p) - 1;
+  while i >= 0 && string_char_code_at(p, i) != 47 { i = i - 1; }
+  if i <= 0 { "/" } else { string_sub(p, 0, i) }
+}
+
+pub fn basename(p: String) -> String {
+  let mut i = len(p) - 1;
+  while i >= 0 && string_char_code_at(p, i) != 47 { i = i - 1; }
+  string_sub(p, i + 1, len(p) - i - 1)
+}
+
+/// Where deed_lint.js is: $DEED_LINT, else beside this tool's source. The
+/// compiled bundle lives in out/ next to the source, so that is "..".
+pub fn linter_path() -> Result<String, String> {
+  match bun_env_get("DEED_LINT") {
+    Some(p) => Ok(p),
+    None => match url_path(importMetaUrl()) {
+      Some(p) => Ok(dirname(dirname(p)) ++ "/deed_lint.js"),
+      None => Err("cannot locate deed_lint.js from " ++ importMetaUrl() ++ "; set DEED_LINT")
+    }
+  }
+}
+
+/// A private directory for the linter's copies, made by mktemp(1).
+fn make_workdir() -> Result<String, String> {
+  let r = bun_run_capture("mktemp", ["-d", "-t", "deed_fmt.XXXXXXXX"], None);
+  if r.status != 0 { Err("internal: mktemp failed: " ++ trim(r.stderr)) } else { Ok(trim(r.stdout)) }
+}
+
+fn drop_workdir(dir: String) -> () {
+  let r = bun_run_capture("rmdir", [dir], None);
+  if r.status != 0 { bun_stderr_write("deed_fmt: could not remove " ++ dir ++ ": " ++ r.stderr); }
+}
+
+/// The linter's verdict on `text` as the file `name`: the AST as JSON, or the
+/// linter's message ("line N: ..."). `line_length` false skips only the
+/// 998-octet rule. The linter reads a file and dispatches on its basename, so
+/// the text is written to `dir`/<basename of name> and removed afterwards.
+pub fn lint_ast(dir: String, text: String, name: String, line_length: Bool) -> Result<String, Fail> {
+  match linter_path() {
+    Err(m) => Err(Fmt("internal: " ++ m)),
+    Ok(lint) => {
+      let path = dir ++ "/" ++ basename(name);
+      writeTextFile(path, text);
+      let flags = if line_length { ["--ast-json", path] } else { ["--ast-json", "--no-line-length", path] };
+      let r = bun_run_capture("bun", [lint] ++ flags, None);
+      removePath(path);
+      if r.status == 0 {
+        Ok(r.stdout)
+      } else {
+        let prefix = "FAIL " ++ path ++ ": ";
+        let at = string_find(r.stderr, prefix);
+        if r.status == 1 && at >= 0 {
+          let rest = string_sub(r.stderr, at + len(prefix), len(r.stderr));
+          let eol = string_find(rest, "\n");
+          Err(Lint(if eol >= 0 { string_sub(rest, 0, eol) } else { rest }))
+        } else {
+          Err(Fmt("internal: deed_lint.js exited " ++ int_to_string(r.status) ++ ": " ++ trim(r.stderr)))
+        }
+      }
+    }
+  }
+}
+
+// ============================================================================
+// The contract
+// ============================================================================
+
+/// The comments and SPDX header lines of a text, in order.
+pub fn comments_of(text: String) -> [String] {
+  match tokenize(text) {
+    Err(m) => [],
+    Ok(toks) => {
+      let mut out: [String] = [];
+      for t in toks { if t.k == Cmt || t.k == Hdr { out = arrayPush(out, t.s); } }
+      out
+    }
+  }
+}
+
+fn same_strings(a: [String], b: [String]) -> Bool {
+  if len(a) != len(b) { false } else {
+    let mut same = true;
+    let mut i = 0;
+    while i < len(a) { if a[i] != b[i] { same = false; } i = i + 1; }
+    same
+  }
+}
+
+/// format() with the linter's working directory given.
+pub fn format_in(dir: String, text: String, name: String) -> Result<String, Fail> {
+  match lint_ast(dir, text, name, false) {
+    Err(e) => Err(e),
+    Ok(before) => match reflow(text) {
+      Err(m) => Err(Fmt(m)),
+      Ok(out) => match lint_ast(dir, out, name, true) {
+        Err(e) => Err(e),
+        Ok(after) => {
+          if after != before {
+            Err(Fmt("internal: the reflow changed the AST"))
+          } else if !same_strings(comments_of(text), comments_of(out)) {
+            Err(Fmt("internal: the reflow changed a comment"))
+          } else {
+            match reflow(out) {
+              Ok(again) => if again == out { Ok(out) } else { Err(Fmt("internal: the reflow is not idempotent")) },
+              Err(m) => Err(Fmt("internal: the reflow is not idempotent"))
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+/// Format a deed and prove the result on the spot: it lints (998-octet rule
+/// included), has the input's AST and comments, and is a fixpoint. `name` is
+/// the file name the linter dispatches on (only its basename is used).
+pub fn format(text: String, name: String) -> Result<String, Fail> {
+  match make_workdir() {
+    Err(m) => Err(Fmt(m)),
+    Ok(dir) => {
+      let r = format_in(dir, text, name);
+      drop_workdir(dir);
+      r
+    }
+  }
+}
+
+// ============================================================================
+// The command line
+// ============================================================================
+
+fn has(xs: [String], x: String) -> Bool {
+  let mut found = false;
+  for y in xs { if y == x { found = true; } }
+  found
+}
+
+fn say(line: String) -> () { bun_stdout_write(line ++ "\n"); }
+
+/// Run the CLI on `argv` and return the exit status.
+pub fn run(argv: [String]) -> Int {
+  if len(argv) == 0 || has(argv, "-h") || has(argv, "--help") {
+    say(DOC);
+    return if len(argv) == 0 { 2 } else { 0 };
+  }
+  let write = has(argv, "--write");
+  let check = has(argv, "--check");
+  let mut files: [String] = [];
+  let mut unknown = 0;
+  for a in argv {
+    if string_sub(a, 0, 2) != "--" { files = arrayPush(files, a); }
+    else if a != "--write" && a != "--check" { unknown = unknown + 1; }
+  }
+  if unknown > 0 || (write && check) || len(files) == 0 {
+    bun_stderr_write("usage: deed_fmt [--check | --write] FILE...\n");
+    return 2;
+  }
+  match make_workdir() {
+    Err(m) => { bun_stderr_write("deed_fmt: " ++ m ++ "\n"); 1 },
+    Ok(dir) => {
+      let mut bad = 0;
+      for f in files {
+        if !pathExists(f) || !statIsFile(f) {
+          bad = bad + 1;
+          say("FAIL  " ++ f ++ ": not a readable file");
+        } else {
+          let text = readTextFile(f);
+          match format_in(dir, text, f) {
+            Err(e) => { bad = bad + 1; say("FAIL  " ++ f ++ ": " ++ fail_message(e)); },
+            Ok(out) => {
+              if out == text { say("SAME  " ++ f); }
+              else if write { writeTextFile(f, out); say("FMT   " ++ f); }
+              else { say("WOULD " ++ f); if check { bad = bad + 1; } }
+            }
+          }
+        }
+      }
+      drop_workdir(dir);
+      if bad > 0 { 1 } else { 0 }
+    }
+  }
+}
+
+pub fn main() -> Int {
+  let status = run(args());
+  bun_exit(status);
+  status
+}
