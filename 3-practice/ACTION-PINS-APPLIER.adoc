@@ -86,7 +86,10 @@ reusable workflow twice, nothing re-attested it, and the required
 
 The first-party reusable pass moves nothing it cannot justify. A pin whose
 default-branch head is not `ahead` of it on the compare API (another branch, or
-a rewritten history) is reported `diverged`. A workflow file missing at the head
+a rewritten history) is reported `diverged`. The commit written is also proven an
+ancestor of the branch by the estate's one ancestry assertion,
+`scripts/lib/pin-ancestry.sh` (owner rulings D5c, D19a); an unproved or
+indeterminate answer is reported `unresolved`. A workflow file missing at the head
 is reported `path-missing`. An unreadable head is reported `unresolved`. A line
 with anything after the ref is not read. Holds apply as for third-party pins.
 `BUMP_FIRST_PARTY_REUSABLE=0` turns the pass off, and `REUSABLE_EXCLUDE` names
@@ -139,13 +142,15 @@ The tests are offline. `scripts/tests/bump-action-pins-test.sh` covers the
 reusable pass: the move, the quoted form, `.yaml`, `current`/`identical`,
 `diverged`, `path-missing`, `held`, the standards exclusion in either owner and
 any case, commented and trailing lines, one lookup per repository, idempotence,
-the off switch and `unresolved`. `scripts/tests/post-pin-bump-hook-test.sh`
+the off switch, `unresolved`, and an ancestry refusal from `pin-ancestry.sh`. `scripts/tests/post-pin-bump-hook-test.sh`
 covers review items: a refused hook, a timed-out hook, a label failure, a forged
 status, a stale head, a mismatched result row, `DRY_RUN`, and a hook that did
 re-attest.
 
 An empirical replay was run on 2026-12-01 against real gitbot-fleet history, with
-`gh` stubbed only for the head lookup. Each case ran the new
+`gh` stubbed only for the head lookup. The D5c assertion was answered from
+`git merge-base --is-ancestor` on a full clone of hypatia, because this sandbox's
+API could not read hypatia; with no answer at all the pass refused (`unresolved`). Each case ran the new
 `bump-action-pins.sh` and then gitbot-fleet's own `scripts/post-pin-bump.sh` in
 fetch mode, with the current hook tooling laid over the old tree.
 

@@ -104,10 +104,10 @@ cat > "$WORK/gh" <<STUB
 #!/usr/bin/env bash
 echo "\$*" >> "\$GH_LOG"
 case "\$2" in
-  repos/hyperpolymath/hyp|repos/hyperpolymath/div|repos/hyperpolymath/gone|repos/hyperpolymath/same|repos/hyperpolymath/heldrepo) echo main ;;
-  repos/hyperpolymath/hyp/commits/main|repos/hyperpolymath/div/commits/main|repos/hyperpolymath/gone/commits/main|repos/hyperpolymath/heldrepo/commits/main) echo $B ;;
+  repos/hyperpolymath/hyp|repos/hyperpolymath/div|repos/hyperpolymath/gone|repos/hyperpolymath/same|repos/hyperpolymath/heldrepo|repos/hyperpolymath/unanc) echo main ;;
+  repos/hyperpolymath/hyp/commits/main|repos/hyperpolymath/div/commits/main|repos/hyperpolymath/gone/commits/main|repos/hyperpolymath/heldrepo/commits/main|repos/hyperpolymath/unanc/commits/main) echo $B ;;
   repos/hyperpolymath/same/commits/main) echo $A ;;
-  repos/hyperpolymath/hyp/compare/$A...$B|repos/hyperpolymath/gone/compare/$A...$B) echo ahead ;;
+  repos/hyperpolymath/hyp/compare/$A...$B|repos/hyperpolymath/gone/compare/$A...$B|repos/hyperpolymath/unanc/compare/$A...$B) echo ahead ;;
   repos/hyperpolymath/hyp/compare/$C...$B) echo identical ;;
   repos/hyperpolymath/div/compare/$A...$B) echo diverged ;;
   "repos/hyperpolymath/hyp/contents/.github/workflows/check.yml?ref=$B"|"repos/hyperpolymath/hyp/contents/.github/workflows/other.yaml?ref=$B") echo file ;;
@@ -115,6 +115,18 @@ case "\$2" in
 esac
 STUB
 chmod +x "$WORK/gh"; : > "$GH_LOG"
+# pin-ancestry.sh asks the compare API over curl: <new>...<branch> must be identical or ahead.
+mkdir -p "$WORK/bin"
+cat > "$WORK/bin/curl" <<STUB
+#!/usr/bin/env bash
+echo "curl \$*" >> "\$GH_LOG"
+case "\$*" in
+  *repos/hyperpolymath/unanc/compare/*) echo '{"status": "diverged"}' ;;
+  *repos/hyperpolymath/*/compare/$B...main*) echo '{"status": "identical", "files": [{"status": "modified"}]}' ;;
+  *) exit 22 ;;
+esac
+STUB
+chmod +x "$WORK/bin/curl"; export PATH="$WORK/bin:$PATH" GH_TOKEN=test-token
 echo 'hyperpolymath/heldrepo' >> "$WORK/holds"
 R="$WORK/reuse"; mkdir -p "$R/.github/workflows"
 cat > "$R/.github/workflows/a.yml" <<YML
@@ -131,6 +143,8 @@ jobs:
     uses: hyperpolymath/div/.github/workflows/check.yml@$A
   gone:
     uses: hyperpolymath/gone/.github/workflows/check.yml@$A
+  unanc:
+    uses: hyperpolymath/unanc/.github/workflows/check.yml@$A
   same:
     uses: hyperpolymath/same/.github/workflows/check.yml@$A
   std:
@@ -160,6 +174,8 @@ expect "…and is left alone" 1 "$(grep -c "check.yml@$C" "$W")"
 expect "a pin that is not behind the head is diverged, never moved" diverged "$(rv hyperpolymath/div/.github/workflows/check.yml "${A:0:12}")"
 expect "a file gone at the head is path-missing, never moved" path-missing "$(rv hyperpolymath/gone/.github/workflows/check.yml "${A:0:12}")"
 expect "a pin already at the head is current" current "$(rv hyperpolymath/same/.github/workflows/check.yml "${A:0:12}")"
+expect "a head the ancestry assertion (D5c) cannot prove is unresolved, never moved" unresolved "$(rv hyperpolymath/unanc/.github/workflows/check.yml "${A:0:12}")"
+expect "…each of the three written pins was proven by the shared assertion" 3 "$(grep -c '^curl .*repos/hyperpolymath/hyp/compare/'"$B"'\.\.\.main' "$GH_LOG")"
 expect "a held repository is held" held "$(rv hyperpolymath/heldrepo/.github/workflows/check.yml "${A:0:12}")"
 expect "standards pins (either owner, any case) get no row from this pass" 0 "$(printf '%s\n' "$rows" | grep -ci 'standards')"
 expect "a third-party reusable ref without a comment gets no row" 0 "$(printf '%s\n' "$rows" | grep -c 'foo/bar')"

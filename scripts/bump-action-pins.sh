@@ -208,7 +208,11 @@ reusable_excluded() {
   return 1
 }
 
-declare -A HEAD_SHA PATH_AT
+# The one ancestry assertion every pin bumper calls (owner ruling D5c, D19a).
+# shellcheck source-path=SCRIPTDIR source=lib/pin-ancestry.sh
+. "$HERE/lib/pin-ancestry.sh"
+
+declare -A HEAD_SHA HEAD_BRANCH PATH_AT
 # head_sha <owner/repo>: set HEAD_SHA to the default-branch head, or "?".
 head_sha() {
   local repo="$1" branch sha
@@ -217,7 +221,7 @@ head_sha() {
   branch="$("$GH_BIN" api "repos/$repo" --jq .default_branch 2>/dev/null)" || return 0
   [[ "$branch" =~ ^[A-Za-z0-9._/-]+$ ]] || return 0
   sha="$("$GH_BIN" api "repos/$repo/commits/$branch" --jq .sha 2>/dev/null)" || return 0
-  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] && HEAD_SHA[$repo]="$sha"
+  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] && { HEAD_SHA[$repo]="$sha"; HEAD_BRANCH[$repo]="$branch"; }
   return 0
 }
 
@@ -247,6 +251,10 @@ while IFS= read -r -d '' file; do
       identical) printf '%s\t%s\t%s\t-\tcurrent\n' "$rel" "$action" "${old:0:12}"; continue ;;
       *) printf '%s\t%s\t%s\t%s\tdiverged\n' "$rel" "$action" "${old:0:12}" "${new:0:12}"; continue ;;
     esac
+    # D5c: the commit written must be proven an ancestor of the branch, server-side.
+    if ! assert_pin_ancestry "$repo" "$new" "${HEAD_BRANCH[$repo]}" 2>/dev/null; then
+      printf "%s\t%s\t%s\t%s\tunresolved\n" "$rel" "$action" "${old:0:12}" "${new:0:12}"; continue
+    fi
     # The called file must still be there, or the caller would fail at plan time.
     if [ -z "${PATH_AT[$repo/$wpath@$new]:-}" ]; then
       PATH_AT[$repo/$wpath@$new]="$("$GH_BIN" api "repos/$repo/contents/$wpath?ref=$new" --jq .type 2>/dev/null || echo none)"
