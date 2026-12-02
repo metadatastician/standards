@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// Copyright (c) 2026 Jonathan D.A. Jewell
+= The `(ci-gate …)` clause of a repo deed
+:version: 1.0.0
+:status: PROPOSED (owner ruling 2026-12-01, "Mint emits both")
+:toc: preamble
+
+A repo deed (`<repo>_chora.deed`) may carry one `(ci-gate …)` clause. It lists
+the check runs that the estate CI gate requires for the repository: for each,
+the check-run display name and the workflow file that produces it.
+
+*Normative grammar:* link:./abnf/clauses/ci-gate.abnf[abnf/clauses/ci-gate.abnf]
+v1.0.0, a profile of `deed.abnf`. Every clause it accepts is already a `clause`
+of `deed.abnf`, so the deed grammar does not change. *Checks and emitter:*
+`1-formats/deed/tools/deed_lint.js`, modes `--ci-gate`, `--ci-gate-fixtures`,
+`--ci-gate-profile` and `--ci-gate-drift`; the one implementation that the
+template recipe, the CI workflows and, later, the suite's gate all call.
+
+== Purpose: two places, one list
+
+Owner ruling 2026-12-01, "Mint emits both". The required-check list of a
+repository lives in two places, and a drift gate keeps them equal:
+
+. the *suite profile* `profiles/ci-gate/<owner>/<repo>.json` in
+  `hyperpolymath/proven-cicd-and-workflows` (schema_version 2), which the
+  suite's gate reads; and
+. the *deed clause* described here, which belongs to the repository and
+  travels with it.
+
+Neither is derived from a live GitHub query, and neither authenticates anything:
+both say which checks the owner requires. The drift rule below says they agree.
+
+== Shape
+
+[source]
+----
+(ci-gate
+  (check :job "scan / gitleaks" :workflow ".github/workflows/secret-scanner.yml")
+  (check :job "mint-gates"      :workflow ".github/workflows/quality.yml"))
+----
+
+[cols="1,1,4",options="header"]
+|===
+|Field |Cardinality |Meaning
+
+|`(check …)` |1..n, on `(ci-gate …)` |One required check run.
+|`:job` |1, on `(check …)` |The check-run *display name* that GitHub shows, for example `scan / gitleaks` or `🔴 GATE: Empty-linter (invisible characters)`. It is *not* a job id. In `(egress …)` the same keyword names the id under `jobs:`; here it is the name a branch rule or the Checks tab shows (the job's `name:`, or its id when it has none, prefixed by the caller job for a reusable workflow).
+|`:workflow` |1, on `(check …)` |Repo-relative path of the workflow file that produces the check: `.github/workflows/<file>.yml` or `.yaml`, the file name drawn from letters, digits, `_`, `.` and `-`.
+|===
+
+Validator-enforced rules (the grammar cannot express them):
+
+* at most one `(ci-gate …)` clause, only at the top level of a `repo-deed`,
+  never nested inside another clause (a consumer reading the top level would
+  otherwise see no declaration and say nothing), and not inside another
+  `(ci-gate …)`;
+* at least one `(check …)`; no other member of `(ci-gate …)`, in particular no
+  `:repository` (the repository comes from the caller: the `OWNER/REPO`
+  argument, or `github.repository` in a workflow);
+* each `(check …)` has `:job` and `:workflow` exactly once, both strings, and no
+  other field and no nested clause;
+* every string has no character below U+0020 and no U+007F (so a `\n` or `\t`
+  escape is refused);
+* `:job` is non-empty, has no leading or trailing Unicode white space, and is
+  neither `CI/gate` nor `estate-gate` (the gate's own context and the A3 name);
+* the pairs `(:workflow, :job)` are unique. The same `:job` from two workflows is
+  two checks.
+
+Order in the deed is not semantic, as everywhere in a deed. The order of the
+profile is derived: sorted by `workflow`, then by `job`, in Unicode *code point*
+order. That is the order of `jq` (`sort_by`), which the suite's validator
+uses; it differs from JavaScript's default UTF-16 code-unit order for characters
+above U+FFFF, such as the emoji in some job names, so the tool compares by code
+point.
+
+The deed rules are exactly the rules of the suite's
+`profiles/ci-gate/validate.jq`, so that the clause accepts what the suite
+accepts and nothing else. `deed_lint.js` reimplements them and does not shell
+out to `jq`. The profile's optional boolean `differential` member belongs to the
+suite: the drift check accepts it and the emitter does not write it.
+
+== Mapping: deed clause and profile JSON
+
+[cols="1,1",options="header"]
+|===
+|Deed |Profile `profiles/ci-gate/<owner>/<repo>.json`
+
+|each `(check :job J :workflow W)` |one `{"job":J,"workflow":W}` in `checks`, sorted by `(W, J)`
+|the caller's `OWNER/REPO` |`repository`
+|(none) |`schema_version`: `2`
+|===
+
+`deed_lint.js --ci-gate-profile DEED OWNER/REPO` prints the profile: sorted
+ASCII member names, no white space, `JSON.stringify` string escaping, non-ASCII
+written as UTF-8, one final newline. For these documents that is the RFC 8785
+(JCS) form. The output of the 14 checks of `rsr-template-repo` is byte-identical
+to the suite's committed profile at suite commit `a0760cea695a815a96b3944f3d03ee015da856d0`
+(fixture `tools/fixtures/ci-gate/golden/`).
+
+== The drift rule
+
+`deed_lint.js --ci-gate-drift DEED PROFILE.json OWNER/REPO` exits 0 only when
+all of these hold:
+
+. the deed passes the ordinary lint and carries a valid `(ci-gate …)` clause;
+. the profile is one JSON document with no duplicate member at any depth, and is
+  structurally valid by the rules of `validate.jq` (members, `schema_version`,
+  entries, strings, sorted, unique);
+. its `repository` equals `OWNER/REPO`;
+. the set of `{workflow, job}` in the profile equals the set in the clause.
+
+It fails closed in every other case, with exit status 1: no clause, an unreadable
+or missing deed or profile, invalid JSON, a duplicate member, a repository
+mismatch, or any element in one set only. It prints each difference as
+`only in deed: <workflow> :: <job>` or `only in profile: <workflow> :: <job>`,
+and the reason for each structural failure. Exit status 2 is a usage error
+(wrong arguments, or an `OWNER/REPO` that is not a repository name).
+
+== Rollout (chosen by the owner)
+
+*Stage 1.* A template-side drift check, in `rsr-template-repo` and in the
+repositories minted from it, runs `--ci-gate-drift` against the repository's own
+deed and its suite profile. Nothing in the suite depends on the clause yet.
+
+*Stage 2.* "Backfill first, then flip": once every repository that has a suite
+profile carries the clause, the suite's `ci-gate.yml` runs the same comparator
+and refuses a verdict on drift. The flip happens only after the backfill, so
+that no repository is refused for lacking a clause it was never given a chance
+to carry.
+
+Stages are about who calls the comparator, not about what it checks: the tool is
+the same at both.
+
+== The mint
+
+A repository minted from the template:
+
+. receives the template's own `(ci-gate …)` clause in its deed, copied as it
+  stands (the template's checks are the minted repository's starting list);
+. gets its suite profile written by `--ci-gate-profile` to the untracked path
+  `build/ci-gate-profile/<owner>/<repo>.json`. It is untracked because the
+  committed copy lives in the suite repository; a person or workflow carries it
+  there, and the drift gate then confirms the two agree.
+
+The mint never edits the suite repository, and the clause never names the
+repository: moving or renaming a repository changes only the argument.
+
+== What this clause does not do
+
+It does not say that a listed check exists, passed, or is required on GitHub; it
+authenticates nothing. It does not replace branch protection or the suite's
+verdict. `standards_chora.deed` carries no clause, because `standards` has no
+suite profile; `--ci-gate` is therefore not run over every committed deed, unlike
+`--egress`: in that mode an absent clause is an error.
+
+== Versioning
+
+One version, in the ABNF header and in this document's header, three segments.
+A minor version adds optional content only. The v1.0.0 checker rejects a field
+it does not know, so a minor version ships the checker change, its fixtures and
+the suite's validator change together. The clause carries no version of its own;
+the profile's `schema_version` (2) is the suite's.
+
+== Changelog
+
+* 1.0.0 (2026-12-02). First version (owner ruling 2026-12-01).

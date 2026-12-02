@@ -8,7 +8,7 @@
 //
 // deed.abnf is normative (D308); deed_lint.js is the gate that CI runs. This
 // harness keeps them from drifting apart. It compiles deed.abnf (with the
-// (egress …), (anchor …), (contractiles …), edict, verb-descriptile, ecosystem, state, meta, agentic, neurosym, rsr-scorecard and rsr-profile clause profiles and the shared rules of
+// (egress …), (ci-gate …), (anchor …), (contractiles …), edict, verb-descriptile, ecosystem, state, meta, agentic, neurosym, rsr-scorecard and rsr-profile clause profiles and the shared rules of
 // clauses/common.abnf) using apg-js, mutates every
 // committed deed with a seeded generator, and asks both the grammar and the
 // gate for a verdict on each variant:
@@ -67,6 +67,7 @@ function compileGrammar() {
   const src =
     (readFileSync(join(ABNF, "deed.abnf"), "utf8") + "\n" +
       readFileSync(join(ABNF, "clauses/egress.abnf"), "utf8") + "\n" +
+      readFileSync(join(ABNF, "clauses/ci-gate.abnf"), "utf8") + "\n" +
       readFileSync(join(ABNF, "clauses/common.abnf"), "utf8") + "\n" +
       readFileSync(join(ABNF, "clauses/anchor.abnf"), "utf8") + "\n" +
       readFileSync(join(ABNF, "clauses/contractiles.abnf"), "utf8") + "\n" +
@@ -223,7 +224,7 @@ const fail = (kind, detail) => failures.push({ kind, detail });
 
 // 1. Fixtures: every valid fixture passes both; every valid egress or anchor
 //    fixture's clause parses as its clause rule.
-for (const [dir, clause] of [["valid", null], ["heads/valid", null], ["bang/valid", null], ["egress/valid", "egress"], ["anchor/valid", "anchor"], ["contractiles/valid", "contractiles"], ["rsr-scorecard/valid", "rsr-scorecard"], ["rsr-profile/valid", "rsr-profile"], ["chora-language/valid", "language"]]) {
+for (const [dir, clause] of [["valid", null], ["heads/valid", null], ["bang/valid", null], ["egress/valid", "egress"], ["ci-gate/valid", "ci-gate"], ["anchor/valid", "anchor"], ["contractiles/valid", "contractiles"], ["rsr-scorecard/valid", "rsr-scorecard"], ["rsr-profile/valid", "rsr-profile"], ["chora-language/valid", "language"]]) {
   for (const name of readdirSync(join(FIXTURES, dir)).sort()) {
     const text = readFileSync(join(FIXTURES, dir, name), "utf8");
     if (!grammarAccepts(grammar, "deed", text)) fail("fixture rejected by deed.abnf", `${dir}/${name}`);
@@ -817,7 +818,7 @@ for (const { c, text } of edictCases("valid")) {
 
 // 2. Mutation differential over the committed deeds and the valid fixtures
 //    (or the given seeds).
-const validFixtures = ["valid", "heads/valid", "bang/valid", "egress/valid", "anchor/valid", "contractiles/valid", "rsr-scorecard/valid"].flatMap((dir) =>
+const validFixtures = ["valid", "heads/valid", "bang/valid", "egress/valid", "ci-gate/valid", "anchor/valid", "contractiles/valid", "rsr-scorecard/valid"].flatMap((dir) =>
   readdirSync(join(FIXTURES, dir)).sort().map((name) => join(FIXTURES, dir, name)),
 );
 const edictValid = readdirSync(join(FIXTURES, "edict/valid")).sort().flatMap((c) =>

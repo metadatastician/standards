@@ -1,0 +1,7 @@
+;; SPDX-License-Identifier: CC-BY-SA-4.0
+(repo-deed :schema-version "1.0.0" :canonical-name "x" :repo-uuid #u8"gv-clade-index:github.com/o/x" :beholding-chora #u8"chora:estate/github.com/o"
+  (ci-gate
+    ; Order in the deed is not semantic; the emitted profile is sorted.
+    (check :job "scan / gitleaks" :workflow ".github/workflows/secret-scanner.yml")
+    (check :workflow ".github/workflows/dogfood-gate.yml" :job "🔴 GATE: Empty-linter (invisible characters)")
+    (check :job "estate-rules" :workflow ".github/workflows/estate-rules.yml")))

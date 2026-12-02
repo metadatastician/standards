@@ -159,6 +159,9 @@ jobs:
       - name: rsr-scorecard fixtures
         if: github.repository_id == 1116521501 && steps.bun.outcome == 'success'
         run: bun "$T/deed_lint.js" --rsr-scorecard-fixtures "$T/fixtures/rsr-scorecard"
+      - name: ci-gate clause profile fixtures (owner ruling 2026-12-01)
+        if: github.repository_id == 1116521501 && steps.bun.outcome == 'success'
+        run: bun "$T/deed_lint.js" --ci-gate-fixtures "$T/fixtures/ci-gate"
       - name: grammar-vs-gate differential (deed.abnf through apg-js, against deed_lint.js)
         # Mutates every committed deed and valid fixture with a seeded generator
         # and fails when the gate and the normative grammar disagree, other than

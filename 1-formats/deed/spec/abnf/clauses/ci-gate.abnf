@@ -1,0 +1,56 @@
+; SPDX-FileCopyrightText: © 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
+; SPDX-License-Identifier: MPL-2.0
+; SPDX-License-Identifier: CC-BY-SA-4.0
+;
+; DEED clause profile: (ci-gate …), v1.0.0
+; Prose and rationale: ../../CI-GATE-CLAUSE-SPEC.adoc
+; Decision: owner ruling 2026-12-01 ("Mint emits both").
+;
+; A CLAUSE PROFILE, not a new grammar. Every ci-gate-clause below is also a
+; `clause` of deed.abnf, so a deed carrying one still passes deed_lint
+; unchanged and deed.abnf needs no production change. This profile narrows that
+; clause for one consumer contract: the estate CI gate's required-check list for
+; a repository, which lives in two places kept equal by a drift gate: the suite
+; profile profiles/ci-gate/<owner>/<repo>.json (hyperpolymath/proven-cicd-and-
+; workflows) and this clause. Rules it borrows (string, token-sep, DQUOTE) are
+; deed.abnf's, unchanged. Its own rules carry a cg- prefix so that this file can
+; be concatenated with the other clause profiles (egress.abnf has workflow-field
+; and job-field of its own, with a different meaning of :job).
+; Requires RFC 7405 (%s"..." case-sensitive string literals).
+;
+; Where it appears: at most one (ci-gate …) clause, at the top level of a
+; repo-deed (<repo>_chora.deed). Nowhere else. SEMANTIC: a validator MUST
+; reject a (ci-gate …) clause nested inside any other clause, because a
+; consumer reading only the top level would otherwise see no declaration.
+; There is no :repository field: the repository comes from the caller.
+
+ci-gate-clause  = "(" %s"ci-gate" 1*(token-sep cg-check) [token-sep] ")"
+                ; SEMANTIC: at least one (check …). Order is not semantic;
+                ; the profile's order is derived (sorted by workflow, then
+                ; job, in Unicode code point order).
+
+cg-check        = "(" %s"check" 1*(token-sep cg-field) [token-sep] ")"
+                ; SEMANTIC (validator-enforced, not expressible in ABNF):
+                ; :job and :workflow each appear EXACTLY once; no other field
+                ; and no nested clause. The pair (:workflow, :job) is unique
+                ; across the ci-gate clause.
+
+cg-field        = cg-job-field / cg-workflow-field
+
+cg-job-field    = %s":job" token-sep string
+                ; The check-run DISPLAY NAME that GitHub shows (and a branch
+                ; rule requires), e.g. "scan / gitleaks". It is NOT a job id:
+                ; in (egress …) the same keyword names the id under `jobs:`.
+                ; SEMANTIC: non-empty; no character below U+0020 and no U+007F
+                ; (so \n and \t escapes are refused); no leading or trailing
+                ; Unicode white space; not "CI/gate" and not "estate-gate".
+
+cg-workflow-field = %s":workflow" token-sep DQUOTE cg-workflow-path DQUOTE
+cg-workflow-path  = %s".github/workflows/" 1*cg-path-char
+cg-path-char      = ALPHA / DIGIT / "-" / "_" / "."
+                ; SEMANTIC: the path must end in ".yml" or ".yaml" with at
+                ; least one path character before that suffix. The suffix is a
+                ; side condition, not a production, because every character of
+                ; ".yml" is a cg-path-char and a possessive-repetition parser
+                ; (PEG, apg-js) would let 1*cg-path-char swallow it. The
+                ; production is therefore a superset; the validator is exact.

@@ -206,6 +206,36 @@ Its fixtures live in `fixtures/egress/`, not `fixtures/invalid/`, because
 every invalid one is a grammatical deed: `deed_lint.test.js` asserts that
 each passes `deed_lint` and fails only the profile.
 
+== `deed_lint.js --ci-gate` — the `(ci-gate …)` clause profile
+
+The estate CI gate's required-check list of a repository lives in its suite
+profile (`profiles/ci-gate/<owner>/<repo>.json` in
+`hyperpolymath/proven-cicd-and-workflows`) and in a `(ci-gate …)` clause of its
+`<repo>_chora.deed`; these four modes are the one parser, emitter and
+comparator for both (owner ruling 2026-12-01, "Mint emits both"). `:job` is the
+check-run display name, not a job id. Prose: `spec/CI-GATE-CLAUSE-SPEC.adoc`;
+grammar: `spec/abnf/clauses/ci-gate.abnf`.
+
+    bun deed_lint.js --ci-gate FILE.deed...                      # an absent clause is an error here
+    bun deed_lint.js --ci-gate-fixtures fixtures/ci-gate/
+    bun deed_lint.js --ci-gate-profile FILE.deed OWNER/REPO      # profile JSON (JCS, one "\n") on stdout
+    bun deed_lint.js --ci-gate-drift FILE.deed PROFILE.json OWNER/REPO
+
+`--ci-gate-drift` exits 0 only when the profile is valid by the rules of the
+suite's `validate.jq` (reimplemented, no `jq`), names `OWNER/REPO`, and holds
+exactly the clause's `{workflow, job}` set. Every other outcome (no clause,
+missing or unreadable file, invalid JSON, a duplicate member, repository
+mismatch, an element in one set only) exits 1 and prints `only in deed: <workflow> :: <job>`
+or `only in profile: …` and the reasons; a usage error exits 2. Checks are ordered
+by Unicode code point, as `jq` orders them.
+
+The fixtures live in `fixtures/ci-gate/`. `golden/rsr-template-repo.json` is the
+suite's committed profile at suite commit `a0760cea695a815a96b3944f3d03ee015da856d0`;
+the emitter must reproduce it byte for byte from `valid/template-14_chora.deed`.
+`deed_lint.test.js` asserts that each invalid fixture is a grammatical deed.
+`standards_chora.deed` carries no clause, so CI does not run `--ci-gate` over every
+committed deed as it does `--egress`.
+
 == `deed_lint.js --anchor` — the `(anchor …)` clause profile (DRAFT)
 
 Checks what `spec/abnf/clauses/anchor.abnf` adds to the grammar, on a file
