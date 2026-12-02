@@ -64,6 +64,37 @@ A `.jsonl` file is a sequence of J-1 records, one per line, each followed by a
 line feed. No blank lines. `ijson-jcs` reads whole documents only, so the gate
 checks each line with `ijson-jcs canon`.
 
+== 2a. Rule J-3: money is a currency-coded decimal string
+
+Owner ruling 2026-12-01. I-JSON (RFC 7493 §2.2) warns that numbers beyond
+IEEE 754 double precision do not interoperate. Money also needs exact
+decimal arithmetic. So a monetary amount in estate JSON is never a JSON
+number. It is an object with two members:
+
+[source,json]
+----
+{"amount":"12.345","currency":"USD"}
+----
+
+* `currency` is an ISO 4217 alphabetic code: three uppercase ASCII letters.
+* `amount` is a decimal string matching `^-?(0|[1-9][0-9]*)(\.[0-9]+)?$`.
+  It has no exponent, no leading `+` and no thousands separator.
+* A consumer parses `amount` into integer *micro-units* (10^-6^ of the
+  major unit). An amount with more than six fractional digits cannot be held
+  exactly. The consumer refuses it as a schema error, never rounds it and
+  never reads it as zero.
+* A unit price may need more precision than a total, for example a
+  per-GB-hour rate. A schema may declare such a field a *rate*. A rate keeps
+  its decimal string exactly and is never summed. Totals stay in micro-units.
+* A producer copies a third-party numeric amount (such as a forge billing
+  API's float) into `amount` using that number's shortest round-trip
+  decimal form, and keeps the raw source bytes as evidence.
+
+J-1 still applies: the object is serialised by JCS. A gate for J-3 needs a
+schema per file, so J-3 is enforced per repository by that repository's
+schema check, not by `check-ijson-jcs.sh`. `hyperpolymath/ijson-jcs` should
+carry positive and negative test vectors for the amount grammar.
+
 == 3. The gate
 
 `scripts/check-ijson-jcs.sh [--enforce] [PATH...]`, run by
@@ -146,4 +177,9 @@ would differ from another JCS implementation's.
 | Created
 | J-1 and J-2 from D306. Report-only gate and its test. §0 measurement and §5
   tool conformance taken the same day.
+
+| 2026-12-01
+| J-3 added
+| Money as currency-coded decimal strings, parsed into micro-units (owner
+  ruling 2026-12-01).
 |===
