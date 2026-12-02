@@ -230,6 +230,19 @@ that was not deferred.
   in fix mode with the hook phases (`only: hyperpolymath/gitbot-fleet` for
   apply-workflow-pins, `repo:` for this applier). The first such run is that test.
 
+== Scheduling: one queue per trigger
+
+The applier runs on four triggers: the half-hourly sweep (`23,53 * * * *`), the daily
+repair (`41 4 * * *`), the weekly bump (`17 5 * * 1`) and `workflow_dispatch`. Each has
+its own concurrency group (`<workflow>-<cron or event>`). GitHub keeps one running and
+one pending run per group and cancels the older pending run when a newer one queues.
+With one group for all four, a sweep that ran past 30 minutes (most run 50 to 80)
+replaced every queued run: in the week to 2026-12-02, 27 of 100 scheduled runs were
+cancelled, no run on 2026-11-30 or 2026-12-01 had `BUMP_PINS=1` or `REGEN_MAIN=1`, and no
+manual dispatch could start. Runs of different kinds may now overlap. That is safe
+because every write is `createCommitOnBranch` with `expectedHeadOid`: a branch that
+moved under a run is refused there, never overwritten.
+
 == What hook-apply refuses
 
 Every refusal is loud: the outcome is named in the log and the run fails. A
