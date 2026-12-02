@@ -38,6 +38,9 @@ Usage: deed_lint.js FILE...     exit 0 iff all files conform
        deed_lint.js --ci-gate-profile DEED OWNER/REPO
                                               print the suite profile JSON (schema_version 2, RFC 8785, one "\n")
                                               derived from the deed's (ci-gate …) clause
+       deed_lint.js --ci-gate-clause PROFILE.json OWNER/REPO
+                                              print the (ci-gate …) clause generated from a valid suite profile
+                                              (the inverse of --ci-gate-profile); 1 on an invalid profile, 2 on usage
        deed_lint.js --ci-gate-drift DEED PROFILE.json OWNER/REPO
                                               exit 0 only if the profile is valid, names OWNER/REPO and holds exactly
                                               the clause's {workflow, job} set; 1 on drift or any failure, 2 on usage
@@ -2010,6 +2013,56 @@ function ciGateProfileCli(args) {
   } catch (e) {
     if (!(e instanceof LintError) && e?.code !== "ENOENT") throw e;
     console.error(`FAIL ${file}: ${e instanceof CiGateError ? e.message : e instanceof LintError ? e.toString() : e.message}`);
+    return 1;
+  }
+}
+
+
+/** A deed string literal for a clean string (no control character): escape `\` and `"` only. */
+function deedString(s) {
+  return `"${s.replace(/[\\"]/g, (c) => `\\${c}`)}"`;
+}
+
+/**
+ * The (ci-gate …) clause generated from a suite profile's text: the inverse of
+ * ciGateProfile. The profile must pass validateCiGateProfile for `repository`
+ * (so it is sorted, unique and clean); the checks keep the profile's order.
+ * Layout: a generated-by comment, then one (check …) per line, `indent` before
+ * the clause and two more spaces before each check, no trailing newline.
+ * Throws CiGateError on any invalid profile; never emits a clause it cannot
+ * stand behind.
+ */
+export function ciGateClause(profileText, repository, indent = "  ") {
+  const { reasons, checks } = validateCiGateProfile(parseStrictJson(profileText), repository);
+  if (reasons.length) throw new CiGateError(reasons.join("; "));
+  const lines = [
+    `${indent}; Generated from the suite profile profiles/ci-gate/${repository}.json by`,
+    `${indent}; deed_lint.js --ci-gate-clause; do not edit by hand. The drift gate`,
+    `${indent}; (deed_lint.js --ci-gate-drift) holds this list equal to the profile.`,
+    `${indent}(ci-gate`,
+    ...checks.map((c, n) => `${indent}  (check :job ${deedString(c.job)} :workflow ${deedString(c.workflow)})${n === checks.length - 1 ? ")" : ""}`),
+  ];
+  return lines.join("\n");
+}
+
+/** --ci-gate-clause PROFILE.json OWNER/REPO: print the generated clause; 0, 1 (profile fails) or 2 (usage). */
+function ciGateClauseCli(args) {
+  if (args.length !== 2 || args.some((a) => a.startsWith("-"))) {
+    console.error("usage: deed_lint.js --ci-gate-clause PROFILE.json OWNER/REPO");
+    return 2;
+  }
+  const [file, repository] = args;
+  const rf = ciGateRepositoryFault(repository);
+  if (rf) {
+    console.error(`usage: repository ${JSON.stringify(repository)} ${rf}`);
+    return 2;
+  }
+  try {
+    process.stdout.write(`${ciGateClause(readFileSync(file, "utf8"), repository)}\n`);
+    return 0;
+  } catch (e) {
+    if (!(e instanceof CiGateError) && e?.code !== "ENOENT" && e?.code !== "EISDIR") throw e;
+    console.error(`FAIL ${file}: ${e.message}`);
     return 1;
   }
 }
@@ -4614,6 +4667,7 @@ function main(argv) {
     return rc;
   }
   if (argv.includes("--ci-gate-profile")) return ciGateProfileCli(argv.slice(argv.indexOf("--ci-gate-profile") + 1));
+  if (argv.includes("--ci-gate-clause")) return ciGateClauseCli(argv.slice(argv.indexOf("--ci-gate-clause") + 1));
   if (argv.includes("--ci-gate-drift")) return ciGateDriftCli(argv.slice(argv.indexOf("--ci-gate-drift") + 1));
   if (argv.includes("--ci-gate")) {
     const files = argv.filter((a) => !a.startsWith("-"));

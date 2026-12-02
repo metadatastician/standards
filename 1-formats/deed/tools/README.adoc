@@ -211,7 +211,7 @@ each passes `deed_lint` and fails only the profile.
 The estate CI gate's required-check list of a repository lives in its suite
 profile (`profiles/ci-gate/<owner>/<repo>.json` in
 `hyperpolymath/proven-cicd-and-workflows`) and in a `(ci-gate …)` clause of its
-`<repo>_chora.deed`; these four modes are the one parser, emitter and
+`<repo>_chora.deed`; these five modes are the one parser, emitter and
 comparator for both (owner ruling 2026-12-01, "Mint emits both"). `:job` is the
 check-run display name, not a job id. Prose: `spec/CI-GATE-CLAUSE-SPEC.adoc`;
 grammar: `spec/abnf/clauses/ci-gate.abnf`.
@@ -219,6 +219,7 @@ grammar: `spec/abnf/clauses/ci-gate.abnf`.
     bun deed_lint.js --ci-gate FILE.deed...                      # an absent clause is an error here
     bun deed_lint.js --ci-gate-fixtures fixtures/ci-gate/
     bun deed_lint.js --ci-gate-profile FILE.deed OWNER/REPO      # profile JSON (JCS, one "\n") on stdout
+    bun deed_lint.js --ci-gate-clause PROFILE.json OWNER/REPO    # the clause generated from a profile (the inverse)
     bun deed_lint.js --ci-gate-drift FILE.deed PROFILE.json OWNER/REPO
 
 `--ci-gate-drift` exits 0 only when the profile is valid by the rules of the
@@ -233,6 +234,9 @@ The fixtures live in `fixtures/ci-gate/`. `golden/rsr-template-repo.json` is the
 suite's committed profile at suite commit `a0760cea695a815a96b3944f3d03ee015da856d0`;
 the emitter must reproduce it byte for byte from `valid/template-14_chora.deed`.
 `deed_lint.test.js` asserts that each invalid fixture is a grammatical deed.
+`--ci-gate-clause` refuses a profile that the drift check would call invalid, and
+its output round-trips: `--ci-gate-profile` over a deed holding it gives the
+profile back byte for byte (`deed_lint.test.js`, "ci-gate clause generator").
 `standards_chora.deed` carries no clause, so CI does not run `--ci-gate` over every
 committed deed as it does `--egress`.
 

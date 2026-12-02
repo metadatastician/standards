@@ -6,7 +6,7 @@ import { cpSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writ
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { validate, blankComments, LintError, SELF_TEST_CASES, checkEgress, EgressError, checkCiGate, CiGateError, ciGateProfile, ciGateDrift, parseStrictJson, codepointCompare, checkAnchor, AnchorError, profileCOfBody, readMustfileChecks, MustfileError, readProofReceipt, ProofReceiptError, readCheckerImages, loadCheckerImages, CheckerImagesError, CHECKER_IMAGES_URL, checkContractiles, ContractilesError, contractilePaths, CONTRACTILE_VERBS, checkEdict, EdictError, verbOfFilename, checkVerbDescriptile, VerbDescriptileError, verbOfDescriptile, choraRepoUuid, rootChora, FIXTURE_TODAY, checkEcosystem, EcosystemError, ECOSYSTEM_RELATIONSHIPS, checkState, StateError, STATE_PHASES, MATURITY_LEVELS, checkRsrScorecard, RsrScorecardError, RSR_TIERS, RSR_VERDICTS, checkMeta, MetaError, META_PROJECT_TYPES, ADR_STATUSES, checkAgentic, AgenticError, J19_SETTINGS, checkNeurosym, NeurosymError, SCAN_DEPTHS, REPORT_FORMATS, checkRsrProfile, RsrProfileError, checkChoraLanguage, ChoraLanguageError, CHORA_LANGUAGE_SPEC, RSR_PROFILE_FIELDS, layoutPathFault } from "./deed_lint.js";
+import { validate, blankComments, LintError, SELF_TEST_CASES, checkEgress, EgressError, checkCiGate, CiGateError, ciGateProfile, ciGateClause, ciGateDrift, parseStrictJson, codepointCompare, checkAnchor, AnchorError, profileCOfBody, readMustfileChecks, MustfileError, readProofReceipt, ProofReceiptError, readCheckerImages, loadCheckerImages, CheckerImagesError, CHECKER_IMAGES_URL, checkContractiles, ContractilesError, contractilePaths, CONTRACTILE_VERBS, checkEdict, EdictError, verbOfFilename, checkVerbDescriptile, VerbDescriptileError, verbOfDescriptile, choraRepoUuid, rootChora, FIXTURE_TODAY, checkEcosystem, EcosystemError, ECOSYSTEM_RELATIONSHIPS, checkState, StateError, STATE_PHASES, MATURITY_LEVELS, checkRsrScorecard, RsrScorecardError, RSR_TIERS, RSR_VERDICTS, checkMeta, MetaError, META_PROJECT_TYPES, ADR_STATUSES, checkAgentic, AgenticError, J19_SETTINGS, checkNeurosym, NeurosymError, SCAN_DEPTHS, REPORT_FORMATS, checkRsrProfile, RsrProfileError, checkChoraLanguage, ChoraLanguageError, CHORA_LANGUAGE_SPEC, RSR_PROFILE_FIELDS, layoutPathFault } from "./deed_lint.js";
 import { generateContractileRegistry as generateRegistry } from "./deed_lint.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1086,6 +1086,86 @@ describe("ci-gate drift", () => {
     expect(cli("--ci-gate-drift", CG_TEMPLATE, CG_GOLDEN).code).toBe(2);
     expect(cli("--ci-gate-drift", CG_TEMPLATE, CG_GOLDEN, "not-a-repo").code).toBe(2);
     expect(cli("--ci-gate-drift", CG_TEMPLATE, CG_GOLDEN, "hyperpolymath/other").code).toBe(1);
+  });
+});
+
+
+describe("ci-gate clause generator (profile → deed, the inverse of the profile emitter)", () => {
+  /** The template-shaped deed that holds a generated clause. */
+  const host = (clause, name = "x", owner = "o") =>
+    `;; SPDX-License-Identifier: CC-BY-SA-4.0\n(repo-deed :schema-version "1.0.0" :canonical-name "${name}" :repo-uuid #u8"gv-clade-index:github.com/${owner}/${name}" :beholding-chora #u8"chora:estate/github.com/${owner}"\n${clause})\n`;
+  /** Sorted, as a valid profile must be. */
+  const sorted = (checks) =>
+    [...checks].sort(([ja, wa], [jb, wb]) => codepointCompare(wa, wb) || codepointCompare(ja, jb));
+
+  test("the golden profile round-trips byte for byte: profile → clause → deed → profile", () => {
+    const clause = ciGateClause(readFileSync(CG_GOLDEN, "utf8"), CG_REPO);
+    const src = host(clause, "rsr-template-repo", "hyperpolymath");
+    expect(() => validate(src, "rsr-template-repo_chora.deed")).not.toThrow();
+    expect(ciGateProfile(checkCiGate(src, "rsr-template-repo_chora.deed"), CG_REPO)).toBe(readFileSync(CG_GOLDEN, "utf8"));
+    expect(ciGateDrift(src, "rsr-template-repo_chora.deed", readFileSync(CG_GOLDEN, "utf8"), CG_REPO).ok).toBe(true);
+  });
+
+  test("hostile but valid strings survive the round trip: quotes, backslashes, astral code points, inner spaces", () => {
+    const jobs = ['say "hi"', "back\\slash", "\\\"", "🔴 GATE: x", "𝔘 astral", "a / b", "ʼquoteʼ", "~", "é", "Ā"];
+    let seed = 7;
+    const rnd = (n) => ((seed = (seed * 1103515245 + 12345) % 2147483648), seed % n);
+    for (let round = 0; round < 200; round++) {
+      const pairs = new Map();
+      const k = 1 + rnd(8);
+      for (let i = 0; i < k; i++) {
+        const j = jobs[rnd(jobs.length)] + (rnd(3) ? "" : ` ${rnd(5)}`);
+        const w = cgWf(["a", "b", "z.y", "A_1", "w-2"][rnd(5)]);
+        pairs.set(JSON.stringify([w, j]), [j, w]);
+      }
+      const profile = cgJson(sorted([...pairs.values()]));
+      const src = host(ciGateClause(profile, "o/x"));
+      expect(() => validate(src, "x_chora.deed")).not.toThrow();
+      expect(ciGateProfile(checkCiGate(src, "x_chora.deed"), "o/x")).toBe(profile);
+    }
+  });
+
+  test("the clause keeps the profile's (code point) order and ends in one closing paren", () => {
+    const clause = ciGateClause(cgJson(sorted([["b", cgWf("a")], ["🔴", cgWf("a")], ["ﬀ", cgWf("a")]])), "o/x");
+    const jobs = [...clause.matchAll(/:job "([^"]*)"/g)].map((m) => m[1]);
+    expect(jobs).toEqual(["b", "ﬀ", "🔴"]); // U+FB00 sorts before U+1F534 by code point, after it by UTF-16
+    expect(clause.endsWith(".yml\"))")).toBe(true);
+    expect(clause.startsWith("  ; Generated from the suite profile profiles/ci-gate/o/x.json")).toBe(true);
+  });
+
+  test("a profile's differential member is accepted and not carried into the clause", () => {
+    const clause = ciGateClause(cgJson([["a", cgWf("a")]], { differential: true }), "o/x");
+    expect(clause).not.toContain("differential");
+  });
+
+  test("an invalid profile is refused, never half-emitted", () => {
+    const bad = [
+      cgJson([["b", cgWf("a")], ["a", cgWf("a")]]), // unsorted
+      cgJson([["a", cgWf("a")], ["a", cgWf("a")]]), // duplicate pair
+      cgJson([["a", cgWf("a")]], { repository: "o/y" }), // wrong repository
+      cgJson([["CI/gate", cgWf("a")]]), // the gate's own context
+      cgJson([["a\tb", cgWf("a")]]), // control character
+      cgJson([["a", ".github/a.yml"]]), // not a workflow path
+      cgJson([]), // no checks
+      cgJson([["a", cgWf("a")]], { schema_version: 1 }),
+      cgJson([["a", cgWf("a")]], { extra: 1 }),
+      '{"checks":[{"job":"a","workflow":".github/workflows/a.yml"}],"repository":"o/x","repository":"o/x","schema_version":2}',
+      "{",
+      "",
+    ];
+    for (const p of bad) expect(() => ciGateClause(p, "o/x")).toThrow(CiGateError);
+  });
+
+  test("CLI: 0 with the clause and one newline; 1 on an invalid or missing profile; 2 on usage", () => {
+    const r = cli("--ci-gate-clause", CG_GOLDEN, CG_REPO);
+    expect(r.code).toBe(0);
+    expect(r.out).toBe(`${ciGateClause(readFileSync(CG_GOLDEN, "utf8"), CG_REPO)}\n`);
+    expect(cli("--ci-gate-clause", CG_GOLDEN, "hyperpolymath/other").code).toBe(1);
+    expect(cli("--ci-gate-clause", join(FIX_CIGATE, "golden", "absent.json"), CG_REPO).code).toBe(1);
+    expect(cli("--ci-gate-clause", FIX_CIGATE, CG_REPO).code).toBe(1);
+    expect(cli("--ci-gate-clause", CG_GOLDEN).code).toBe(2);
+    expect(cli("--ci-gate-clause", CG_GOLDEN, "not-a-repo").code).toBe(2);
+    expect(cli("--ci-gate-clause", "-x", CG_REPO).code).toBe(2);
   });
 });
 

@@ -13,7 +13,7 @@ the check-run display name and the workflow file that produces it.
 v1.0.0, a profile of `deed.abnf`. Every clause it accepts is already a `clause`
 of `deed.abnf`, so the deed grammar does not change. *Checks and emitter:*
 `1-formats/deed/tools/deed_lint.js`, modes `--ci-gate`, `--ci-gate-fixtures`,
-`--ci-gate-profile` and `--ci-gate-drift`; the one implementation that the
+`--ci-gate-profile`, `--ci-gate-clause` and `--ci-gate-drift`; the one implementation that the
 template recipe, the CI workflows and, later, the suite's gate all call.
 
 == Purpose: two places, one list
@@ -97,6 +97,38 @@ written as UTF-8, one final newline. For these documents that is the RFC 8785
 to the suite's committed profile at suite commit `a0760cea695a815a96b3944f3d03ee015da856d0`
 (fixture `tools/fixtures/ci-gate/golden/`).
 
+== The generator: profile to clause
+
+`deed_lint.js --ci-gate-clause PROFILE.json OWNER/REPO` is the inverse of
+`--ci-gate-profile`. It prints the `(ci-gate …)` clause for a suite profile, so
+that a repository that already has a profile is given its clause by a generator
+and not by hand (owner choice 2026-12-02 for the stage-2 backfill). It accepts
+only a profile that passes the drift rule's structural checks for `OWNER/REPO`
+(below), and exits 1 on any other, printing nothing to stdout; 2 is a usage
+error.
+
+The output is three comment lines naming the source profile and the generator,
+then the clause, two-space indented, one `(check …)` per line in the profile's
+order, with one final newline. A string is written with `\\` and `\"` escaped and
+nothing else: the profile rules already refuse every control character, so no
+`\n` or `\t` escape can arise. The optional `differential` member is not
+carried into the clause.
+
+*Round-trip property.* For every profile `P` valid for `OWNER/REPO`, a deed that
+holds `--ci-gate-clause P OWNER/REPO` as its clause passes the ordinary lint,
+`--ci-gate-drift` against `P` exits 0, and `--ci-gate-profile` reproduces `P`
+byte for byte when `P` has no `differential` member. `deed_lint.test.js` checks
+the property on the golden profile and on 200 generated profiles with quotes,
+backslashes and code points above U+FFFF. It was also run, before this version
+was committed, on every profile in `profiles/ci-gate/hyperpolymath/` at suite
+commits `c9f5ec55cc46f014621df2c11c244e31c33e5e40` (18) and
+`a0760cea695a815a96b3944f3d03ee015da856d0` (6): all passed.
+
+Which profile a repository's clause is generated from: the one at the suite
+commit that the repository's `.github/workflows/ci-gate.yml` pins. If there is
+no profile at that commit, the pin moves, in the same change, to a suite commit
+that has one, so that the deed, the profile and the pin name one commit.
+
 == The drift rule
 
 `deed_lint.js --ci-gate-drift DEED PROFILE.json OWNER/REPO` exits 0 only when
@@ -163,4 +195,6 @@ the profile's `schema_version` (2) is the suite's.
 
 == Changelog
 
-* 1.0.0 (2026-12-02). First version (owner ruling 2026-12-01).
+* 1.0.0 (2026-12-02). First version (owner ruling 2026-12-01). Adds the
+  `--ci-gate-clause` generator (profile to clause) for the backfill; the clause
+  grammar is unchanged.
