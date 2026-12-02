@@ -17,23 +17,19 @@
 // claude/deed-fmt-js-reference (deed_fmt.js). Its behaviour is reproduced
 // exactly; the deviations are listed in README.adoc.
 //
-// Three dependencies sit behind one small function each, so that the sibling
-// threads can replace them without touching the printer:
-//   * octets        UTF-8 length of a string (affinescript claude/unicode-octets)
-//   * lint_ast      the linter's AST of a text (deed_lint.js --ast-json)
-//   * the host I/O externs below (affinescript claude/bun-host-io)
+// Octets are counted with the compiler's utf8_byte_length (affinescript#829),
+// and file and argument I/O uses the typed Bun host surface (affinescript#828).
+// The linter is reached through one function, lint_ast (deed_lint.js --ast-json).
 
 module deed_fmt;
 
 use prelude::{ Option, Some, None, Result, Ok, Err };
-use Bun::{ RunResult, bun_run_capture, bun_env_get, bun_stdout_write, bun_stderr_write, bun_exit };
+use Bun::{ RunResult, bun_run_capture, bun_env_get, bun_stdout_write, bun_stderr_write, bun_exit,
+            bun_read_text_file, bun_write_text_file, bun_path_exists, bun_args };
 
-extern fn readTextFile(path: String) -> String;
-extern fn writeTextFile(path: String, content: String) -> Int;
+// Host operations the typed Bun surface does not have yet.
 extern fn removePath(path: String) -> Int;
-extern fn pathExists(path: String) -> Bool;
 extern fn statIsFile(path: String) -> Bool;
-extern fn args() -> [String];
 extern fn importMetaUrl() -> String;
 extern fn arrayPush<T>(xs: [T], x: T) -> [T];
 
@@ -74,45 +70,6 @@ pub const MAX_LINE_OCTETS: Int = 998;
 pub const SOFT_WIDTH: Int = 499;
 
 // ============================================================================
-// Dependency 1: UTF-8 octets
-// ============================================================================
-
-/// The UTF-8 length of `s`, as TextEncoder would encode it.
-///
-/// Today `len` on the Bun target counts UTF-16 code units, so this walks the
-/// code units: a surrogate pair is one 4-octet code point, and a lone
-/// surrogate is encoded as U+FFFD (3 octets), exactly as TextEncoder does.
-/// Replace the body with the octet builtin once claude/unicode-octets lands.
-pub fn octets(s: String) -> Int {
-  let n = len(s);
-  let mut total = 0;
-  let mut i = 0;
-  while i < n {
-    let u = string_char_code_at(s, i);
-    if u < 128 {
-      total = total + 1;
-      i = i + 1;
-    } else if u < 2048 {
-      total = total + 2;
-      i = i + 1;
-    } else if u >= 55296 && u <= 56319 {
-      let lo = string_char_code_at(s, i + 1);
-      if lo >= 56320 && lo <= 57343 {
-        total = total + 4;
-        i = i + 2;
-      } else {
-        total = total + 3;
-        i = i + 1;
-      }
-    } else {
-      total = total + 3;
-      i = i + 1;
-    }
-  }
-  total
-}
-
-// ============================================================================
 // Tokens
 // ============================================================================
 
@@ -125,7 +82,7 @@ pub type Kind = Hdr | Nl | Ws | Cmt | Str | Lp | Rp | Q | Atom
 pub type Tok = { k: Kind, s: String, o: Int, depth: Int, prev: Int, next: Int }
 
 fn tok(k: Kind, s: String) -> Tok {
-  #{ k: k, s: s, o: octets(s), depth: 0, prev: -1, next: -1 }
+  #{ k: k, s: s, o: utf8_byte_length(s), depth: 0, prev: -1, next: -1 }
 }
 
 /// Is `k` a token that is not part of the parse (space, line-end, comment)?
@@ -347,7 +304,7 @@ fn reflow_line(toks: [Tok], idxs: [Int], start: [Open], line_no: Int) -> Result<
     let mut at = -1;
     let mut s = 0;
     while s < len(r.segs) {
-      if at < 0 && octets(r.segs[s].text) > MAX_LINE_OCTETS { at = s; }
+      if at < 0 && utf8_byte_length(r.segs[s].text) > MAX_LINE_OCTETS { at = s; }
       s = s + 1;
     }
     if at < 0 { return Ok(brk); }
@@ -487,7 +444,7 @@ pub fn reflow(text: String) -> Result<String, String> {
 }
 
 // ============================================================================
-// Dependency 2: the linter
+// The linter
 // ============================================================================
 
 /// Why format() refused: the input is not a deed apart from line length (or
@@ -562,8 +519,8 @@ pub fn linter_path() -> Result<String, String> {
         while more && found == "" {
           let beside = dir ++ "/deed_lint.js";
           let nested = dir ++ "/1-formats/deed/tools/deed_lint.js";
-          if pathExists(beside) { found = beside; }
-          else if pathExists(nested) { found = nested; }
+          if bun_path_exists(beside) { found = beside; }
+          else if bun_path_exists(nested) { found = nested; }
           else if dir == "/" { more = false; }
           else { dir = dirname(dir); }
         }
@@ -593,7 +550,7 @@ pub fn lint_ast(dir: String, text: String, name: String, line_length: Bool) -> R
     Err(m) => Err(Fmt("internal: " ++ m)),
     Ok(lint) => {
       let path = dir ++ "/" ++ basename(name);
-      writeTextFile(path, text);
+      bun_write_text_file(path, text);
       let flags = if line_length { ["--ast-json", path] } else { ["--ast-json", "--no-line-length", path] };
       let r = bun_run_capture("bun", [lint] ++ flags, None);
       removePath(path);
@@ -713,16 +670,16 @@ pub fn run(argv: [String]) -> Int {
     Ok(dir) => {
       let mut bad = 0;
       for f in files {
-        if !pathExists(f) || !statIsFile(f) {
+        if !bun_path_exists(f) || !statIsFile(f) {
           bad = bad + 1;
           say("FAIL  " ++ f ++ ": not a readable file");
         } else {
-          let text = readTextFile(f);
+          let text = bun_read_text_file(f);
           match format_in(dir, text, f) {
             Err(e) => { bad = bad + 1; say("FAIL  " ++ f ++ ": " ++ fail_message(e)); },
             Ok(out) => {
               if out == text { say("SAME  " ++ f); }
-              else if write { writeTextFile(f, out); say("FMT   " ++ f); }
+              else if write { bun_write_text_file(f, out); say("FMT   " ++ f); }
               else { say("WOULD " ++ f); if check { bad = bad + 1; } }
             }
           }
@@ -735,7 +692,7 @@ pub fn run(argv: [String]) -> Int {
 }
 
 pub fn main() -> Int {
-  let status = run(args());
+  let status = run(bun_args());
   bun_exit(status);
   status
 }
