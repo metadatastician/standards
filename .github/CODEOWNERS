@@ -2,40 +2,16 @@
 # SPFX-License-Identifier: CC-SA-BY-4.0 (prose)
 # CODEOWNERS for metadatastician/standards.
 #
-# Default: maintainer
-* @hyperpolymath
+# No catch-all line and no .github/workflows/ line
+# (3-practice/CODEOWNERS-POLICY.adoc, Rule 1). Owner lines are kept only on
+# paths a canon rule relies on: owner ruling of 2026-12-02, recorded on
+# issue #1646. The live org ruleset EstateBranching requires code-owner
+# review, so a change to these paths needs the owner's review or bypass.
 
-# Security-sensitive files require explicit ownership
+# STANDING-RULES.adoc: its change-control check names this file.
 STANDING-RULES.adoc @hyperpolymath
-3-practice/SECURITY.md @hyperpolymath
-.github/workflows/ @hyperpolymath
-.machine_readable/ @hyperpolymath
-1-formats/contractiles/ @hyperpolymath
-
-# License files
-LICENSE @hyperpolymath
-LICENSES/ @hyperpolymath
-
-# Configuration
-.gitignore @hyperpolymath
-.github/ @hyperpolymath
-
-# Documentation
-README* @hyperpolymath
-CONTRIBUTING* @hyperpolymath
-CODE_OF_CONDUCT* @hyperpolymath
-GOVERNANCE* @hyperpolymath
-MAINTAINERS* @hyperpolymath
-CHANGELOG* @hyperpolymath
-ROADMAP* @hyperpolymath
-
-# Build and CI
-Justfile @hyperpolymath
-Makefile @hyperpolymath
-*.sh @hyperpolymath
 
 # K9 worker reach contract (owner ruling Q1, 2026-11-20): owner only.
-# Kept last so no earlier pattern overrides it.
 /coordination.k9 @hyperpolymath
 /.machine_readable/svc/k9/reach/ @hyperpolymath
 /2-protocols/k9-coordination/spec/abnf/ @hyperpolymath
