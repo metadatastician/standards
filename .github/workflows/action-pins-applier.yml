@@ -60,8 +60,19 @@ on:
         type: boolean
         default: false
 
+# One queue PER TRIGGER: the half-hourly sweep, the daily repair, the weekly bump
+# and a manual dispatch each queue only behind runs of their own kind. GitHub
+# keeps one running and one pending run per group and CANCELS the older pending
+# one when a newer run queues. With a single group, a sweep that ran past 30
+# minutes (most do: 50-80 min, measured 2026-12-01) meant every queued run was
+# replaced by the next sweep: 27 of 100 scheduled runs in the week to
+# 2026-12-02 were cancelled, and no run on 2026-11-30 or 2026-12-01 had
+# BUMP_PINS=1 or REGEN_MAIN=1, so the weekly bump and the daily repair never ran
+# and a manual dispatch could not start at all. Runs in different groups may
+# overlap; every write is a createCommitOnBranch with expectedHeadOid, so a
+# branch that moved under one run is refused there, never overwritten.
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}-${{ github.event.schedule || github.event_name }}
   cancel-in-progress: false
 
 permissions:
