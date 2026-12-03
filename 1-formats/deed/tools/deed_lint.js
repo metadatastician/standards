@@ -86,7 +86,9 @@ Usage: deed_lint.js FILE...     exit 0 iff all files conform
        deed_lint.js --neurosym-fixtures DIR   DIR/{valid,invalid}/<case>/NEUROSYM.deed [+ <repo>_chora.deed, STRICT]
        deed_lint.js --contractile-registry --root DIR [--owner O/N] [--out FILE] [--check]
                                               generate the A5 contractile rule registry from the six edicts (A7 J13)
-       deed_lint.js --ast-json FILE           emit the validated AST as JSON (integer lexemes stay strings)
+       deed_lint.js --ast-json [--no-line-length] FILE
+                                              emit the validated AST as JSON (integer lexemes stay strings);
+                                              --no-line-length skips only the 998-octet rule (for deed_fmt)
        deed_lint.js --mustfile-json FILE      validate the Mustfile check profile and emit records
        deed_lint.js --proof-receipt-json FILE validate a proof receipt (PROOF-POLICY §8.5), derive
                                               each claim's PWG, refuse a recorded grade that differs
@@ -130,15 +132,7 @@ export class LintError extends Error {
     this.line = line;
   }
 
-  /** Render as `line N: message`, like the Python   // A host is a DNS name or a bracketed IPv6 address, either with a port. A tag
-  // may hold upper case; the digest is lower-case hex. NAME (host and path) is
-  // at most 255 characters, as the grammar's NameTotalLengthMax says.
-  const IMG_COMPONENT = "[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*";
-  const IMG_DOMAIN = "(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*|\\[[a-fA-F0-9:]+\\])";
-  const IMG_HOST = `(?:${IMG_DOMAIN}(?::[0-9]+)?/)`;
-  const IMAGE_RE = new RegExp(`^(${IMG_HOST}?${IMG_COMPONENT}(?:/${IMG_COMPONENT})*)(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}$`);
-  const IMAGE = { test: (s) => { const m = IMAGE_RE.exec(s); return m !== null && m[1].length <= 255; } };
-str__. */
+  /** Render as `line N: message`, like the Python __str__. */
   toString() {
     return `line ${this.line}: ${this.msg}`;
   }
@@ -678,15 +672,21 @@ export function checkIdentityLexical(text) {
   }
 }
 
-/** Validate DEED source text. Returns [head, items] on success; throws LintError. */
-export function validate(text, filename = null) {
+/**
+ * Validate DEED source text. Returns [head, items] on success; throws LintError.
+ * opts.lineLength === false skips only the 998-octet line rule, so that
+ * deed_fmt.js can read the AST of a deed whose sole fault is an over-long line
+ * before it reflows that line. Every other rule still applies. The CLI and
+ * every other caller keep the default, which enforces the rule.
+ */
+export function validate(text, filename = null, opts = {}) {
   const tab = text.indexOf("\t");
   if (tab !== -1) {
     let ln = 1;
     for (let k = 0; k < tab; k++) if (text[k] === "\n") ln++;
     throw new LintError("HTAB (tab) is an invalid separator anywhere in a deed (K9-consistent)", ln);
   }
-  checkLineLength(text);
+  if (opts.lineLength !== false) checkLineLength(text);
   const lx = new Lexer(text);
   parseHeader(lx);
   lx.skipSep();
@@ -4116,13 +4116,18 @@ function main(argv) {
   if (argv.includes("--ast-json")) {
     // One input and a clean stdout contract: consumers must never receive a
     // partial AST or a success-shaped empty result for invalid DEED input.
-    if (argv.length !== 2 || argv[0] !== "--ast-json" || argv[1].startsWith("-")) {
-      console.error("usage: deed_lint.js --ast-json FILE");
+    // --no-line-length skips only the 998-octet rule. It exists for the deed
+    // printer, which must read the AST of a deed whose sole fault is a long
+    // line before it reflows it; every other rule still applies.
+    const noLen = argv[1] === "--no-line-length";
+    const rest = noLen ? [argv[0], ...argv.slice(2)] : argv;
+    if (rest.length !== 2 || rest[0] !== "--ast-json" || rest[1].startsWith("-")) {
+      console.error("usage: deed_lint.js --ast-json [--no-line-length] FILE");
       return 2;
     }
-    const file = argv[1];
+    const file = rest[1];
     try {
-      const [head, items] = validate(readFileSync(file, "utf8"), file);
+      const [head, items] = validate(readFileSync(file, "utf8"), file, { lineLength: !noLen });
       console.log(JSON.stringify({ head, items }));
       return 0;
     } catch (e) {

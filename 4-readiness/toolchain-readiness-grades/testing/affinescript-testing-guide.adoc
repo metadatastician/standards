@@ -69,9 +69,9 @@ analysis).
 * *Usage:* `+affinescript compile <file>.affine+` (type-checks + lowers
 to typed-wasm); `+affinescript compile --check+` for check-only.
 * *CI:* `+.github/workflows/affinescript-verify.yml+` clones + builds
-the compiler and runs verification. *Note:* that job is currently
-_advisory_ (`+continue-on-error+`) while the compiler build stabilises —
-it does not yet gate. Promotion to blocking is the unblock condition for
+the compiler at one pin (`+TOOL_LANE_COMPILER_REF+`) and runs `+affinescript check+` on changed `+.affine+` files. *Note:* a compiler that cannot be built or run now fails the job (no skip). Added files gate; modified legacy ports stay
+_advisory_ until the port backlog clears (`+LEGACY_BLOCKING+`) —
+legacy ports do not yet gate. Promotion to blocking is the unblock condition for
 R3.
 
 ==== affinescript-deno-test — R1
@@ -89,13 +89,13 @@ Until the AS-native toolchain matures, the recommended pipeline is:
 . *Type-check (R3/R8, MUST):* build the compiler,
 `+affinescript compile    --check+` over all `+.affine+` sources —
 SHA-pinned, and *blocking once the compiler build is reliably green*
-(today advisory; see `+affinescript-verify.yml+`).
+(added files gate, legacy ports advisory; see `+affinescript-verify.yml+`).
 . *Unit tests (R1, MUST):* `+deno task test+` via the bootstrap runner.
 . *Dep audit (R7, MUST):* Deno import audit.
 . SHOULD rows (coverage, property, bench) are tracked gaps — see below.
 
 No `+continue-on-error+` on a MUST check once its tool is stable; the
-current advisory status of `+affinescript-verify.yml+` is itself a
+advisory status of legacy ports in `+affinescript-verify.yml+` is itself a
 tracked gap, not a silent pass.
 
 === Best practices
@@ -116,7 +116,7 @@ Honest inventory (every gap is real work, not an omission):
 
 * *R2 formatter* — no `+affinescript fmt+` yet. Charter.
 * *R3 dedicated linter* — beyond type diagnostics; and
-`+affinescript-verify.yml+` is advisory (`+continue-on-error+`), so R3
+`+affinescript-verify.yml+` gates added files only (legacy ports advisory), so R3
 does not yet _gate_. Charter: flip to blocking once the compiler build
 is reliably green.
 * *R4 coverage* — no wasm coverage tool. Charter.
@@ -133,7 +133,7 @@ this guide exists.
 === Resources
 
 * `+LANGUAGE-TESTING-STANDARDS.adoc+` — the parent R1–R9 standard.
-* `+.github/workflows/affinescript-verify.yml+` — the current (advisory)
+* `+.github/workflows/affinescript-verify.yml+` — the current (added files gate; legacy advisory)
 CI check.
 * `+language-testing-guide-TEMPLATE.adoc+` — the skeleton this
 follows.

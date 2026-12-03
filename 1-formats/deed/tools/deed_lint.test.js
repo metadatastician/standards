@@ -1931,3 +1931,20 @@ describe("chora (language …) and :thesis", () => {
     expect(() => checkChoraLanguage(m, "0-AI-MANIFEST.deed")).toThrow(ChoraLanguageError);
   });
 });
+
+describe("validate opts.lineLength (for deed_fmt)", () => {
+  const H = ";; SPDX-License-Identifier: MPL-2.0\n";
+  const long = `${H}(repo-deed :schema-version "1.0.0" :x "${"a".repeat(1200)}")\n`;
+  test("the 998-octet rule applies by default", () => {
+    expect(() => validate(long)).toThrow(/at most 998 octets/);
+  });
+  test("lineLength: false skips only that rule and returns the same AST shape", () => {
+    const [head, items] = validate(long, null, { lineLength: false });
+    expect(head).toBe("repo-deed");
+    expect(items[1]).toEqual(["field", "x", ["string", "a".repeat(1200)]]);
+  });
+  test("lineLength: false still enforces every other rule", () => {
+    expect(() => validate(`${H}(repo-deed\t:schema-version "1.0.0")\n`, null, { lineLength: false })).toThrow(/HTAB/);
+    expect(() => validate(`${H}(repo-deed :x "a")\n`, null, { lineLength: false })).toThrow(/schema-version/);
+  });
+});

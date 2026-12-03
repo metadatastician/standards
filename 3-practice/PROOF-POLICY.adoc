@@ -22,6 +22,12 @@ default first-party Rust verification toolset (§1.2). It supersedes the
 previous exclusion of Verus in §4.1. Adoption is a policy decision, not a
 claim that existing repositories already run or pass both verifiers.
 
+Owner ruling of 2026-12-01 admits *ATS2* as a permitted estate language
+and prover option. Its type checker `patsopt` is a mapped verifier for
+first-party ATS2 code (§1.3). The ruling lifts the ATS2 ban in
+`LANGUAGE-POLICY.adoc` §3. Adoption is a policy decision: it does not certify
+any existing ATS2 code.
+
 This policy decides *where a proof lives*. What counts as an escape hatch in
 a proof, and how such debt is recorded, stays with
 link:../docs/TRUSTED-BASE-REDUCTION-POLICY.adoc[`docs/TRUSTED-BASE-REDUCTION-POLICY.adoc`].
@@ -41,6 +47,13 @@ does not establish implementation correctness on its own.
 |Ada code
 |*SPARK*
 |SPARK applies where the code is Ada. It is not the verifier for Rust.
+
+|ATS2 code
+|*ATS2* type checker (`patsopt`), pinned (§1.3)
+|Linearity and exhaustiveness of first-party ATS2: every value of a linear
+type is consumed exactly once, and every `case+` and `val+` match is
+exhaustive, plus the static constraints `patsopt` discharges itself.
+The interface contract at an ATS2 boundary stays with Idris2.
 
 |APIs, ABIs and engineering properties
 |*Idris2*
@@ -143,6 +156,115 @@ invocation, discharged obligations and trust boundary (§5–§7). Shared SMT
 solvers and shared specification assumptions remain shared trust. Using
 Creusot and Verus does not by itself establish independent witnesses or
 increase a theory theorem's Proof Witness Grade (§8).
+
+=== 1.3 ATS2 and `patsopt`
+
+Owner ruling of 2026-12-01. ATS2 is a permitted estate language and prover
+option (`LANGUAGE-POLICY.adoc`). This section does not limit where ATS2 may
+be used. It sets the conditions under which a `patsopt` result counts as a
+`PROVEN` row in a proof-status file.
+
+*Known estate uses (2026-12-01).* This note comes from an estate code search
+for `patsopt`, `.dats`, `.sats` and "ATS2" on GitHub's default branches. It
+is not a complete census:
+
+* `metadatastician/stapeln` uses ATS2 as an external verifier and
+  attestation tool (owner's statement), and its `PROOF-BACKLOG.adoc` names
+  `patsopt`.
+* `metadatastician/grip-off-merchant` has an ATS2 linear core
+  (`core-ats/`).
+* `metadatastician/cerro-torre` has an ATS shadow policy
+  (`docs/handovers/02-ats-shadow-policy.adoc`).
+* `hyperpolymath/developer-ecosystem` (`iser-tools/atsiser`) and
+  `hyperpolymath/iseriser` (`satellites/atsiser`) hold `atsiser`, a
+  generator that emits ATS2 and drives `patsopt`.
+
+*Checker and pin.* The checker is `patsopt` from ATS2-Postiats 0.4.2,
+built from the upstream release archive `ATS2-Postiats-int-0.4.2.tgz`
+(SHA-256 `51b8e75e62321f5e3e97d7996d605c46a90c6721b568b9b52fe00c19944134d3`).
+The invocation is `patsopt --typecheck -s <file>.sats` and
+`patsopt --typecheck -d <file>.dats`, once for each file of the module's cone.
+Until `proof-checker-images.json` lists an ATS2 image (§8.2), install from the
+archive and record a §6 deviation that names this digest. The run asserts
+the `patsopt` version and fails on a mismatch.
+
+*What `patsopt` may discharge.* A row discharged by `patsopt` is `PROVEN`
+(§5) only for these obligations:
+
+. *Linearity.* Every value of a linear type (`datavtype`, `dataview`,
+  `absvtype`, `absview`, or a `vtype` or `view` built from one) is
+  consumed exactly once on every path. It is never dropped and never
+  duplicated.
+. *Exhaustiveness.* Every `case+` and `val+` covers all constructors. A
+  plain `case` or `val` only warns, so it discharges nothing.
+. *Static constraints.* Index and sort constraints are discharged by
+  `patsopt`'s built-in constraint solver. If an external solver discharges
+  them (for example `patsolve` with an SMT back end), the solver and its
+  version join the trust boundary, as §5 requires for SMT results.
+. *Termination,* only where the function carries a termination metric
+  (`.<…>.`) that `patsopt` checked. A function with no metric is not
+  shown total.
+
+Functional correctness outside these obligations, the behaviour of the
+emitted C, and anything on the far side of a foreign binding are not
+discharged by `patsopt`.
+
+*Escape hatches.* `patsopt` accepts each of these without proof.
+`docs/TRUSTED-BASE-REDUCTION-POLICY.adoc` records each one:
+
+* a `praxi`;
+* a `prfun` or `prfn` that is declared but never implemented (it is a
+  postulate);
+* `$UNSAFE` and `$UN.` casts, and `castfn`;
+* every foreign binding (`= "ext#…"`, `= "mac#…"`, `extern`).
+
+A module whose cone holds any escape hatch is at most `PROVEN-WITH-AXIOMS`,
+and the row lists each one. An unsafe cast applied to a linear value voids
+the linearity claim for that value. Record that value as `ASSUMED`.
+
+*Certificates must be sealed.* A proof value (`prop` or `view`) stands as a
+certificate ("only `f` can produce this") only if its type is abstract
+outside the producing module: an `absprop` or `absview` in the `.sats`,
+with its constructors only in the `.dats`. Any client can build a public
+`dataprop` or `dataview` constructor. Such a constructor certifies
+nothing, and a claim that relies on it is `OPEN`.
+
+*Negative controls are required.* Each claimed invariant records at least
+one §8.5.4 control with `:prover ats2` that `patsopt` must refuse. Typical
+controls:
+
+* a leaked linear value;
+* a dropped result;
+* a certificate forged outside its module;
+* a non-exhaustive `case+`.
+
+A claimed invariant with no refused control is `OPEN`.
+
+*Trust boundary.* Proofs are erased before C is emitted. The guarantee is a
+property of the ATS2 source, and the binary inherits it only through
+assumptions. List each one as an `ASSUMED` row (§1.1), with versions:
+
+* the emitted C;
+* the C compiler and its flags;
+* the ATS2 runtime (`ccomp/runtime`) and the prelude in use;
+* every foreign binding.
+
+*Relation to Idris2.* Idris2 keeps the interface contract (§1): ABI
+layouts, status-code sets, wire formats and the totality of the boundary.
+Where an ATS2 core binds to a seam written in another language, the Idris2
+model is the contract that both sides answer to:
+
+* `patsopt` proves the core's resource discipline;
+* the seam is verified against the model by that seam language's mapped
+  verifier;
+* where the seam language has none (for example Zig), the seam is `TESTED`
+  against the model, with bounds stated.
+
+ATS2 used as an external verifier or attestation tool over another
+system's artefacts (as in `stapeln`) follows the same rules. The row names
+what was checked, the controls and the trust boundary.
+
+ATS2 rows are engineering rows. They are off the PWG ladder (§8.1).
 
 == 2. Rechecking theory proofs
 
@@ -355,7 +477,7 @@ prose and tables may use either.
 
 * `PROVEN` is `proven`: machine-checked with no escape hatch. Either a
 kernel accepted a proof term, or a mapped verifier (Creusot through Why3, Verus,
-GNATprove, or a §4 exception tool such as F* or a direct SMT run) discharged
+GNATprove, `patsopt` for the §1.3 obligations of ATS2 code, or a §4 exception tool such as F* or a direct SMT run) discharged
 every generated obligation with its automatic provers. In the second case
 the trust boundary names the tool, the provers and their versions. For a
 direct SMT result under §4, `PROVEN` additionally requires an independently
@@ -387,6 +509,9 @@ which then uses opam for the Why3 and Why3find back ends. Lambdapi and
 Dedukti build through opam, and SPARK's `gnatprove` comes from Alire or its
 release bundles. A session or runner without access to those hosts cannot
 run those legs; say so instead of reporting the leg as passing.
+
+ATS2's `patsopt` builds from the pinned upstream archive (§1.3) with a C
+compiler and `make`. Its `utils/` targets are not needed to type-check.
 
 A repository may install a proof toolchain another way, for example from
 the upstream package index or a release archive. It must then record a

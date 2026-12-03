@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # This workflow is managed by gh actions-lock.
 name: AffineScript Verify
+
 # Direct pushes only on integration branches. Feature-branch validation
 # is fully covered by pull_request — running a full AffineScript verify
 # on every WIP push to every branch in every consumer repo was a dominant
@@ -24,30 +25,40 @@ permissions:
   actions: read
   contents: read
 
-# Compile-verifies changed `.affine` files with the canonical AffineScript
-# compiler (hyperpolymath/affinescript). The compiler is pinned to a commit
-# SHA for reproducibility; bump COMPILER_REF deliberately.
+# ONE job, ONE compiler pin. It does two things with the AffineScript compiler
+# (hyperpolymath/affinescript) built at TOOL_LANE_COMPILER_REF:
 #
-# SPLIT GATE (Wave 8, standards#446 honest-gating): the initial
-# ReScript->AffineScript port (PR #62) predates the compiler, so some legacy
-# ports still fail `affinescript check`. Blindly flipping the whole job to
-# blocking would red every PR that touches a legacy port — manufactured noise.
-# Instead the gate distinguishes:
-#   * ADDED .affine files (diff-filter=A)  -> BLOCKING. New code has no excuse
-#     not to compile; a failing added file fails this job.
-#   * MODIFIED legacy files (diff-filter=CMR) -> advisory warnings until the
-#     port backlog clears (flip LEGACY_BLOCKING=true then).
-#   * Toolchain failures (compiler checkout/opam/build) -> advisory: the step
-#     reports "toolchain unavailable" and the verify step SKIPS (loudly) rather
-#     than blocking unrelated changes on OCaml infra flake.
+#   1. `affinescript check` on every changed `.affine` file. SPLIT GATE
+#      (standards#446): ADDED files gate hard, MODIFIED legacy ports are
+#      advisory until the port backlog clears (flip LEGACY_BLOCKING=true).
+#   2. The tool lane: compile deed_fmt.affine with `--bun-esm`, run its tests
+#      under bun, run its golden check (scripts/affinescript-tool-lane.sh).
+#
+# The old two-job layout (a `verify` job on a May-2026 pin whose toolchain
+# failures were advisory) is retired, by owner ruling "fold into tool lane".
+# That job's compiler pin (d2875a5) no longer builds (menhir reduce/reduce
+# conflict), and it logged "verification SKIPPED, not passed" while reporting
+# success, so it verified nothing. The failure mode is gone, not relabelled:
+#
+#   * A compiler that cannot be checked out, built or run FAILS the job. No
+#     step here carries continue-on-error.
+#   * The one clean skip is "no `.affine` file changed AND deed_fmt.affine does
+#     not exist": nothing needs a compiler, so none is built, and the step
+#     summary says so.
+#
+# The job keeps the name "AffineScript Verify" so a required-check context of
+# that name keeps resolving.
 env:
   LEGACY_BLOCKING: "false"
   COMPILER_REPO: hyperpolymath/affinescript
-  COMPILER_REF: d2875a552f1d389b4a60c4adfdc02ae53e36aca3
+  # The ONLY compiler pin. Bump this single SHA to take in affinescript's
+  # Unicode/UTF-8 string APIs and typed Bun host I/O once they merge
+  # (affinescript#828, #829).
+  TOOL_LANE_COMPILER_REF: ee211d30213148128c15f5f152e4923a7b1a0682
 
 jobs:
   verify:
-    timeout-minutes: 20
+    timeout-minutes: 30
     name: AffineScript Verify
     runs-on: ubuntu-latest
     permissions:
@@ -58,8 +69,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Determine changed .affine files
-        id: changed
+      - name: Plan (changed .affine files, deed_fmt present?)
+        id: plan
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             BASE="${{ github.event.pull_request.base.sha }}"
@@ -67,130 +78,68 @@ jobs:
             BASE="${{ github.event.before }}"
           fi
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null \
-             || printf '%s' "$BASE" | grep -qE '^0+$'; then
+             || [ "${BASE#"${BASE%%[!0]*}"}" = "" ]; then
             BASE="$(git rev-parse HEAD^ 2>/dev/null || git rev-parse HEAD)"
           fi
-          # Split-gate inputs: ADDED files gate hard; modified legacy files are
-          # advisory until the port backlog clears (see header).
           ADDED="$(git diff --name-only --diff-filter=A "$BASE" HEAD -- '*.affine' || true)"
           MODIFIED="$(git diff --name-only --diff-filter=CMR "$BASE" HEAD -- '*.affine' || true)"
-          FILES="$(printf '%s\n%s\n' "$ADDED" "$MODIFIED" | sed '/^$/d')"
-          if [ -z "$FILES" ]; then
-            echo "any=false" >> "$GITHUB_OUTPUT"
-            echo "No changed .affine files — nothing to verify."
-          else
-            echo "any=true" >> "$GITHUB_OUTPUT"
-            echo "Changed .affine files (added gate hard; modified advisory):"
-            echo "$FILES"
-            { echo 'files<<EOF'; echo "$FILES"; echo 'EOF'; } >> "$GITHUB_OUTPUT"
-            { echo 'added<<EOF'; echo "$ADDED"; echo 'EOF'; } >> "$GITHUB_OUTPUT"
-          fi
+          any=false
+          if [ -n "$ADDED$MODIFIED" ]; then any=true; fi
+          {
+            echo "any=$any"
+            echo 'added<<EOF'; echo "$ADDED"; echo 'EOF'
+            echo 'modified<<EOF'; echo "$MODIFIED"; echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+          # --detect writes present=true|false to $GITHUB_OUTPUT itself.
+          scripts/affinescript-tool-lane.sh --detect
+          echo "Changed .affine: added=[$ADDED] modified=[$MODIFIED]"
+
+      - name: Nothing to verify (explicit skip)
+        if: steps.plan.outputs.any != 'true' && steps.plan.outputs.present != 'true'
+        run: |
+          echo "::notice title=AffineScript Verify::no .affine file changed and deed_fmt.affine does not exist — nothing needs the compiler, so none was built. This is a skip, not a pass."
+          {
+            echo "## AffineScript Verify"
+            echo "⏭️ **SKIPPED — nothing to verify.** No \`.affine\` file changed and \`deed_fmt.affine\` does not exist, so no compiler was built."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Checkout AffineScript compiler
-        if: steps.changed.outputs.any == 'true'
-        # advisory: compiler checkout is report-only until the port backlog
-        # is cleared and BLOCKING flips to true. "Verify changed .affine
-        # files" below checks steps.build.outputs.ok and the checkout dir,
-        # and on toolchain-unavailable emits an explicit ::warning:: +
-        # step-summary "SKIPPED — not a pass" instead of a silent green claim.
-        # hypatia: allow research_extensions/RE005 -- advisory-by-design, fails OPEN not closed; see comment above.
-        continue-on-error: true
+        if: steps.plan.outputs.any == 'true' || steps.plan.outputs.present == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ env.COMPILER_REPO }}
-          ref: ${{ env.COMPILER_REF }}
+          ref: ${{ env.TOOL_LANE_COMPILER_REF }}
           path: .affinescript-compiler
 
       - name: Set up OCaml
-        if: steps.changed.outputs.any == 'true'
-        # advisory: setup failures should surface as signal without blocking
-        # unrelated standards changes while AffineScript verification matures.
-        continue-on-error: true
+        if: steps.plan.outputs.any == 'true' || steps.plan.outputs.present == 'true'
         uses: ocaml/setup-ocaml@ff66428f72b64472e749b22e0ad4dded4b2ddca6 # v3
         with:
           ocaml-compiler: "5.1"
 
+      - name: Set up bun
+        if: steps.plan.outputs.present == 'true'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.2"
+
       - name: Build compiler
-        id: build
-        if: steps.changed.outputs.any == 'true'
-        # advisory: toolchain failures are infra flake, not code failures —
-        # they must not block unrelated changes. The verify step below skips
-        # LOUDLY (never a silent green claim) when the compiler is unavailable.
-        continue-on-error: true
+        if: steps.plan.outputs.any == 'true' || steps.plan.outputs.present == 'true'
         working-directory: .affinescript-compiler
         run: |
           opam install . --deps-only
-          opam exec -- dune build
-          echo "ok=true" >> "$GITHUB_OUTPUT"
+          opam exec -- dune build bin/main.exe
 
-      - name: Verify changed .affine files (added files gate; legacy advisory)
-        if: steps.changed.outputs.any == 'true'
-        # No working-directory: if the (advisory) compiler checkout failed, the
-        # dir may not exist — the guard below must run BEFORE any cd.
-        run: |
-          set -u
-          if [ "${{ steps.build.outputs.ok }}" != "true" ] || [ ! -d .affinescript-compiler ]; then
-            echo "::warning::AffineScript toolchain unavailable (compiler checkout/opam/build failed) — verification SKIPPED, not passed."
-            {
-              echo "## AffineScript Verify"
-              echo "⚠️ **SKIPPED — toolchain unavailable.** The compiler did not build;"
-              echo "no \`.affine\` file was verified. This is an infra flake, not a pass."
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          cd .affinescript-compiler
-          # is_added <file>: is this file in the added set? (added files gate hard)
-          is_added() {
-            case $'\n'"${ADDED_SET}"$'\n' in *$'\n'"$1"$'\n'*) return 0 ;; *) return 1 ;; esac
-          }
-          ADDED_SET="$(cat <<'EOF'
-          ${{ steps.changed.outputs.added }}
-          EOF
-          )"
-          ADDED_SET="$(printf '%s\n' "$ADDED_SET" | sed 's/^[[:space:]]*//' | sed '/^$/d')"
-          added_fail=""
-          legacy_fail=""
-          while IFS= read -r f; do
-            [ -z "$f" ] && continue
-            abs="$GITHUB_WORKSPACE/$f"
-            echo "::group::check $f"
-            if opam exec -- dune exec affinescript -- check "$abs" 2>&1; then
-              echo "✅ $f"
-            elif is_added "$f"; then
-              echo "::error file=$f::AffineScript check failed (ADDED file — blocking)"
-              echo "❌ $f failed (added file — blocking)"
-              added_fail="$added_fail$f"$'\n'
-            else
-              echo "::warning file=$f::AffineScript check failed (legacy port — advisory until backlog clears)"
-              echo "⚠️ $f failed (legacy port — advisory)"
-              legacy_fail="$legacy_fail$f"$'\n'
-            fi
-            echo "::endgroup::"
-          done <<'EOF'
-          ${{ steps.changed.outputs.files }}
-          EOF
+      - name: Check changed .affine files (added gate; legacy advisory)
+        if: steps.plan.outputs.any == 'true'
+        env:
+          AFFINESCRIPT: ${{ github.workspace }}/.affinescript-compiler/_build/default/bin/main.exe
+          ADDED_FILES: ${{ steps.plan.outputs.added }}
+          MODIFIED_FILES: ${{ steps.plan.outputs.modified }}
+        run: scripts/affinescript-tool-lane.sh --check
 
-          {
-            echo "## AffineScript Verify (split gate)"
-            if [ -z "$added_fail" ] && [ -z "$legacy_fail" ]; then
-              echo "All changed \`.affine\` files passed \`affinescript check\`."
-            fi
-            if [ -n "$added_fail" ]; then
-              echo "### ❌ ADDED files failing (BLOCKING — new code must compile)"
-              echo "$added_fail" | sed '/^$/d' | sed 's/^/- /'
-            fi
-            if [ -n "$legacy_fail" ]; then
-              echo "### ⚠️ Legacy ports failing (advisory until the port backlog clears)"
-              echo "$legacy_fail" | sed '/^$/d' | sed 's/^/- /'
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-
-          if [ -n "$added_fail" ]; then
-            echo "AffineScript verification failed for ADDED files (blocking)."
-            exit 1
-          fi
-          if [ -n "$legacy_fail" ] && [ "$LEGACY_BLOCKING" = "true" ]; then
-            echo "Legacy port failures are blocking (LEGACY_BLOCKING=true)."
-            exit 1
-          fi
-          echo "Verification complete (added files clean)."
+      - name: Build, test and golden-check deed_fmt
+        if: steps.plan.outputs.present == 'true'
+        env:
+          AFFINESCRIPT: ${{ github.workspace }}/.affinescript-compiler/_build/default/bin/main.exe
+        run: scripts/affinescript-tool-lane.sh

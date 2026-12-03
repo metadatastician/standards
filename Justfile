@@ -292,3 +292,17 @@ crg-badge:
       D) color="orange" ;; E) color="red" ;; F) color="critical" ;; \
       *) color="lightgrey" ;; esac; \
     echo "[![CRG $grade](https://img.shields.io/badge/CRG-$grade-$color?style=flat-square)](https://github.com/metadatastician/standards/tree/main/4-readiness/component-readiness-grades)"
+
+# DEED printer (AffineScript, 1-formats/deed/tools/deed_fmt.affine). Builds it
+# to out/deed_fmt/ (gitignored, never committed) and runs it on FILE(s):
+#   just deed-fmt --check x_chora.deed      just deed-fmt --write x_chora.deed
+# Needs `affinescript` (a build with `compile --bun-esm`; or set AFFINESCRIPT=
+# /path/to/it) and `bun` on PATH. Fails with exit 2 until deed_fmt.affine exists.
+# See 1-formats/deed/tools/README.adoc, "deed_fmt".
+deed-fmt *ARGS:
+    scripts/affinescript-tool-lane.sh --run {{ARGS}}
+
+# The CI tool lane, locally: build deed_fmt + its tests, run the tests under bun,
+# run the golden check. Same script the `AffineScript Verify` job of affinescript-verify.yml runs.
+deed-fmt-check:
+    scripts/affinescript-tool-lane.sh
