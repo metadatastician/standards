@@ -50,8 +50,8 @@ pins, workflow `uses:`, registry rows). It applies above all to:
   inadmissible `postulate` in a load-bearing track, or a skipped proof are
   departures. A necessary axiom admitted under
   `docs/TRUSTED-BASE-REDUCTION-POLICY.adoc` is not. Rust uses Creusot
-  with Pearlite and Verus (§1.2), Ada uses SPARK, and APIs and ABIs use
-  Idris2. Other provers follow that policy and
+  with Pearlite and Verus (§1.2), Ada uses SPARK, ATS2 uses `patsopt`
+  (§1.3), and APIs and ABIs use Idris2. Other provers follow that policy and
   `docs/TRUSTED-BASE-REDUCTION-POLICY.adoc`.
 
 Do not turn this into a sweep. Correct or report what you meet, one repo
@@ -250,6 +250,7 @@ Owner rulings 2026-10-26 (standards#692) and 2026-11-07 (Rust defaults). Normati
 |---|---|
 | Rust code | **Creusot** with **Pearlite** contracts, and **Verus** by default (§1.2) |
 | Ada code | **SPARK** |
+| ATS2 code | **`patsopt`** (ATS2-Postiats 0.4.2); `PROVEN` only under §1.3 (linearity, exhaustiveness, checked statics) |
 | APIs, ABIs, engineering properties | **Idris2** |
 | Theory | **Agda**, rechecked in **Rocq** and **Lean** (Dedukti transport first, hand re-proof as fallback; no Mathlib) |
 
@@ -304,7 +305,8 @@ receipts from a pinned, headless checker for every witness.
 | **Deno** | JS runtime (tier 2) | Permitted, not gated (owner ruling 2026-10-14; order Bun > Deno > pnpm > npm). Reads the same `package.json`; every package carries a generated `deno.lock` (`tools/js-runtimes regen`, `3-practice/LANGUAGE-POLICY.adoc` §1.4). |
 | **Rust** | Performance-critical, systems, WASM, CLI tools, safety-critical | Creusot with Pearlite contracts and Verus by default (`3-practice/PROOF-POLICY.adoc` §1.2). Preferred over Ada where reachable. |
 | **Zig** | **APIs, FFIs, gateways, client SDKs (estate default 2026-05-28)**, memory-safe systems where Rust is overkill | Zig is the estate-wide default for all API/FFI/gateway/client-SDK work unless explicitly special-cased; Idris2 owns ABIs. Completed V-lang→Zig migration 2026-05-28. |
-| **Idris2** | Proofs about APIs, ABIs and engineering properties | Per `3-practice/PROOF-POLICY.adoc`. ATS2 rejected. Proven-library status in `proven` repo. |
+| **Idris2** | Proofs about APIs, ABIs and engineering properties | Per `3-practice/PROOF-POLICY.adoc`. Proven-library status in `proven` repo. |
+| **ATS2** | Linear and dependent types compiled to C; external verification and attestation | Admitted 2026-12-01 (owner ruling). `patsopt` is its verifier; `PROVEN` rows follow `3-practice/PROOF-POLICY.adoc` §1.3. Used in `stapeln` and `grip-off-merchant`. |
 | **Agda** | Theory proofs (source of truth; rechecked in Rocq and Lean) | Per `3-practice/PROOF-POLICY.adoc`. Used by `hyperpolymath/echo-types` (loss-with-residue / proof-relevant fibers) and other foundational formalisations. Constructive only — no postulates in load-bearing tracks. |
 | **echo-types library** | Loss-with-residue formalism (Agda) | `hyperpolymath/echo-types` — canonical formalisation of `Echo f y := Σ (x : A) , (f x ≡ y)`. Cite from this lib rather than reinventing in downstream code. |
 | **Tauri 2.0+** | Mobile apps (iOS/Android) | Rust backend + web UI |
@@ -385,13 +387,14 @@ receipts from a pinned, headless checker for every witness.
 | React Native | Tauri/Dioxus | |
 | Flutter/Dart | Tauri/Dioxus | Google lock-in |
 | **V-lang** | Zig | Banned 2026-04-10; migration **COMPLETED 2026-05-28** across 16 PRs. Detected via hypatia `cicd_rules/vlang_detected` (`*.v` files) + `cicd_rules/vmod_detected` (`v.mod` manifest) with `path_allow_prefixes` mechanism for: v-ecosystem R&D carve-out, asdf-vlang toolchain installers, Coq proof scripts (`.v` shared with Coq + Verilog), interop targets (`/v-cartridge`, `/v-adapter`, `/v-bindings`, `/v-client` — where we expose work to V consumers without writing V), archived repos (`polystack/`). |
-| **ATS2** | Idris2 (formal), Rust (safety-critical operational) | Rejected in favour of Idris2 and Rust. |
 | **Makefiles** | Mustfile/justfile | |
 
-**NOTE:** Python is fully banned. V-lang is fully banned (2026-04-10). ATS2 is
-fully banned in favour of Idris2 + Rust. ReScript is fully banned in new
-code as of 2026-04-30 (use AffineScript). All four bans are enforced by
-the `language-policy` job of `.github/workflows/governance-reusable.yml`.
+**NOTE:** Python is fully banned. V-lang is fully banned (2026-04-10). ReScript is
+fully banned in new code as of 2026-04-30 (use AffineScript). These three bans
+are enforced by the `language-policy` job of
+`.github/workflows/governance-reusable.yml`. ATS2 is no longer banned: it was
+admitted on 2026-12-01 (`3-practice/PROOF-POLICY.adoc` §1.3), and no gate had
+enforced its ban.
 
 ### Build System
 

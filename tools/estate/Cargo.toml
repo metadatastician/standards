@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "estate"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "MPL-2.0"
+description = "Estate housekeeping without scripting: a read-only inventory of local git clones against GitHub."
+repository = "https://github.com/metadatastician/standards"
+publish = false
+
+# No dependencies: git and gh do the work, so there is no third-party code to audit or pin.
+[dependencies]
+
+[workspace]

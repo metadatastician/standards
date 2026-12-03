@@ -150,6 +150,8 @@ jobs:
             name: k9-init
           - crate: hooks/playbook-to-recipe
             name: playbook-to-recipe
+          - crate: tools/estate
+            name: estate
           - crate: tools/js-runtimes
             name: js-runtimes
           - crate: tools/scorecard-lock-reconcile

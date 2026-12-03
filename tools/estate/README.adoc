@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: MPL-2.0
+= estate
+
+Estate housekeeping you can run without writing scripts. The first command
+takes a read-only inventory of the git clones on a machine and reports what
+is wrong with each one.
+
+It has no dependencies. It reads clones with `git` and asks GitHub about them
+through `gh api` (REST only), with your own `gh` login, so it stores no
+token. Every suggested command is printed and never run.
+
+== Build
+
+[source,bash]
+----
+cargo build --release --manifest-path tools/estate/Cargo.toml
+----
+
+The binary is `tools/estate/target/release/estate`. For Windows, build there
+with `cargo build --release`, or cross-compile with the
+`x86_64-pc-windows-gnu` target and a MinGW linker.
+
+== Inventory the clones on a machine
+
+On a machine with a `gh` login, write a manifest of every repository the
+owners have on GitHub:
+
+[source,bash]
+----
+estate clones manifest --owner hyperpolymath --owner metadatastician --out estate-manifest.tsv
+----
+
+Then scan each place clones might be:
+
+[source,bash]
+----
+estate clones scan --manifest estate-manifest.tsv --expect ~/dev/repos ~/dev ~/Documents
+----
+
+On a machine without a `gh` login, copy the manifest across and add
+`--offline`. Without `--manifest`, the scan still asks GitHub about each
+clone, but cannot report repositories that have no clone (`MISSING`).
+
+Output is tab-separated (`--json` for JSON), most serious first. The exit
+status is `0` when nothing needs action, `1` when something does, and `2` when
+the scan is incomplete.
+
+[cols="1,1,3",options="header"]
+|===
+| Code | Severity | Meaning
+| `SCAN-ERROR`, `LOOKUP-FAILED` | error | A directory, clone or GitHub lookup could not be read. The report is incomplete.
+| `TOKEN-IN-URL` | critical | A remote URL embeds a token or password (shown masked). Rotate the token; see `3-practice/REMOTE-URL-POLICY.adoc`.
+| `LOCAL-WORK` | protect | Uncommitted changes, commits on no fetched remote branch, or stashes. Save them before moving or deleting the clone.
+| `NO-REMOTE` | protect | No remote at all: the repository exists only on this machine.
+| `MOVED` | act | GitHub serves the repository under another owner or name. The suggestion repoints the remote.
+| `PROBABLY-MOVED` | act | Offline: not in the manifest, but a repository of the same name is.
+| `GONE` | act | GitHub answers 404: deleted, or not visible to this login.
+| `DUPLICATE` | act | Another clone of the same repository exists under the scanned roots. Worktrees and submodules are not counted.
+| `MISPLACED` | act | Not where `--expect` says it belongs (`DIR/name`, or `DIR/owner/name` with `--layout owner`).
+| `NESTED` | act | Inside another repository's working tree without being its submodule.
+| `HTTPS-REMOTE` | act | The remote uses HTTPS; the remote-URL policy requires SSH.
+| `MISSING` | act | In the manifest, with no clone under the scanned roots. Archived repositories and forks are left out unless `--include-archived` or `--include-forks` is given.
+| `CRUFT-NOT-IGNORED` | act | Build output that git does not ignore.
+| `BAD-REMOTE` | act | A GitHub remote whose owner or name is not valid. It is never sent to the API.
+| `CRUFT` | note | Space held by ignored build output (`target/` beside `Cargo.toml`, `node_modules/`, `_build/`, `.lake/`, ...). `git clean -ndX` lists it without deleting.
+| `SHALLOW`, `PARTIAL`, `SPARSE` | note | Not a full copy of the repository.
+| `STALE` | note | Not fetched or checked out for `--stale-days` (default 180).
+| `ARCHIVED`, `NOT-GITHUB`, `UNKNOWN`, `WORKTREE`, `SUBMODULE`, `BARE` | note | For information.
+|===
+
+== Safety
+
+* The scan never fetches or writes. It runs `git` with `GIT_OPTIONAL_LOCKS=0`,
+  so `git status` does not rewrite the index, and with
+  `core.fsmonitor=false`, so a repository's own config cannot make the scan
+  run a program. Tests pin both, each against a control showing that plain
+  `git status` does the thing being prevented.
+* Remote URLs are untrusted. A credential in one is never printed, and an
+  owner or name outside `[A-Za-z0-9._-]` is never put into an API path.
+* Repositories that git refuses because another user owns them
+  (`safe.directory`) are reported as `SCAN-ERROR`, not scanned with the check
+  switched off.
+* Symlinks are not followed. Caches and toolchain directories (`.cargo`,
+  `.rustup`, `node_modules`, `AppData`, ...) are skipped; `--skip` adds more.
+* `estate clones manifest` fails closed. If any page of a listing fails, it
+  writes nothing, and an earlier manifest at `--out` is left as it was.
+
+== Limits
+
+* `LOCAL-WORK` counts commits that are on no remote branch this clone has
+  fetched. A clone that has not fetched recently can count commits that are
+  already on GitHub under another branch. Fetch first when the count matters.
+* `MOVED` relies on `gh api` following GitHub's redirect for a renamed or
+  transferred repository. The stand-in `gh` in the tests models that; it has
+  not been checked against a real transfer.
+* The Windows build compiles, but has not been run on Windows.
+
+== Tests
+
+`cargo test` runs unit tests and end-to-end tests. The end-to-end tests build
+real repositories in a temporary directory and use a stand-in `gh` that
+answers from files and logs every call. They need `git` and a POSIX shell.
