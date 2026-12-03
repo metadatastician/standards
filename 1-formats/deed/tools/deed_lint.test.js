@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 // bun test for deed_lint.js. Run: bun test 1-formats/deed/tools/
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { cpSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { validate, blankComments, LintError, SELF_TEST_CASES, checkEgress, EgressError, checkAnchor, AnchorError, profileCOfBody, readMustfileChecks, MustfileError, readProofReceipt, ProofReceiptError, readCheckerImages, loadCheckerImages, CheckerImagesError, CHECKER_IMAGES_URL, checkContractiles, ContractilesError, contractilePaths, CONTRACTILE_VERBS, checkEdict, EdictError, verbOfFilename, checkVerbDescriptile, VerbDescriptileError, verbOfDescriptile, choraRepoUuid, rootChora, FIXTURE_TODAY, checkEcosystem, EcosystemError, ECOSYSTEM_RELATIONSHIPS, checkState, StateError, STATE_PHASES, MATURITY_LEVELS, checkRsrScorecard, RsrScorecardError, RSR_TIERS, RSR_VERDICTS, checkMeta, MetaError, META_PROJECT_TYPES, ADR_STATUSES, checkAgentic, AgenticError, J19_SETTINGS, checkNeurosym, NeurosymError, SCAN_DEPTHS, REPORT_FORMATS, checkRsrProfile, RsrProfileError, checkChoraLanguage, ChoraLanguageError, CHORA_LANGUAGE_SPEC, RSR_PROFILE_FIELDS, layoutPathFault } from "./deed_lint.js";
 import { generateContractileRegistry as generateRegistry } from "./deed_lint.js";
 
@@ -13,6 +14,33 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const LINT = join(HERE, "deed_lint.js");
 const FIX = join(HERE, "fixtures");
 const HDR = ";; SPDX-License-Identifier: CC-BY-SA-4.0\n";
+
+// The reader grades only with the checker-image list beside it (PROOF-POLICY
+// §8.2): no argument selects another. A test that needs another list grades
+// with a copy of the standards layout whose list is the test's, as the shell
+// tests do with make_std. One copy per distinct list, removed at the end.
+const requireCopy = createRequire(import.meta.url);
+const READER_COPIES = new Map();
+const COPY_ROOTS = [];
+afterAll(() => { for (const d of COPY_ROOTS) rmSync(d, { recursive: true, force: true }); });
+function readerWith(checkerImages) {
+  const images = [];
+  for (const [prover, byImage] of checkerImages)
+    for (const [image, checkers] of byImage)
+      for (const checker of checkers) images.push({ checker, evidence: "test list", image, prover });
+  const list = JSON.stringify({ images, schema_version: "1.0.0" }) + "\n";
+  if (!READER_COPIES.has(list)) {
+    const root = mkdtempSync(join(tmpdir(), "deed-reader-"));
+    COPY_ROOTS.push(root);
+    const tools = join(root, "1-formats", "deed", "tools");
+    mkdirSync(tools, { recursive: true });
+    mkdirSync(join(root, "3-practice"));
+    cpSync(LINT, join(tools, "deed_lint.js"));
+    writeFileSync(join(root, "3-practice", "proof-checker-images.json"), list);
+    READER_COPIES.set(list, requireCopy(join(tools, "deed_lint.js")).readProofReceipt);
+  }
+  return READER_COPIES.get(list);
+}
 
 /** Run validate on source; returns null if valid, else the error message. */
 function verdict(src, filename) {
@@ -405,7 +433,7 @@ describe("proof-receipt profile (PROOF-POLICY §8.5)", () => {
   const claim = (pwg, legs, o = {}) => `(claim :id "${o.id ?? "T-1"}" :pwg ${pwg} :foundation-diverse ${o.fd ?? "#f"} ${legs})`;
   const doc = (claims, o = {}) => HDR + `(praxis-deed :schema-version "1.0.0" :canonical-name "r" :profile ${o.profile ?? "proof-receipt"}`
     + ` :repository "${o.repo ?? "hyperpolymath/x"}" :source-commit "${o.commit ?? C}" ${o.extra ?? ""} ${claims})`;
-  const read = (src, checkerImages = TEST_IMAGES) => readProofReceipt(src, "x_praxis.deed", { checkerImages });
+  const read = (src, checkerImages = TEST_IMAGES) => readerWith(checkerImages)(src, "x_praxis.deed");
   const none = recheck("rocq", { counted: false }) + " " + recheck("lean", { counted: false });
 
   test("the worked example derives to PWG-3 and reports its trusted base", () => {
@@ -419,7 +447,7 @@ describe("proof-receipt profile (PROOF-POLICY §8.5)", () => {
     const fixImages = new Map(["agda", "rocq", "lean"].map((p) =>
       [p, new Map([["ghcr.io/hyperpolymath/prover-images/" + p + "@sha256:" + "e".repeat(64), new Set([fixChecker[p]])]])]));
     const text = readFileSync(join(FIX, "proof-receipt", "echo_praxis.deed"), "utf8");
-    const r = readProofReceipt(text, "echo_praxis.deed", { checkerImages: fixImages });
+    const r = readerWith(fixImages)(text, "echo_praxis.deed");
     expect(r.claims.map((c) => c.pwg)).toEqual(["PWG-1"]);
     expect(r.echoes.map((e) => e.image)).toEqual([r.source_commit, r.source_commit]);
     // Under the canonical list they are not checker images, so PWG-1 is refused.
@@ -429,14 +457,18 @@ describe("proof-receipt profile (PROOF-POLICY §8.5)", () => {
     const base = text.replace(/ghcr\.io\/hyperpolymath\/prover-images\/(agda|rocq|lean)@sha256:e{64}/g,
       "docker.io/library/debian:trixie-slim@sha256:a29215f6a35e51e22adffa17f89e9d2ef06214e64a2bad10d765c46aea49f11f");
     expect(() => readProofReceipt(base, "echo_praxis.deed")).toThrow(/support PWG-2ii/);
-    expect(() => readProofReceipt(base, "echo_praxis.deed", { checkerImages: fixImages })).toThrow(/support PWG-2ii/);
+    expect(() => readerWith(fixImages)(base, "echo_praxis.deed")).toThrow(/support PWG-2ii/);
     expect(readProofReceipt(base.replace(":pwg PWG-1", ":pwg PWG-2ii"), "echo_praxis.deed").claims[0].pwg).toBe("PWG-2ii");
     // Planted control (Codex P1-a): a listed image running another checker than
     // the list names, as when a checker is installed at run time inside it, is
     // not isolated. It derived PWG-1 before the checker was bound.
     const otherChecker = text.replace(':checker "rocq 9.0.0"', ':checker "coq 8.18.0 installed at run time"');
     expect(otherChecker).not.toBe(text);
-    expect(() => readProofReceipt(otherChecker, "echo_praxis.deed", { checkerImages: fixImages })).toThrow(/support PWG-2ii/);
+    expect(() => readerWith(fixImages)(otherChecker, "echo_praxis.deed")).toThrow(/support PWG-2ii/);
+    // Planted control (CodeRabbit on #1736): an importer of the reader cannot
+    // pass its own list either. Given one that names these images, the reader
+    // still grades with the list beside it, and PWG-1 is refused.
+    expect(() => readProofReceipt(text, "echo_praxis.deed", { checkerImages: fixImages })).toThrow(/records :pwg PWG-1, but .* support PWG-2ii/);
   });
   test("each grade is derived from the legs, and only that grade is accepted", () => {
     const rocqOk = recheck("rocq"), leanOk = recheck("lean");
