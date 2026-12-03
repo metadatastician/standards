@@ -175,9 +175,9 @@ records (§8.5.4), which are never graded. A receipt may name the digest-pinned 
 as `NAME[:TAG]@sha256:<64 hex>`); a witness counts toward `PWG-1` only through a
 current receipt whose image and checker the checker-image list
 `3-practice/proof-checker-images.json` names together for its prover, digest included
-(§8.2; owner rulings 2026-11-16, 2026-11-18 and 2026-11-30). `--checker-images LIST`
-grades with another list (tests), and `deed_lint.js --checker-images-lines [LIST]` prints a
-list as `prover|image|checker` lines, which is how the shared generator reads it. A missing
+(§8.2; owner rulings 2026-11-16, 2026-11-18 and 2026-11-30). The reader reads only the
+list beside it; no option or argument selects another. `deed_lint.js --checker-images-lines` prints
+it as `prover|image|checker` lines, which is how the shared generator reads it. A missing
 list grants no `PWG-1`; a malformed one is refused. A leg whose current receipt lists an axiom that is not disposition
 `c` does not count. Top-level `(echo …)` records (§8.5.2) let a receipt
 earned on a commit that a squash or rebase rewrote count toward `PWG-1` for
