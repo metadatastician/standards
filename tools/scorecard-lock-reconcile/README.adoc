@@ -31,8 +31,20 @@ A finding is removed only when all of these hold:
   `ROOT/.github/workflows/`, and `actions.lock` exists there;
 * the line is a remote `uses:` entry in that workflow;
 * `gh actions-lock <workflow> --verify --no-interactive --json=valid,findings`
-  accepts the workflow, and every job-level reusable ref is in `actions.lock`
-  (standards#1036, arm D).
+  accepts the workflow, and every job-level reusable-workflow `uses:` is pinned to a
+  full 40-hex commit SHA (standards#1036, arm D, narrowed).
+
+Job-level reusable-workflow refs (`uses: owner/repo/.github/workflows/x.yml@ref`)
+are handled outside `gh actions-lock`, which ignores them:
+
+* A full 40-hex SHA ref needs *no* `actions.lock` entry. If an entry exists
+  (under `workflows[<file>]` or `dependencies`), it must be complete and its
+  `sha1-<40 hex>` commit must equal the ref, or the workflow fails.
+* A ref that is not a full SHA (a tag such as `@v1`, a branch such as `@main`,
+  or an abbreviated SHA) fails closed *whether or not the lock records it*. The
+  error names the ref, no finding in that workflow is removed, and
+  `verification_accepted` returns false. A `stale` finding is accepted only for
+  a full-SHA reusable ref.
 
 One failing workflow never stops the others from being reconciled.
 
