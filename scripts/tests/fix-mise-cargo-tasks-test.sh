@@ -72,7 +72,7 @@ cp "$WORK/julia/mise.toml" "$WORK/julia.before"
 # Report mode writes nothing.
 out="$(bash "$TARGET" "$WORK/julia")"; rc=$?
 if cmp -s "$WORK/julia/mise.toml" "$WORK/julia.before"; then ok "report mode leaves the file alone"; else bad "report mode wrote the file"; fi
-if [ "$rc" = 0 ] && printf '%s' "$out" | grep -q $'\tbuild\tFIX\tjulia\t'; then ok "report mode prints FIX, exit 0"; else bad "report mode output/exit ($rc): $out"; fi
+if [ "$rc" = 0 ] && grep -q $'\tbuild\tFIX\tjulia\t' <<<"$out"; then ok "report mode prints FIX, exit 0"; else bad "report mode output/exit ($rc): $out"; fi
 
 for r in julia mix gleam just justpart zig nested rootcargo vendored withdir notcargo both; do
   bash "$TARGET" --write "$WORK/$r" > "$WORK/$r.out"; echo $? > "$WORK/$r.rc"
