@@ -643,9 +643,11 @@ without a gap (T58). The withdrawn flat form `(clade :primary …)` is read with
 warning, and `--strict` refuses it (T60). With `--registry`, the chora-registry
 seed (`verisim/seed/chora-registry_praxis.deed`) is read: a scheme or category it
 does not declare is refused (T58), and a placement set that differs from the
-seed's record for the repo, found by `:repo-uuid` or else by owner and name, is
-reported, and the seed's is used (T59). A chora may leave out a scheme the
-registry holds (T57).
+seed's record for the repo is reported, and the seed's is used (T59). The
+record is found by id, else by owner and name. The deed's `:repo-uuid`, then
+its `:previous-uuid`, is matched against the record's `:uuid` and the old ids in
+its `(alias :uuid …)` clauses, so a deed that still carries an id reminted under
+U1b finds its record. A chora may leave out a scheme the registry holds (T57).
 
     bun deed_lint.js --chora-clade REPO_chora.deed [--registry SEED] [--strict]
     bun deed_lint.js --chora-clade-fixtures fixtures/chora-clade/

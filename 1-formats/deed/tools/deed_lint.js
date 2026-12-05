@@ -2991,7 +2991,10 @@ export function readCladeRegistry(text, filename = null) {
       schemes.set(id[1], new Set(it[2].filter((m) => m[0] === "clause" && m[1] === "category").map((c) => (c[2].find((m) => m[1] === "id") || [, , [, null]])[2][1])));
     } else if (it[1] === "repo") {
       const pl = it[2].filter((m) => m[0] === "clause" && m[1] === "placement").map((c) => cladePlacement(c, "(placement …)", E));
-      repos.push({ owner: (f("owner") || [])[1], name: (f("name") || [])[1], uuid: (f("uuid") || [])[1], placements: pl });
+      // An id reminted under U1b keeps its old id as (alias :uuid …) so a deed that
+      // still carries the old id is matched to the record.
+      const aliases = it[2].filter((m) => m[0] === "clause" && m[1] === "alias").map((c) => ((c[2].find((m) => m[0] === "field" && m[1] === "uuid") || [])[2] || [])[1]).filter(Boolean);
+      repos.push({ owner: (f("owner") || [])[1], name: (f("name") || [])[1], uuid: (f("uuid") || [])[1], aliases, placements: pl });
     }
   }
   return { schemes, repos };
@@ -3036,7 +3039,13 @@ export function checkChoraClade(text, filename = null, opts = {}) {
     const ru = (items.find((it) => it[0] === "field" && it[1] === "repo-uuid") || [])[2];
     const cn = (items.find((it) => it[0] === "field" && it[1] === "canonical-name") || [])[2];
     const owner = (idf("owner") || [])[1], name = (idf("name") || cn || [])[1];
-    const rec = reg.repos.find((r) => ru && ru[0] === "uuid" && r.uuid === ru[1]) || reg.repos.find((r) => r.owner === owner && r.name === name);
+    // The record is found by id: the deed's :repo-uuid, then its :previous-uuid,
+    // each against the record's :uuid or one of its (alias …) ids (U1b, Q1); else
+    // by owner and name.
+    const pu = (items.find((it) => it[0] === "field" && it[1] === "previous-uuid") || [])[2];
+    const ids = [ru, pu].filter((v) => v && v[0] === "uuid").map((v) => v[1]);
+    const byId = (r) => ids.some((u) => r.uuid === u || (r.aliases || []).includes(u));
+    const rec = reg.repos.find(byId) || reg.repos.find((r) => r.owner === owner && r.name === name);
     if (!rec) {
       warnings.push(`the registry holds no record for ${owner}/${name}; its placements cannot be compared (T59)`);
     } else {

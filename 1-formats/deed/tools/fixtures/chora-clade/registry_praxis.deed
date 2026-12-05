@@ -10,4 +10,7 @@
   (repo :name "x" :owner "o" :uuid #uuid"00000000-0000-8000-8000-000000000901" :minted-in chora-registry
     (placement :scheme clade-12 :category gv :primary #t)
     (placement :scheme clade-12 :category db :rank 1)
-    (placement :scheme by-age :category old :primary #t)))
+    (placement :scheme by-age :category old :primary #t))
+  (repo :name "z" :owner "o" :uuid #uuid"00000000-0000-8000-8000-000000000903" :minted-in chora-registry
+    (placement :scheme clade-12 :category rm :primary #t)
+    (alias :uuid #uuid"00000000-0000-8000-8000-000000000904" :minted-in gv-clade-index)))

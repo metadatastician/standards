@@ -1954,6 +1954,13 @@ describe("chora (clade (placement …))", () => {
     expect(w).toHaveLength(1);
     expect(w[0]).toContain("the registry's is used");
   });
+  test("U1b: a deed is matched to its record by an alias id or by :previous-uuid", () => {
+    expect(read("valid", "alias-id-ok_chora.deed").warnings).toEqual([]);
+    expect(read("valid", "previous-uuid-ok_chora.deed").warnings).toEqual([]);
+    const p = join(FIX_CC, "valid", "alias-id-ok_chora.deed");
+    const noAlias = { ...reg, repos: reg.repos.map((r) => ({ ...r, aliases: [] })) };
+    expect(checkChoraClade(readFileSync(p, "utf8"), p, { registry: noAlias }).warnings[0]).toContain("holds no record");
+  });
   test("T60: the flat form warns, and --strict refuses it", () => {
     expect(read("valid", "flat-form-warn_chora.deed").form).toBe("flat");
     expect(read("valid", "flat-form-warn_chora.deed").warnings[0]).toContain("withdrawn flat form");
