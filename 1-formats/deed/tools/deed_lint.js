@@ -64,6 +64,12 @@ Usage: deed_lint.js FILE...     exit 0 iff all files conform
                                               (DRAFT, clauses/language.abnf): known keys only, each once
        deed_lint.js --chora-language-keys     print the (language …) keys, one per line
        deed_lint.js --chora-language-fixtures DIR DIR/valid pass the profile, DIR/invalid fail it (both required)
+       deed_lint.js --chora-clade FILE... [--registry SEED] [--strict]
+                                              the (clade (placement …)) clause of a <repo>_chora.deed (CA1, T57 to T60):
+                                              one primary per scheme, ranks 1..n; the flat form warns, --strict refuses;
+                                              --registry checks schemes, categories and placements against the seed
+       deed_lint.js --chora-clade-fixtures DIR DIR/{valid,invalid}/*.deed against DIR/registry_praxis.deed; a
+                                              strict-* case is checked under --strict
        deed_lint.js --state FILE... [--root DIR] [--strict]
                                               STATE.deed (DRAFT, A7 7.2, J3, J15); --root checks :of-chora against the
                                               chora deed (YD08) and warns on a chora (status …) or (maturity …), which
@@ -2895,6 +2901,193 @@ function choraLanguageFiles(files) {
   return bad ? 1 : 0;
 }
 // ---------------------------------------------------------------------------
+// The chora's (clade …) clause in the placement shape (CHORA-SPEC 11.2, owner
+// ruling CA1 of 2026-11-19; tests T57 to T60). Each member is
+// (placement :scheme S :category C :primary #t) or (placement … :rank n), copied
+// from chora-registry. Per scheme: exactly one primary, categories once, ranks
+// 1..n without a gap. The withdrawn flat form (clade :primary …) is read with a
+// warning, and refused under --strict (T60). With a registry seed, a scheme or
+// category the seed does not declare is refused (T58), and a placement set that
+// differs from the seed's record for the repo is reported; the seed's is used (T59).
+
+export class ChoraCladeError extends LintError {
+  constructor(msg) {
+    super(msg, null);
+    this.name = "ChoraCladeError";
+  }
+
+  toString() {
+    return this.msg;
+  }
+}
+
+/** Parse a placement clause into {scheme, category, primary, rank}; E builds the error. */
+function cladePlacement(c, where, E) {
+  const p = { scheme: null, category: null, primary: false, rank: null };
+  const seen = new Set();
+  for (const m of c[2]) {
+    if (m[0] !== "field") throw E(`${where} has no clause (${m[1]} …): its members are fields`);
+    if (m[3]) throw E(`'!' belongs only on a rule's :id in a contractile-deed, not on ${where} :${m[1]}`);
+    if (seen.has(m[1])) throw E(`${where} carries :${m[1]} once`);
+    seen.add(m[1]);
+    const v = m[2];
+    if (m[1] === "scheme" || m[1] === "category") {
+      if (v[0] !== "symbol") throw E(`${where} :${m[1]} must be a symbol`);
+      p[m[1]] = v[1];
+    } else if (m[1] === "primary") {
+      if (v[0] !== "boolean" || v[1] !== "#t") throw E(`${where} :primary takes #t only; a ranked placement carries :rank instead`);
+      p.primary = true;
+    } else if (m[1] === "rank") {
+      if (v[0] !== "integer" || !(Number(v[1]) >= 1)) throw E(`${where} :rank must be a positive integer`);
+      p.rank = Number(v[1]);
+    } else {
+      throw E(`${where} has no field :${m[1]} (CA1 withdrew :primary-name, :secondary, :assigned and :rationale)`);
+    }
+  }
+  if (p.scheme === null || p.category === null) throw E(`${where} needs :scheme and :category`);
+  if (p.primary === (p.rank !== null)) throw E(`${where} carries exactly one of :primary #t and :rank`);
+  return p;
+}
+
+/** Group placements by scheme and check the per-scheme rules (T58). */
+function cladeBySchemeChecked(ps, who, E) {
+  const by = new Map();
+  for (const p of ps) {
+    if (!by.has(p.scheme)) by.set(p.scheme, []);
+    by.get(p.scheme).push(p);
+  }
+  for (const [s, xs] of by) {
+    const prim = xs.filter((p) => p.primary).length;
+    if (prim !== 1) throw E(`${who} scheme ${s} has ${prim} primary placements; it has exactly one (CA1)`);
+    const cats = xs.map((p) => p.category);
+    const dup = cats.find((x, i) => cats.indexOf(x) !== i);
+    if (dup !== undefined) throw E(`${who} scheme ${s} places category ${dup} once`);
+    const ranks = xs.filter((p) => !p.primary).map((p) => p.rank).sort((a, b) => a - b);
+    ranks.forEach((r, i) => {
+      if (r !== i + 1) throw E(`${who} scheme ${s} ranks run 1..${ranks.length} without a gap or repeat, got ${ranks.join(", ")} (CA1)`);
+    });
+  }
+  return by;
+}
+
+const cladeKey = (xs) => xs.map((p) => `${p.category}:${p.primary ? "primary" : p.rank}`).sort().join(" ");
+
+/**
+ * Read a registry seed (chora-registry verisim/seed/chora-registry_praxis.deed).
+ * Returns {schemes: Map(id -> Set(category)), membership: Map(id -> "single"|"multiple"),
+ * repos: [{owner, name, uuid, aliases, placements}]}.
+ */
+export function readCladeRegistry(text, filename = null) {
+  const [head, items] = validate(text, filename);
+  const E = (m) => new ChoraCladeError(`registry seed: ${m}`);
+  if (head !== "praxis-deed") throw E(`the seed is a praxis-deed, not a ${head} (RS1)`);
+  const schemes = new Map();
+  const membership = new Map();
+  const repos = [];
+  for (const it of items) {
+    if (it[0] !== "clause") continue;
+    const f = (k) => (it[2].find((m) => m[0] === "field" && m[1] === k) || [])[2];
+    if (it[1] === "scheme") {
+      const id = f("id");
+      if (!id) throw E("a (scheme …) without :id");
+      membership.set(id[1], (f("membership") || [, "multiple"])[1]);
+      schemes.set(id[1], new Set(it[2].filter((m) => m[0] === "clause" && m[1] === "category").map((c) => (c[2].find((m) => m[1] === "id") || [, , [, null]])[2][1])));
+    } else if (it[1] === "repo") {
+      const pl = it[2].filter((m) => m[0] === "clause" && m[1] === "placement").map((c) => cladePlacement(c, "(placement …)", E));
+      // An id reminted under U1b keeps its old id as (alias :uuid …) so a deed that
+      // still carries the old id is matched to the record.
+      const aliases = it[2].filter((m) => m[0] === "clause" && m[1] === "alias").map((c) => ((c[2].find((m) => m[0] === "field" && m[1] === "uuid") || [])[2] || [])[1]).filter(Boolean);
+      repos.push({ owner: (f("owner") || [])[1], name: (f("name") || [])[1], uuid: (f("uuid") || [])[1], aliases, placements: pl });
+    }
+  }
+  return { schemes, membership, repos };
+}
+
+/**
+ * Check the (clade …) clause of a <repo>_chora.deed. Returns null when the deed
+ * has none, else {form: "placement"|"flat", placements, warnings}.
+ * opts.strict refuses the flat form; opts.registry is readCladeRegistry's result.
+ */
+export function checkChoraClade(text, filename = null, opts = {}) {
+  const [head, items] = validate(text, filename);
+  const E = (m) => new ChoraCladeError(m);
+  const clades = items.filter((it) => it[0] === "clause" && it[1] === "clade");
+  if (clades.length === 0) return null;
+  if (head !== "repo-deed") throw E(`(clade …) belongs to a <repo>_chora.deed, not a ${head}`);
+  if (clades.length > 1) throw E(`the repo deed carries ${clades.length} (clade …) clauses; it carries one`);
+  const ms = clades[0][2];
+  if (ms.length === 0) throw E("(clade) is empty: it takes at least one (placement …), or is left out");
+  const warnings = [];
+  if (ms.some((m) => m[0] === "field")) {
+    if (ms.some((m) => m[0] === "clause")) throw E("(clade …) mixes the withdrawn flat fields with (placement …) clauses");
+    const msg = "(clade :primary …) is the withdrawn flat form; write one (placement :scheme :category :primary #t|:rank n) per placement, copied from chora-registry (CA1, T60)";
+    if (opts.strict) throw E(msg);
+    warnings.push(msg);
+    return { form: "flat", placements: [], warnings };
+  }
+  const ps = ms.map((m) => {
+    if (m[1] !== "placement") throw E(`(clade …) has no clause (${m[1]} …): its members are (placement …)`);
+    return cladePlacement(m, "(clade (placement …))", E);
+  });
+  const by = cladeBySchemeChecked(ps, "the chora's", E);
+  const reg = opts.registry;
+  if (reg) {
+    for (const p of ps) {
+      const cats = reg.schemes.get(p.scheme);
+      if (!cats) throw E(`placement names scheme ${p.scheme}, which the registry does not declare (T58)`);
+      if (!cats.has(p.category)) throw E(`placement names category ${p.category}, which scheme ${p.scheme} does not declare (T58)`);
+      if (!p.primary && reg.membership && reg.membership.get(p.scheme) === "single") throw E(`scheme ${p.scheme} is :membership single, so it takes only its primary placement, not :rank ${p.rank} for ${p.category} (11.2, T58)`);
+    }
+    const idc = items.find((it) => it[0] === "clause" && it[1] === "identity");
+    const idf = (k) => ((idc ? idc[2] : []).find((m) => m[0] === "field" && m[1] === k) || [])[2];
+    const ru = (items.find((it) => it[0] === "field" && it[1] === "repo-uuid") || [])[2];
+    const cn = (items.find((it) => it[0] === "field" && it[1] === "canonical-name") || [])[2];
+    const owner = (idf("owner") || [])[1], name = (idf("name") || cn || [])[1];
+    // The record is found by id: the deed's :repo-uuid, then its :previous-uuid,
+    // each against the record's :uuid or one of its (alias …) ids (U1b, Q1); else
+    // by owner and name.
+    const pu = (items.find((it) => it[0] === "field" && it[1] === "previous-uuid") || [])[2];
+    // A #u8 literal names the same v8 id as the opaque #uuid, so both are normalised.
+    const ids = [[ru, ":repo-uuid"], [pu, ":previous-uuid"]].filter(([v]) => v).map(([v, w]) => choraIdOf(v, E, w)).filter(Boolean);
+    const byId = (r) => ids.some((u) => r.uuid === u || (r.aliases || []).includes(u));
+    const rec = reg.repos.find(byId) || reg.repos.find((r) => r.owner === owner && r.name === name);
+    if (!rec) {
+      warnings.push(`the registry holds no record for ${owner}/${name}; its placements cannot be compared (T59)`);
+    } else {
+      const used = [];
+      for (const [s, xs] of by) {
+        const want = rec.placements.filter((p) => p.scheme === s);
+        if (cladeKey(xs) !== cladeKey(want)) {
+          warnings.push(`scheme ${s}: the chora places ${cladeKey(xs) || "nothing"}, the registry ${cladeKey(want) || "nothing"}; the registry's is used (CA1, T59)`);
+          used.push(...want);
+        } else {
+          used.push(...xs);
+        }
+      }
+      // A scheme the chora leaves out stays out (T57); a differing one takes the registry's set (T59).
+      return { form: "placement", placements: used, warnings };
+    }
+  }
+  return { form: "placement", placements: ps, warnings };
+}
+
+/** --chora-clade [--strict] [--registry SEED] FILE...: check each repo deed; returns exit code. */
+function choraCladeFiles(files, opts) {
+  let bad = 0;
+  for (const f of files) {
+    try {
+      const r = checkChoraClade(readFileSync(f, "utf8"), f, opts);
+      for (const w of (r && r.warnings) || []) console.log(`WARN ${f}: ${w}`);
+      console.log(`OK   ${f} (${r === null ? "no (clade …)" : r.form === "flat" ? "flat form" : `${r.placements.length} placement(s)`})`);
+    } catch (e) {
+      if (!(e instanceof LintError) && e.code === undefined) throw e;
+      bad += 1;
+      console.log(`FAIL ${f}: ${e instanceof LintError ? e.toString() : e.message}`);
+    }
+  }
+  return bad ? 1 : 0;
+}
+// ---------------------------------------------------------------------------
 // ECOSYSTEM.deed (A7 7.2, YD07; clauses/ecosystem.abnf).
 
 export class EcosystemError extends LintError {
@@ -4157,6 +4350,48 @@ function main(argv) {
     return rc;
   }
   if (argv.includes("--contractile-registry")) return registryMain(argv.filter((a) => a !== "--contractile-registry"));
+  if (argv.includes("--chora-clade-fixtures")) {
+    const d = argv[argv.indexOf("--chora-clade-fixtures") + 1];
+    if (d === undefined) {
+      console.log("--chora-clade-fixtures requires a DIR argument");
+      return 2;
+    }
+    let registry;
+    try {
+      registry = readCladeRegistry(readFileSync(join(d, "registry_praxis.deed"), "utf8"), join(d, "registry_praxis.deed"));
+    } catch (e) {
+      console.log(`ERROR ${join(d, "registry_praxis.deed")}: ${e instanceof LintError ? e.toString() : e.code || e.message}`);
+      return 2;
+    }
+    const rc = profileFixtures(d, (t, f) => {
+      if (checkChoraClade(t, f, { strict: basename(f).startsWith("strict-"), registry }) === null) throw new ChoraCladeError("no (clade …) clause");
+    });
+    console.log("CHORA CLADE FIXTURES " + (rc === 0 ? "OK" : rc === 2 ? "NOT CHECKED" : "FAILED"));
+    return rc;
+  }
+  if (argv.includes("--chora-clade")) {
+    const ri = argv.indexOf("--registry");
+    const seed = ri >= 0 ? argv[ri + 1] : undefined;
+    if (ri >= 0 && (seed === undefined || seed.startsWith("-"))) {
+      console.log("--registry requires a SEED argument");
+      return 2;
+    }
+    const files = argv.filter((a, i) => !a.startsWith("-") && !(ri >= 0 && i === ri + 1));
+    if (files.length === 0) {
+      console.log(DOC);
+      return 2;
+    }
+    let registry;
+    if (seed !== undefined) {
+      try {
+        registry = readCladeRegistry(readFileSync(seed, "utf8"), seed);
+      } catch (e) {
+        console.log(`ERROR ${seed}: ${e instanceof LintError ? e.toString() : e.code || e.message}`);
+        return 2;
+      }
+    }
+    return choraCladeFiles(files, { strict: argv.includes("--strict"), registry });
+  }
   if (argv.includes("--chora-language-keys")) {
     for (const k of Object.keys(CHORA_LANGUAGE_SPEC)) console.log(":" + k);
     return 0;
