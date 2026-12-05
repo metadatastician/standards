@@ -172,9 +172,20 @@ fn has_alias(source: &str) -> Result<bool, String> {
     Ok(a.0)
 }
 
-/// Whether every dep is recorded under `workflows[relative]` and `dependencies`
-/// in the lock with an immutable `sha1-<40 hex>` commit (matching the ref when
-/// the ref is itself a 40-hex SHA). Aliases are refused, as a safe YAML load does.
+/// The reusable-workflow deps whose ref is not a full 40-hex SHA (a tag or
+/// branch, which can move). They can never be verified, whatever the lock says.
+pub fn mutable_reusable_deps(deps: &[String]) -> Vec<&str> {
+    deps.iter()
+        .map(String::as_str)
+        .filter(|d| !hex_sha().is_match(d.split_once('@').map_or("", |(_, r)| r)))
+        .collect()
+}
+
+/// Whether the lock is consistent for every dep. Every dep must be a full-SHA
+/// ref (a tag or branch ref is never covered). A SHA-pinned ref needs no lock
+/// entry, but if the lock records it (in `workflows[relative]` or in
+/// `dependencies`), the record must be complete and its `sha1-<40 hex>` commit
+/// must equal the ref. Aliases are refused, as a safe YAML load does.
 pub fn lock_covers_reusable_deps(
     lock_source: &str,
     relative: &str,
@@ -183,24 +194,25 @@ pub fn lock_covers_reusable_deps(
     if deps.is_empty() {
         return Ok(true);
     }
+    if !mutable_reusable_deps(deps).is_empty() {
+        return Ok(false);
+    }
     if has_alias(lock_source)? {
         return Err("actions.lock uses YAML aliases".to_owned());
     }
     let docs = YamlLoader::load_from_str(lock_source).map_err(|e| e.to_string())?;
-    let Some(lock @ Yaml::Hash(_)) = docs.first() else {
-        return Ok(false);
-    };
+    let lock = docs.first().unwrap_or(&Yaml::BadValue);
     let wf_entries = &lock["workflows"][relative];
     let deps_map = &lock["dependencies"];
-    let (Yaml::Array(wf_entries), Yaml::Hash(_)) = (wf_entries, deps_map) else {
-        return Ok(false);
-    };
     Ok(deps.iter().all(|dep| {
-        if !wf_entries.iter().any(|e| e.as_str() == Some(dep)) {
-            return false;
-        }
+        let listed =
+            matches!(wf_entries, Yaml::Array(a) if a.iter().any(|e| e.as_str() == Some(dep)));
         let entry = &deps_map[dep.as_str()];
-        if !matches!(entry, Yaml::Hash(_)) {
+        let recorded = !matches!(entry, Yaml::BadValue);
+        if !listed && !recorded {
+            return true;
+        }
+        if !listed || !matches!(entry, Yaml::Hash(_)) {
             return false;
         }
         let Some(commit) = entry["commit"].as_str() else {
@@ -210,15 +222,21 @@ pub fn lock_covers_reusable_deps(
             return false;
         };
         let reference = dep.split_once('@').map_or("", |(_, r)| r);
-        !hex_sha().is_match(reference) || m[1].eq_ignore_ascii_case(reference)
+        m[1].eq_ignore_ascii_case(reference)
     }))
 }
 
 /// Whether one workflow's verifier result is clean enough to suppress its pin
-/// findings: valid with no findings and a zero exit, valid with only
+/// findings, and never when a job-level reusable ref is not a full SHA:
+/// valid with no findings and a zero exit, valid with only
 /// `sha-as-ref` findings, or invalid only through `stale` entries for job-level
 /// reusable refs the verifier cannot see (plus any `sha-as-ref`).
 pub fn verification_accepted(verification: &Value, success: bool, deps: &[String]) -> bool {
+    // Fail closed: a tag or branch reusable ref can move, so no verifier
+    // result may suppress findings for a workflow that uses one.
+    if !mutable_reusable_deps(deps).is_empty() {
+        return false;
+    }
     let Some(obj) = verification.as_object() else {
         return false;
     };
@@ -265,9 +283,16 @@ pub fn verify_workflow(root: &Path, relative: &str) -> Result<Value, String> {
     let lock_source = fs::read_to_string(root.join(".github/workflows/actions.lock"))
         .map_err(|e| e.to_string())?;
     let deps = reusable_workflow_deps(&source)?;
+    let mutable = mutable_reusable_deps(&deps);
+    if !mutable.is_empty() {
+        return Err(format!(
+            "Native action-lock verification failed for {relative}: job-level reusable ref not pinned to a full 40-hex commit SHA: {} (a tag or branch can move, even when actions.lock records it)",
+            mutable.join(", ")
+        ));
+    }
     if !lock_covers_reusable_deps(&lock_source, relative, &deps)? {
         return Err(format!(
-            "Native action-lock verification failed for {relative}: job-level reusable ref absent from actions.lock"
+            "Native action-lock verification failed for {relative}: job-level reusable ref disagrees with actions.lock (an entry, if present, must record the same commit)"
         ));
     }
     let out = Command::new("gh")
