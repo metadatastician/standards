@@ -197,7 +197,26 @@ jobs:
           # `github.sha` — the commit being pushed.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
+      # The workflow file comes from the merge commit but the tree is the PR head
+      # (see `ref:` above). A branch that is behind the base can therefore lack a
+      # crate the matrix already lists, and `working-directory` would fail the
+      # required check for a reason no pull request caused. Absent at the head
+      # means nothing to measure: say so, and end green. A crate that exists is
+      # still measured, and a measurement failure there still fails the job.
+      - name: Check the crate exists at this head
+        env:
+          CRATE: ${{ matrix.crate }}
+        run: |
+          set -euo pipefail
+          if [ -f "$CRATE/Cargo.toml" ]; then
+            echo "CRATE_PRESENT=true" >> "$GITHUB_ENV"
+          else
+            echo "CRATE_PRESENT=false" >> "$GITHUB_ENV"
+            echo "::notice title=Crate absent at head: ${{ matrix.name }}::$CRATE/Cargo.toml does not exist at the commit being measured (a branch behind the base, or the crate was removed). Nothing to measure; this leg contributes nothing and is not an error."
+          fi
+
       - name: Install Rust toolchain
+        if: env.CRATE_PRESENT == 'true'
         # `toolchain:` is mandatory under a SHA pin.
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         with:
@@ -205,12 +224,14 @@ jobs:
           components: llvm-tools-preview
 
       - name: Install cargo-llvm-cov
+        if: env.CRATE_PRESENT == 'true'
         # Version-pinned: `cargo install` without a version silently picks up
         # whatever crates.io serves that day, and a coverage tool that changes
         # under you changes the number the ruleset is measuring.
         run: cargo install cargo-llvm-cov --version 0.9.1 --locked
 
       - name: Measure line coverage
+        if: env.CRATE_PRESENT == 'true'
         working-directory: ${{ matrix.crate }}
         run: |
           set -euo pipefail
@@ -256,7 +277,7 @@ jobs:
         # happened is the exact defect this file exists to prevent — which is
         # why the disabled path below says, in the summary and as a warning,
         # precisely what did not happen instead of going quietly green.
-        if: env.CQ_ENABLED == 'true'
+        if: env.CQ_ENABLED == 'true' && env.CRATE_PRESENT == 'true'
         uses: actions/upload-code-coverage@2b21a77928be8d5168c2b9581a67f2adbebacc52 # v1.4.4
         with:
           file: ${{ matrix.crate }}/cobertura.xml
@@ -264,7 +285,7 @@ jobs:
           label: code-coverage/rust-${{ matrix.name }}
 
       - name: Record that no upload happened (feature off)
-        if: env.CQ_ENABLED == 'false'
+        if: env.CQ_ENABLED == 'false' && env.CRATE_PRESENT == 'true'
         run: |
           {
             echo ""
