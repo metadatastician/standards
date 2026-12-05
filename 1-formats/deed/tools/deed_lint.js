@@ -336,7 +336,7 @@ function checkOpaqueUuid(body, line) {
 
 /** Identity fields (CHORA-SPEC 7.1): a #u5 literal in any of them is an error (owner ruling Q2). */
 export const IDENTITY_FIELDS = new Set([
-  "repo-uuid", "estate-uuid", "forge-uuid", "beholding-chora", "of-chora",
+  "repo-uuid", "previous-uuid", "estate-uuid", "forge-uuid", "beholding-chora", "of-chora",
   "uuid", "estate", "base", "forge", "repo",
 ]);
 
@@ -3008,11 +3008,54 @@ export function readCladeRegistry(text, filename = null) {
  * has none, else {form: "placement"|"flat", placements, warnings}.
  * opts.strict refuses the flat form; opts.registry is readCladeRegistry's result.
  */
+/** owner/name of a repo deed, from (identity …) or :canonical-name, for messages. */
+function repoLabel(items) {
+  const idc = items.find((it) => it[0] === "clause" && it[1] === "identity");
+  const idf = (k) => ((idc ? idc[2] : []).find((m) => m[0] === "field" && m[1] === k) || [])[2];
+  const cn = (items.find((it) => it[0] === "field" && it[1] === "canonical-name") || [])[2];
+  return `${(idf("owner") || [])[1]}/${(idf("name") || cn || [])[1]}`;
+}
+
+/**
+ * The registry record of a repo deed, or null, with the U1b id checks (T34).
+ * The record is found by id: the deed's :repo-uuid, then its :previous-uuid,
+ * each against the record's :uuid or one of its (alias …) ids (U1b, Q1); else
+ * by owner and name. A :repo-uuid that is only an alias id warns (U1b, Q2; the
+ * owner sets the cut-off after a census). A :previous-uuid must be a v8 id
+ * (#uuid or #u8) that the record keeps as an alias, else it is refused.
+ */
+function choraRegistryRecord(items, reg, E, warnings) {
+  const field = (k) => (items.find((it) => it[0] === "field" && it[1] === k) || [])[2];
+  const ru = field("repo-uuid"), pu = field("previous-uuid");
+  // A #u8 literal names the same v8 id as the opaque #uuid, so both are normalised.
+  const own = ru ? choraIdOf(ru, E, ":repo-uuid") : null;
+  const prev = pu ? choraIdOf(pu, E, ":previous-uuid") : null;
+  if (pu && !prev) throw E(":previous-uuid is not a version 8 id; write #uuid\"<v8 id>\" or #u8\"domain:name\" (U1b, T34)");
+  const ids = [own, prev].filter(Boolean);
+  const byId = (r) => ids.some((u) => r.uuid === u || (r.aliases || []).includes(u));
+  const [owner, name] = repoLabel(items).split("/");
+  const rec = reg.repos.find(byId) || reg.repos.find((r) => r.owner === owner && r.name === name);
+  if (!rec) return null;
+  if (own && own !== rec.uuid && (rec.aliases || []).includes(own)) {
+    warnings.push(`:repo-uuid ${own} is a former id of this repo, reminted under U1b; carry the registry's id ${rec.uuid} and keep the old one as :previous-uuid (T34)`);
+  }
+  if (prev && !(rec.aliases || []).includes(prev)) {
+    throw E(`:previous-uuid ${prev} is not a former id the registry keeps for ${rec.owner}/${rec.name} (no (alias :uuid …) holds it) (U1b, T34)`);
+  }
+  return rec;
+}
+
 export function checkChoraClade(text, filename = null, opts = {}) {
   const [head, items] = validate(text, filename);
   const E = (m) => new ChoraCladeError(m);
   const clades = items.filter((it) => it[0] === "clause" && it[1] === "clade");
-  if (clades.length === 0) return null;
+  if (clades.length === 0) {
+    // U1b: the id checks do not depend on a (clade …) clause (T34).
+    if (head !== "repo-deed" || !opts.registry) return null;
+    const warnings = [];
+    choraRegistryRecord(items, opts.registry, E, warnings);
+    return warnings.length ? { form: "none", placements: [], warnings } : null;
+  }
   if (head !== "repo-deed") throw E(`(clade …) belongs to a <repo>_chora.deed, not a ${head}`);
   if (clades.length > 1) throw E(`the repo deed carries ${clades.length} (clade …) clauses; it carries one`);
   const ms = clades[0][2];
@@ -3022,6 +3065,8 @@ export function checkChoraClade(text, filename = null, opts = {}) {
     if (ms.some((m) => m[0] === "clause")) throw E("(clade …) mixes the withdrawn flat fields with (placement …) clauses");
     const msg = "(clade :primary …) is the withdrawn flat form; write one (placement :scheme :category :primary #t|:rank n) per placement, copied from chora-registry (CA1, T60)";
     if (opts.strict) throw E(msg);
+    // U1b: the id checks run on the flat form too (T34).
+    if (opts.registry) choraRegistryRecord(items, opts.registry, E, warnings);
     warnings.push(msg);
     return { form: "flat", placements: [], warnings };
   }
@@ -3038,21 +3083,9 @@ export function checkChoraClade(text, filename = null, opts = {}) {
       if (!cats.has(p.category)) throw E(`placement names category ${p.category}, which scheme ${p.scheme} does not declare (T58)`);
       if (!p.primary && reg.membership && reg.membership.get(p.scheme) === "single") throw E(`scheme ${p.scheme} is :membership single, so it takes only its primary placement, not :rank ${p.rank} for ${p.category} (11.2, T58)`);
     }
-    const idc = items.find((it) => it[0] === "clause" && it[1] === "identity");
-    const idf = (k) => ((idc ? idc[2] : []).find((m) => m[0] === "field" && m[1] === k) || [])[2];
-    const ru = (items.find((it) => it[0] === "field" && it[1] === "repo-uuid") || [])[2];
-    const cn = (items.find((it) => it[0] === "field" && it[1] === "canonical-name") || [])[2];
-    const owner = (idf("owner") || [])[1], name = (idf("name") || cn || [])[1];
-    // The record is found by id: the deed's :repo-uuid, then its :previous-uuid,
-    // each against the record's :uuid or one of its (alias …) ids (U1b, Q1); else
-    // by owner and name.
-    const pu = (items.find((it) => it[0] === "field" && it[1] === "previous-uuid") || [])[2];
-    // A #u8 literal names the same v8 id as the opaque #uuid, so both are normalised.
-    const ids = [[ru, ":repo-uuid"], [pu, ":previous-uuid"]].filter(([v]) => v).map(([v, w]) => choraIdOf(v, E, w)).filter(Boolean);
-    const byId = (r) => ids.some((u) => r.uuid === u || (r.aliases || []).includes(u));
-    const rec = reg.repos.find(byId) || reg.repos.find((r) => r.owner === owner && r.name === name);
+    const rec = choraRegistryRecord(items, reg, E, warnings);
     if (!rec) {
-      warnings.push(`the registry holds no record for ${owner}/${name}; its placements cannot be compared (T59)`);
+      warnings.push(`the registry holds no record for ${repoLabel(items)}; its placements cannot be compared (T59)`);
     } else {
       const used = [];
       for (const [s, xs] of by) {
