@@ -35,7 +35,7 @@ defined yet. Its coverage and debt forms are still Proposed.
 
 == Relationship to Other Files
 
-* `AGENTIC.a2ml` says WHAT agents can do (permissions, gating)
+* The `(agentic …)` clause of the repo's `<repo>_chora.deed` says WHAT agents can do (permissions, gating)
 * `agent_instructions/` says HOW agents should work (methodology)
 * `bot_directives/` says what the gitbot-fleet does (fleet-specific)
 * `CLAUDE.md` says how Claude specifically should work (Claude-specific)

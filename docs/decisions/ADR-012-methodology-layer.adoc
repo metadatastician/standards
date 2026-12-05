@@ -415,8 +415,9 @@ docs/status/ROADMAP.adoc (journal):
 4. Check the journal exists and has a last action. A next action is
    required only while the lifecycle phase is active. A terminal phase
    (merged, superseded, archived, extinct) needs only a final recorded
-   action. Check the latest review or journal timestamp is within 90 days
-   → not stale. A STATE.deed with a recent date but an empty or missing
+   action. For an active phase, check the latest review or journal timestamp
+   is within 90 days → not stale. A terminal phase is exempt from this
+   freshness check. A STATE.deed with a recent date but an empty or missing
    journal where the pre-migration source (git history or the legacy file)
    had content is an empty migration
 5. If validation fails → fall back to TODO.md, TODO.adoc, ROADMAP.adoc, README.adoc
