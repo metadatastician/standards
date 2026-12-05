@@ -1,0 +1,358 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Mapping spec — `CLAIMS.a2ml` → `praxis-deed` (`:profile claims`)
+Campaign: standards#837 · Frame: link:README.adoc[mappings/README] ·
+Status: **Proposed, awaiting owner ruling.**
+
+This is a proposal. It translates nothing and authorises nothing. No
+`CLAIMS.a2ml` is deleted, converted or edited, and no `.deed` file is written
+under it. Until the owner rules, `CLAIMS.a2ml` stays, and the departures
+ledger row `claims-a2ml-still-exists`
+(`.machine_readable/departures.jsonl`) records that it does.
+
+The owner ruled on 2026-12-05 (by selector, relayed by the hub of hubs) that
+this gap gets a ledger row and a mapping spec. This is the spec. When the owner
+rules, a front end translates the file (D313). Nobody converts it by hand.
+
+== 1. Source surface
+
+* **The instance:** `CLAIMS.a2ml` at the root of `metadatastician/standards`.
+  68 lines. One `[claims]` table and seven `[[claim]]` tables (`C1` to `C7`).
+  It is the DYADT dogfood file: what this change claims to have done.
+* **The format:** `1-formats/sub-specs/did-you-actually-do-that/spec/CLAIM-FORMAT.adoc`.
+  Its first paragraph says claims "are emitted as A2ML". That sentence is the
+  departure in the spec. Section 2 of this proposal lists the rest.
+* **The dialect:** TOML-shaped A2ML. Comments start with `#`. Strings are
+  double-quoted. Booleans do not occur.
+* **Other `.a2ml` files in the same family (not covered by the field table):**
+  the ten conformance vectors in
+  `1-formats/sub-specs/did-you-actually-do-that/spec/conformance/*.a2ml`.
+  They use the same two tables. A translator that handles `CLAIMS.a2ml` handles
+  them with the same table, but each one needs its own owner go (see §7).
+  Three of them test refusals (`missing-field`, `always-match`,
+  `incompatible-verifier`). A deed form that makes such a case unwritable
+  (§3, rule "required fields") changes what the vector tests. That needs a
+  ruling of its own.
+* **No mapping spec covers it today.** `grep -l 'CLAIMS' 1-formats/deed/mappings/*.adoc`
+  finds no spec for this family. `a2ml-legacy-allow.txt` files `CLAIMS.a2ml`
+  under "Waiting for kyX: no mapping spec exists".
+
+=== 1.1 Readers
+
+Found with `grep -rn 'CLAIMS.a2ml'` over this checkout at `5ad419f`.
+
+[cols="3,2,3"]
+|===
+| Reader | Reads | Kind
+
+| `scripts/verify-claims.sh`
+| the whole file: both tables, every field
+| the verifier. Parses with shell. The only content reader
+| `.github/workflows/dyadt-verify.yml`
+| the path; runs the verifier if the file exists
+| path literal (twice)
+| `Justfile` recipe `verify-claims`
+| the path, as the default argument
+| path literal
+| `scripts/tests/wave4-dyadt-test.sh`
+| writes temporary `.a2ml` files and runs the verifier on them
+| test fixtures in the old dialect
+| `1-formats/sub-specs/did-you-actually-do-that/spec/conformance/run-conformance.sh`
+| every `*.a2ml` vector in its directory
+| the conformance runner
+| `standards-map.toml` (row at line 1280)
+| the path, as a map entry
+| registry row
+| `.machine_readable/a2ml-legacy-allow.txt`
+| the path
+| shrink-only ledger entry
+| DYADT spec pages: `README.adoc`, `CLAIM-FORMAT.adoc`, `VERIFICATION-PROTOCOL.adoc`, `CONSEQUENCE-LEDGER.adoc`, `conformance/README.adoc`
+| prose naming the file and its dialect
+| textual
+|===
+
+The `claims-compose` verifier reads a second claims file named by a claim's
+`target`. So the file format refers to itself. §3 covers that.
+
+== 2. What the grammar admits, and what it does not
+
+=== 2.1 What it already admits
+
+`deed.abnf` already parses the whole shape. This is a statement about syntax
+only.
+
+* `praxis-deed` is a ruled head (owner, 2026-09-08). The file name
+  `<stem>_praxis.deed` selects it (`praxis-file` in `deed.abnf`).
+* A `clause` is `"(" symbol *(field / clause) ")"`. So a `(claims …)` clause
+  holding repeated `(claim …)` clauses is valid syntax today.
+* Every value type the claims need exists: `string`, `symbol`. Nothing needs
+  `integer`, `boolean`, a list or a UUID.
+* The only escapes are `\"`, `\\`, `\n` and `\t`. An `expect` that carries a
+  POSIX ERE with a backslash writes it as `\\`. None of the seven claims in the
+  instance has one.
+
+=== 2.2 What it does not admit: a grammar change is needed
+
+Syntax is not conformance. `DEED-GRAMMAR-SPEC.adoc` says that in `strict` mode,
+which is the default for `.deed` files, "unknown clauses are errors". Today
+`(claims …)` and `(claim …)` are not a known clause of any head. A `claims`
+deed fails `bun 1-formats/deed/tools/deed_lint.js` in strict mode.
+
+So the proposal needs these changes, and none is made here:
+
+. **A new clause module** `1-formats/deed/spec/abnf/clauses/claims.abnf`.
+  It fixes the clause's members, their types and the closed sets (§3). It
+  follows the way `rsr-scorecard.abnf` was added: the module is "a clause
+  profile, not a new grammar", and every rule in it is also a `field` or
+  `clause` of `deed.abnf`.
+. **A validator profile** in `deed_lint.js`, `--claims`, with a fixtures
+  directory, as `--rsr-scorecard` has. It enforces what ABNF cannot (§3,
+  "semantic rules").
+. **No new doc-head, no new file-name dispatch row, and no `deed.abnf` edit**
+  is needed. `deed.abnf` is not changed by this proposal. If the owner prefers
+  a new head or a new filename pattern, that is a larger change and a different
+  proposal.
+. **Where `:profile` is declared.** `:profile rsr-scorecard` is used for the
+  scorecard praxis deed, but `:profile` is a field the clause module's prose
+  names, not a field `deed.abnf` defines. The claims profile uses the same
+  convention, so the grammar spec's praxis-deed section needs one sentence
+  listing `claims` as a known profile. That is a prose edit, not a grammar edit.
+
+=== 2.3 Why a praxis deed, and not the alternatives
+
+[cols="2,5"]
+|===
+| Candidate | Why not
+| `<repo>_chora.deed` | A claim list is not identity. It says what a session claims it did. A2ML's own mapping specs keep assessment records out of the chora (see the scorecard clause's comment: "neither identity … nor content organisation … nor registry").
+| `STATE.deed` or `META.deed` | They are repo descriptiles with their own profiles (`--state`). A claim list is per change, not per repo, and is rewritten each change.
+| `AGENTIC.deed` | `CLAIM-FORMAT.adoc` says `AGENTIC` records intended actions and `CLAIMS` records asserted outcomes. They are separate tiers, and the spec links them by `id`. Merging them loses that. The link is kept (§4, row "link to AGENTIC").
+| A contractile (`Mustfile` and the like) | A contractile states a rule. A claim states an outcome, and the verifier re-derives it. A verdict is not a rule.
+| `praxis-deed`, `:profile claims` | The scorecard and the proof receipt are the nearest cases: machine-written verification records, held as praxis-deed profiles. A claim list is the same kind of record. **Proposed.**
+|===
+
+== 3. Target form
+
+[source]
+----
+claims_praxis.deed
+----
+
+At the repo root, where `CLAIM-FORMAT.adoc` says the file SHOULD live. The stem
+`claims` is allowed by `stem = 1*( ALPHA / DIGIT / "-" / "." / "_" )`.
+
+The head is `praxis-deed`. The top level carries `:schema-version`,
+`:canonical-name`, `:beholding-chora` and `:profile claims`, and then exactly
+one `(claims …)` clause, as the scorecard profile does. `:beholding-chora` is
+required by the praxis-deed form. A translator resolves it from chora-registry
+and refuses to emit without it.
+
+=== 3.1 Shape
+
+An illustration. The values are placeholders or taken from the instance, and
+no file like it is written by this proposal.
+
+[source]
+----
+;; SPDX-License-Identifier: CC-BY-SA-4.0
+(praxis-deed
+  :schema-version  "1.0.0"
+  :canonical-name  "claims"
+  :beholding-chora #uuid"<estate v8 id, resolved from the registry>"
+  :profile         claims
+
+  (claims
+    :schema         "dyadt/claim@1"
+    :session        "<the instance's session id>"
+    :actor          "<the instance's actor string>"
+    :emitted-commit "HEAD"
+
+    (claim :id "C1"
+           :claim-class file-changed
+           :statement   "the DYADT front door defines the Tier-4 accountability pipeline"
+           :target      "1-formats/sub-specs/did-you-actually-do-that/README.adoc"
+           :expect      "contains:Post-Action Claim Verification"
+           :verifier    git-diff)
+    ,,,))
+----
+
+(`,,,` stands for the other six claims; it is not syntax.)
+
+=== 3.2 Semantic rules the validator profile would enforce
+
+These cannot be written in ABNF. They mirror `CLAIM-FORMAT.adoc` and
+`VERIFICATION-PROTOCOL.adoc`, and add nothing to them.
+
+. Exactly one `(claims …)` clause, at the top level, in a praxis-deed whose
+  `:profile` is the symbol `claims`. Anywhere else it is refused.
+. At least one `(claim …)`. `:id` is unique across the clause.
+. `:claim-class` is one of `file-changed test-passed ci-green issue-closed
+  pr-merged command-ran claim-of-claims`. `:verifier` is one of `git-diff
+  command-transcript ci-run issue-state pr-state claims-compose manual`.
+  Both are symbols, because they are closed sets (owner rule: enums and codes
+  are symbols).
+. **Required fields.** `CLAIM-FORMAT.adoc` makes `claim_class`, `target`,
+  `expect` and `verifier` required, and says a claim missing one MUST come out
+  `unverifiable`, loudly. That is the verifier's job and is tested by the
+  vector `missing-field`. A deed validator that refused such a file would turn
+  a verdict into a parse error. The proposal therefore lets `:claim-class`,
+  `:target`, `:expect` and `:verifier` be absent in the *grammar*, as the
+  source dialect does, and leaves the refusal to the verifier. **Open question
+  Q2** asks the owner whether to tighten this.
+. Compatibility of `:verifier` with `:claim-class` is **not** checked by the
+  profile. The verifier owns it (`incompatible-verifier`), and the vector
+  `incompatible-verifier` tests that. Checking it in the profile would make
+  the vector unwritable.
+. `:not-before`, where present, is an RFC 3339 UTC timestamp string, as
+  `:assessed-at` is in the scorecard profile.
+. `claim-of-claims`: a claim's `:target` names another claims file. After
+  translation it names `claims_praxis.deed` (or another `*_praxis.deed`), not
+  an `.a2ml`. See §4, row `target`.
+
+== 4. Field table
+
+`→` left: a2ml surface. Right: deed path, type, transform. Anything not listed
+here does not translate. The translator fails closed: an unlisted table, key or
+value shape is refused with its line number.
+
+[cols="2,3,4"]
+|===
+| a2ml surface | deed path | transform / type
+
+3+| *Header* (`[claims]`)
+
+| `[claims] schema` | `(claims … :schema "dyadt/claim@1")` | verbatim STRING. Not `:schema-version`: that field is the deed's own and appears once at the top level. The value names the claim dialect's version
+| `[claims] session` | `(claims … :session "…")` | verbatim STRING (opaque session id)
+| `[claims] actor` | `(claims … :actor "…")` | verbatim STRING (the agent making the claims)
+| `[claims] emitted_commit` | `(claims … :emitted-commit "…")` | verbatim STRING. A git ref, often `HEAD`. Optional in the source, so optional in the deed
+| (new) | top-level `:schema-version`, `:canonical-name`, `:beholding-chora`, `:profile claims` | `:schema-version "1.0.0"`; `:canonical-name "claims"`; `:beholding-chora` resolved from chora-registry, never invented; `:profile` is the symbol `claims`
+
+3+| *One `(claim …)` clause per `[[claim]]`, in source order*
+
+| `id` | `(claim :id "C1")` | verbatim STRING. Unique. Stays a string, not a symbol, because the file's own rule is "stable id unique within the file", and ids are free text (`C1`, `C2`, or any other)
+| `claim_class` | `(claim … :claim-class file-changed)` | STRING → SYMBOL. Closed set, §3.2 rule 3. A value outside the set is refused by the translator, not respelled
+| `statement` | `(claim … :statement "…")` | verbatim STRING
+| `target` | `(claim … :target "…")` | verbatim STRING. **One exception:** for `claim-of-claims`, a target that ends in `.a2ml` and names a translated claims file is rewritten to the new path. A target that names an untranslated `.a2ml` is kept verbatim and reported, because the verifier reads it as written. Every other class keeps the target byte for byte. A target is a path, a command line or an `owner/repo#N`; none is a deed value that needs rewriting
+| `expect` | `(claim … :expect "…")` | verbatim STRING. `contains:<ERE>`, `exit==0`, `sha256:<hex>`, `state==closed` and the rest are one string each. A backslash becomes `\\`, a quote becomes `\"`
+| `verifier` | `(claim … :verifier git-diff)` | STRING → SYMBOL. Closed set, §3.2 rule 3
+| `evidence` (SHOULD) | `(claim … :evidence "…")` | verbatim STRING, optional. Advisory only. The verifier never takes a verdict from it. Absent from the instance, present in the spec
+| `not_before` (MAY) | `(claim … :not-before "…")` | verbatim STRING, optional, an RFC 3339 UTC timestamp. The verifier treats older evidence as `unverifiable`. Absent from the instance, present in the spec
+| link to AGENTIC (the spec says a session MAY link by `id`) | no new field | The spec gives no field for it. It says a session "MAY link the two by `id`", so the link is the equal `id` strings in both files, as now. Nothing is added to the deed, and nothing is lost
+|===
+
+Every string uses only the four legal escapes. `\r` and `\uXXXX` are parse
+errors. A source string that cannot be written (for instance one holding a
+carriage return) fails the translation. It is never respelled.
+
+== 5. Drop doctrine (what is NOT translated, and why that is right)
+
+* **The comment block at the top of `CLAIMS.a2ml`** (lines 2 to 6). It says the
+  file is verified in CI, that claims are re-derived from primary evidence, and
+  that claims use content markers (`contains:`) so that they stay true after
+  merge. That is guidance, not data. The same points are in
+  `CLAIM-FORMAT.adoc` and `VERIFICATION-PROTOCOL.adoc`. The deed era keeps
+  guidance in the spec, not in the instance (default drop doctrine of
+  `README.adoc`).
+* **The table names `[claims]` and `[[claim]]`.** They are the dialect's
+  syntax. The deed's `(claims …)` and `(claim …)` clauses carry the same
+  structure.
+* **The `# SPDX-License-Identifier` comment line.** It becomes the deed's
+  `;;` SPDX header. The licence is not changed: the translated file carries
+  the same id the source carries. (A licence or SPDX edit is owner-only, and
+  this spec makes none.)
+* **Nothing else is dropped.** There is no field in the instance that is
+  derivable or instructional, so no field is dropped on a ledger entry. The
+  mapping README forbids that.
+
+== 6. Provenance and validation
+
+* **P-1 (source parses as a2ml first).** A source that does not parse as the
+  TOML-shaped dialect is rejected before any output exists. A `=` inside a
+  string is fine.
+* **P-2 (round-trip of claims).** After translation, `scripts/verify-claims.sh`
+  (once it reads the deed, §7) gives the same verdict for each claim `Cn` as it
+  gives on the source. This is the check that the translation is honest, and
+  it needs the verifier change first. Until then no translation may be
+  committed.
+* **P-3 (output parses as DEED).** The emitted file is parsed against
+  `deed.abnf` and passes `deed_lint.js --claims` (once §2.2 item 2 exists).
+  `:schema-version` is structurally first.
+* **P-4 (every claim appears once).** The emitted file has exactly one
+  `(claim …)` per source `[[claim]]`, with the same `id`. This keeps the
+  "no silent drops" rule of `CLAIM-FORMAT.adoc`.
+* **P-5 (order).** The grammar says field and clause order is not semantic.
+  The verifier prints one verdict per claim in file order today. The deed may
+  not promise that order. **Open question Q3.**
+
+== 7. What must change afterwards (none of it is changed now)
+
+These are the follow-on edits, in the order they should land. Each is its own
+change. None is part of this proposal's pull request.
+
+. **Owner ruling** on this spec, and on the open questions in §9.
+. **Grammar work (§2.2):** `clauses/claims.abnf`, `deed_lint.js --claims`
+  with valid and invalid fixtures, one sentence in `DEED-GRAMMAR-SPEC.adoc`.
+. **`scripts/verify-claims.sh`:** read `*_praxis.deed` of `:profile claims`.
+  It is a shell script that parses TOML-shaped text by hand. This is the
+  largest change. The ruling in `.claude/CLAUDE.md` bans Python, so the reader
+  is shell, or a Rust or AffineScript port. That choice is a decision, not made
+  here. Keep an A2ML fallback only as long as the vectors need one (the
+  A7 migration plan, M5 to M7, allows a new-input-first fallback in a shared
+  reader).
+. **`.github/workflows/dyadt-verify.yml`:** the `if [ -f CLAIMS.a2ml ]` test and
+  the `verify-claims.sh CLAIMS.a2ml` call (step "Verify this change's own
+  claims") name the new file. The job name "Verify CLAIMS.a2ml + conformance"
+  changes with it. A job name may be a required status context, so check
+  `.machine_readable/required-contexts-allow.txt` first.
+. **The DYADT spec** (`1-formats/sub-specs/did-you-actually-do-that/`):
+  `CLAIM-FORMAT.adoc` (the lead paragraph, "File shape", the
+  `claim-of-claims` row, the "Relationship to AGENTIC.a2ml" section),
+  `VERIFICATION-PROTOCOL.adoc` (`claims-compose` row),
+  `CONSEQUENCE-LEDGER.adoc`, `README.adoc` and `conformance/README.adoc`. The
+  spec names `AGENTIC.a2ml` too, and that file's own mapping is
+  `agentic-neurosym-playbook-to-repo-deed.adoc`.
+. **`Justfile`** recipe `verify-claims` (default argument) and
+  **`standards-map.toml`** (the row at line 1280).
+. **The ten conformance vectors** in `spec/conformance/`, and
+  **`scripts/tests/wave4-dyadt-test.sh`**, which writes `.a2ml` fixtures. Each
+  is translated or rewritten under this spec, one owner go each. Three vectors
+  test refusals and need the answer to Q2.
+. **The file itself:** the front end writes `claims_praxis.deed` and the old
+  file goes in a commit of its own that lists the deed field holding each fact
+  (the rule in `.claude/CLAUDE.md`, "On every repo visit, delete what the deed
+  already holds"). That commit also removes the `CLAIMS.a2ml` line, and then
+  the vector lines, from `.machine_readable/a2ml-legacy-allow.txt`. The
+  allow-file is shrink-only and a commit that grows it needs a
+  `Ratchet-exception` trailer. This one only shrinks it.
+. **The departures row** `claims-a2ml-still-exists` goes when the file does.
+  `scripts/departures.sh prune` removes it.
+
+== 8. Acceptance greps (this family is preserved iff, post-campaign)
+
+* `claims_praxis.deed` exists, parses against `deed.abnf`, and passes
+  `deed_lint.js --claims`.
+* It holds seven `(claim …)` clauses, with `:id` values `"C1"` to `"C7"`.
+* `grep -rn 'CLAIMS\.a2ml'` over tracked files finds nothing outside archive
+  pages and change logs.
+* `bash scripts/verify-claims.sh` on the new file prints the same seven
+  verdicts the old file gave at the commit before translation.
+* No emitted line contains `=` outside a symbol.
+
+== 9. Open questions for the owner (recorded, not decided here)
+
+. **Q1: target.** Is a `praxis-deed` of `:profile claims`, at the repo root as
+  `claims_praxis.deed`, the right home? The alternative is a fresh
+  `descriptile-name` (`CLAIMS.deed`), which needs a change to
+  `deed.abnf` itself (a major or minor version bump and a dispatch row). This
+  proposal avoids that, and says so, but the owner may prefer it.
+. **Q2: required fields.** Should the validator profile require
+  `:claim-class`, `:target`, `:expect` and `:verifier`? Requiring them makes
+  the `missing-field` vector unwritable as a deed, and moves a loud
+  `unverifiable` verdict into a parse error. This spec says no. It is the
+  owner's call.
+. **Q3: order.** The deed says clause order is not semantic. Should the
+  verifier sort claims by `:id`, or should the profile add an integer field
+  (as `:priority` does for rules)? Neither is chosen here.
+. **Q4: one file per change.** `CLAIMS.a2ml` is rewritten for each change and
+  describes only that change. A fixed name at the root suits that. If the
+  owner wants history, a claims file per session is a different design.
+. **Q5: who writes the new reader.** See §7 item 3. Shell, Rust or
+  AffineScript?
