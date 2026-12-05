@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { validate, blankComments, LintError, SELF_TEST_CASES, checkEgress, EgressError, checkAnchor, AnchorError, profileCOfBody, readMustfileChecks, MustfileError, readProofReceipt, ProofReceiptError, readCheckerImages, loadCheckerImages, CheckerImagesError, CHECKER_IMAGES_URL, checkContractiles, ContractilesError, contractilePaths, CONTRACTILE_VERBS, checkEdict, EdictError, verbOfFilename, checkVerbDescriptile, VerbDescriptileError, verbOfDescriptile, choraRepoUuid, rootChora, FIXTURE_TODAY, checkEcosystem, EcosystemError, ECOSYSTEM_RELATIONSHIPS, checkState, StateError, STATE_PHASES, MATURITY_LEVELS, checkRsrScorecard, RsrScorecardError, RSR_TIERS, RSR_VERDICTS, checkMeta, MetaError, META_PROJECT_TYPES, ADR_STATUSES, checkAgentic, AgenticError, J19_SETTINGS, checkNeurosym, NeurosymError, SCAN_DEPTHS, REPORT_FORMATS, checkRsrProfile, RsrProfileError, checkChoraLanguage, ChoraLanguageError, CHORA_LANGUAGE_SPEC, RSR_PROFILE_FIELDS, layoutPathFault } from "./deed_lint.js";
+import { validate, blankComments, LintError, SELF_TEST_CASES, checkEgress, EgressError, checkAnchor, AnchorError, profileCOfBody, readMustfileChecks, MustfileError, readProofReceipt, ProofReceiptError, readCheckerImages, loadCheckerImages, CheckerImagesError, CHECKER_IMAGES_URL, checkContractiles, ContractilesError, contractilePaths, CONTRACTILE_VERBS, checkEdict, EdictError, verbOfFilename, checkVerbDescriptile, VerbDescriptileError, verbOfDescriptile, choraRepoUuid, rootChora, FIXTURE_TODAY, checkEcosystem, EcosystemError, ECOSYSTEM_RELATIONSHIPS, checkState, StateError, STATE_PHASES, MATURITY_LEVELS, checkRsrScorecard, RsrScorecardError, RSR_TIERS, RSR_VERDICTS, checkMeta, MetaError, META_PROJECT_TYPES, ADR_STATUSES, checkAgentic, AgenticError, J19_SETTINGS, checkNeurosym, NeurosymError, SCAN_DEPTHS, REPORT_FORMATS, checkRsrProfile, RsrProfileError, checkChoraLanguage, ChoraLanguageError, CHORA_LANGUAGE_SPEC, checkChoraClade, ChoraCladeError, readCladeRegistry, RSR_PROFILE_FIELDS, layoutPathFault } from "./deed_lint.js";
 import { generateContractileRegistry as generateRegistry } from "./deed_lint.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -340,6 +340,8 @@ describe("Mustfile check profile", () => {
     // read this test as a deed.
     const u5 = "#" + 'u5"estate/chora"';
     expect(() => readMustfileChecks(doc(':canonical-name "must" :beholding-chora ' + u5 + ' ' + one), "test_praxis.deed")).toThrow(/identity field :beholding-chora carries a #u5 literal/);
+    // U1b: the former id :previous-uuid is an identity field too.
+    expect(() => validate(HDR + '(praxis-deed :schema-version "1" :canonical-name "x" :previous-uuid ' + u5 + ')')).toThrow(/identity field :previous-uuid carries a #u5 literal/);
     // Outside an identity field #u5 stays legal, and a line break between the
     // field and its value does not hide it.
     expect(() => validate(HDR + '(praxis-deed :schema-version "1" :canonical-name "x" :alias ' + u5 + ')')).not.toThrow();
@@ -1929,6 +1931,103 @@ describe("chora (language …) and :thesis", () => {
     expect(checkChoraLanguage(t, "x_chora.deed")).toBeNull();
     const m = HDR + '(repo-deed :schema-version "1.0.0" :canonical-name "x" (language :headline-feature a))\n';
     expect(() => checkChoraLanguage(m, "0-AI-MANIFEST.deed")).toThrow(ChoraLanguageError);
+  });
+});
+
+// (clade (placement …)) in a chora (CHORA-SPEC 11.2, owner ruling CA1, T57 to T60).
+const FIX_CC = join(FIX, "chora-clade");
+describe("chora (clade (placement …))", () => {
+  const reg = readCladeRegistry(readFileSync(join(FIX_CC, "registry_praxis.deed"), "utf8"));
+  const read = (sub, n, opts = {}) => {
+    const p = join(FIX_CC, sub, n);
+    return checkChoraClade(readFileSync(p, "utf8"), p, { registry: reg, ...opts });
+  };
+  test("--chora-clade-fixtures passes on the corpus", () => {
+    const r = cli("--chora-clade-fixtures", FIX_CC);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("CHORA CLADE FIXTURES OK");
+  });
+  test("T57: placements equal to the registry's pass silently, also with a scheme left out", () => {
+    expect(read("valid", "placements-ok_chora.deed").warnings).toEqual([]);
+    expect(read("valid", "scheme-left-out-ok_chora.deed").warnings).toEqual([]);
+  });
+  test("T59: a placement set that differs from the registry's is reported, and the registry's is returned", () => {
+    const r = read("valid", "registry-stale_chora.deed");
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]).toContain("the registry's is used");
+    expect(r.placements.map((p) => `${p.category}:${p.primary ? "primary" : p.rank}`).sort()).toEqual(["db:1", "gv:primary"]);
+  });
+  test("a #u8 :repo-uuid finds the record by id when owner and name have moved", () => {
+    expect(read("valid", "u8-moved-ok_chora.deed").warnings).toEqual([]);
+  });
+  test("a :membership single scheme refuses a ranked placement", () => {
+    expect(() => read("invalid", "single-membership-ranked-bad_chora.deed")).toThrow(/membership single/);
+  });
+  test("U1b: a deed is matched to its record by an alias id or by :previous-uuid", () => {
+    // A deed that still carries the reminted id is found, and warns (U1b, Q2; T34).
+    const w = read("valid", "alias-id-warn_chora.deed").warnings;
+    expect(w.length).toBe(1);
+    expect(w[0]).toContain("former id of this repo, reminted under U1b");
+    expect(read("valid", "previous-uuid-ok_chora.deed").warnings).toEqual([]);
+    // T34: a :previous-uuid that is not one of the record's alias ids is refused.
+    const pp = join(FIX_CC, "valid", "previous-uuid-ok_chora.deed");
+    const notAlias = readFileSync(pp, "utf8").replace('previous-uuid #uuid"00000000-0000-8000-8000-000000000904"', 'previous-uuid #uuid"00000000-0000-8000-8000-000000000903"');
+    expect(() => checkChoraClade(notAlias, pp, { registry: reg })).toThrow(/not a former id the registry keeps/);
+    const p = join(FIX_CC, "valid", "alias-id-warn_chora.deed");
+    const noAlias = { ...reg, repos: reg.repos.map((r) => ({ ...r, aliases: [] })) };
+    expect(checkChoraClade(readFileSync(p, "utf8"), p, { registry: noAlias }).warnings[0]).toContain("holds no record");
+  });
+  test("U1b: the id checks run against a registry whether or not the deed has a (clade …) clause", () => {
+    const strip = (t) => t.replace(/\n  \(clade [^\n]*\)\)/, ")");
+    const p = join(FIX_CC, "valid", "alias-id-warn_chora.deed");
+    const bare = strip(readFileSync(p, "utf8"));
+    expect(bare).not.toContain("(clade");
+    expect(checkChoraClade(bare, p)).toBeNull();
+    const r = checkChoraClade(bare, p, { registry: reg });
+    expect(r.form).toBe("none");
+    expect(r.warnings[0]).toContain("former id of this repo, reminted under U1b");
+    const pp = join(FIX_CC, "valid", "previous-uuid-ok_chora.deed");
+    const ok = strip(readFileSync(pp, "utf8"));
+    expect(ok).not.toContain("(clade");
+    expect(checkChoraClade(ok, pp, { registry: reg })).toBeNull();
+    const notAlias = ok.replace('previous-uuid #uuid"00000000-0000-8000-8000-000000000904"', 'previous-uuid #uuid"00000000-0000-8000-8000-000000000903"');
+    expect(() => checkChoraClade(notAlias, pp, { registry: reg })).toThrow(/not a former id the registry keeps/);
+  });
+  test("U1b: the id checks run on the withdrawn flat form too", () => {
+    const flat = (t) => t.replace("(clade (placement :scheme clade-12 :category rm :primary #t))", "(clade :primary rm)");
+    const p = join(FIX_CC, "valid", "alias-id-warn_chora.deed");
+    const f = flat(readFileSync(p, "utf8"));
+    expect(f).toContain("(clade :primary rm)");
+    const r = checkChoraClade(f, p, { registry: reg });
+    expect(r.form).toBe("flat");
+    expect(r.warnings.some((w) => w.includes("former id of this repo, reminted under U1b"))).toBe(true);
+    expect(r.warnings.some((w) => w.includes("withdrawn flat form"))).toBe(true);
+    const pp = join(FIX_CC, "valid", "previous-uuid-ok_chora.deed");
+    const ok = flat(readFileSync(pp, "utf8"));
+    expect(checkChoraClade(ok, pp, { registry: reg }).warnings.length).toBe(1);
+    const notAlias = ok.replace('previous-uuid #uuid"00000000-0000-8000-8000-000000000904"', 'previous-uuid #uuid"00000000-0000-8000-8000-000000000903"');
+    expect(() => checkChoraClade(notAlias, pp, { registry: reg })).toThrow(/not a former id the registry keeps/);
+  });
+  test("U1b: a :previous-uuid that is not an id is refused, not skipped (T34)", () => {
+    const pp = join(FIX_CC, "valid", "previous-uuid-ok_chora.deed");
+    const notId = readFileSync(pp, "utf8").replace('#uuid"00000000-0000-8000-8000-000000000904"', '"00000000-0000-8000-8000-000000000904"');
+    expect(notId).toContain(':previous-uuid "');
+    expect(() => checkChoraClade(notId, pp, { registry: reg })).toThrow(/:previous-uuid is not a version 8 id/);
+  });
+  test("T60: the flat form warns, and --strict refuses it", () => {
+    expect(read("valid", "flat-form-warn_chora.deed").form).toBe("flat");
+    expect(read("valid", "flat-form-warn_chora.deed").warnings[0]).toContain("withdrawn flat form");
+    expect(() => read("valid", "flat-form-warn_chora.deed", { strict: true })).toThrow(ChoraCladeError);
+  });
+  test("T58: an unknown scheme or category is refused only against a registry", () => {
+    const p = join(FIX_CC, "invalid", "unknown-scheme-bad_chora.deed");
+    expect(() => checkChoraClade(readFileSync(p, "utf8"), p, { registry: reg })).toThrow(/does not declare/);
+    expect(checkChoraClade(readFileSync(p, "utf8"), p).warnings).toEqual([]);
+  });
+  test("the estate's own chora deeds read in the placement shape", () => {
+    for (const p of [join(HERE, "..", "..", "..", "standards_chora.deed"), join(FIX, "valid", "rsr-template-repo_chora.deed")]) {
+      expect(checkChoraClade(readFileSync(p, "utf8"), p).form).toBe("placement");
+    }
   });
 });
 

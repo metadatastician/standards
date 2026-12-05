@@ -138,7 +138,7 @@ for mode in "" --strict; do
   # Owner ruling Q2 (2026-11-14): #u5 in an identity field is an error in every
   # mode; #u8 is accepted. Neither file holds a bare UUID, so this also checks
   # that the #u5 rule runs on files the UUID scan would skip.
-  for key in :repo-uuid :estate-uuid :forge-uuid :beholding-chora :of-chora :uuid :estate :base :forge :repo; do
+  for key in :repo-uuid :previous-uuid :estate-uuid :forge-uuid :beholding-chora :of-chora :uuid :estate :base :forge :repo; do
     fresh; printf '(x %s #u5"estate/chora")\n' "$key" > "$WORK/t/a_chora.deed"
     expect 1 "#u5 in the identity field $key is rejected ${mode:-(default)}" $mode
   done
