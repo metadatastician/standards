@@ -340,6 +340,8 @@ describe("Mustfile check profile", () => {
     // read this test as a deed.
     const u5 = "#" + 'u5"estate/chora"';
     expect(() => readMustfileChecks(doc(':canonical-name "must" :beholding-chora ' + u5 + ' ' + one), "test_praxis.deed")).toThrow(/identity field :beholding-chora carries a #u5 literal/);
+    // U1b: the former id :previous-uuid is an identity field too.
+    expect(() => validate(HDR + '(praxis-deed :schema-version "1" :canonical-name "x" :previous-uuid ' + u5 + ')')).toThrow(/identity field :previous-uuid carries a #u5 literal/);
     // Outside an identity field #u5 stays legal, and a line break between the
     // field and its value does not hide it.
     expect(() => validate(HDR + '(praxis-deed :schema-version "1" :canonical-name "x" :alias ' + u5 + ')')).not.toThrow();
@@ -1962,9 +1964,16 @@ describe("chora (clade (placement …))", () => {
     expect(() => read("invalid", "single-membership-ranked-bad_chora.deed")).toThrow(/membership single/);
   });
   test("U1b: a deed is matched to its record by an alias id or by :previous-uuid", () => {
-    expect(read("valid", "alias-id-ok_chora.deed").warnings).toEqual([]);
+    // A deed that still carries the reminted id is found, and warns (U1b, Q2; T34).
+    const w = read("valid", "alias-id-warn_chora.deed").warnings;
+    expect(w.length).toBe(1);
+    expect(w[0]).toContain("former id of this repo, reminted under U1b");
     expect(read("valid", "previous-uuid-ok_chora.deed").warnings).toEqual([]);
-    const p = join(FIX_CC, "valid", "alias-id-ok_chora.deed");
+    // T34: a :previous-uuid that is not one of the record's alias ids is refused.
+    const pp = join(FIX_CC, "valid", "previous-uuid-ok_chora.deed");
+    const notAlias = readFileSync(pp, "utf8").replace('previous-uuid #uuid"00000000-0000-8000-8000-000000000904"', 'previous-uuid #uuid"00000000-0000-8000-8000-000000000903"');
+    expect(() => checkChoraClade(notAlias, pp, { registry: reg })).toThrow(/not a former id the registry keeps/);
+    const p = join(FIX_CC, "valid", "alias-id-warn_chora.deed");
     const noAlias = { ...reg, repos: reg.repos.map((r) => ({ ...r, aliases: [] })) };
     expect(checkChoraClade(readFileSync(p, "utf8"), p, { registry: noAlias }).warnings[0]).toContain("holds no record");
   });

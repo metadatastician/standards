@@ -336,7 +336,7 @@ function checkOpaqueUuid(body, line) {
 
 /** Identity fields (CHORA-SPEC 7.1): a #u5 literal in any of them is an error (owner ruling Q2). */
 export const IDENTITY_FIELDS = new Set([
-  "repo-uuid", "estate-uuid", "forge-uuid", "beholding-chora", "of-chora",
+  "repo-uuid", "previous-uuid", "estate-uuid", "forge-uuid", "beholding-chora", "of-chora",
   "uuid", "estate", "base", "forge", "repo",
 ]);
 
@@ -3054,6 +3054,17 @@ export function checkChoraClade(text, filename = null, opts = {}) {
     if (!rec) {
       warnings.push(`the registry holds no record for ${owner}/${name}; its placements cannot be compared (T59)`);
     } else {
+      // U1b, Q2: a deed that still carries a reminted id warns; the owner sets
+      // the cut-off after which it is an error, after a census (T34).
+      const own = ru ? choraIdOf(ru, E, ":repo-uuid") : null;
+      if (own && own !== rec.uuid && (rec.aliases || []).includes(own)) {
+        warnings.push(`:repo-uuid ${own} is a former id of this repo, reminted under U1b; carry the registry's id ${rec.uuid} and keep the old one as :previous-uuid (T34)`);
+      }
+      // T34: :previous-uuid names an id the registry keeps as this record's alias.
+      const prev = pu ? choraIdOf(pu, E, ":previous-uuid") : null;
+      if (prev && !(rec.aliases || []).includes(prev)) {
+        throw E(`:previous-uuid ${prev} is not a former id the registry keeps for ${rec.owner}/${rec.name} (no (alias :uuid …) holds it) (U1b, T34)`);
+      }
       const used = [];
       for (const [s, xs] of by) {
         const want = rec.placements.filter((p) => p.scheme === s);
