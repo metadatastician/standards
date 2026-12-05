@@ -141,13 +141,13 @@ for d in "${DIRS[@]}"; do
   [ -f "$m" ] || continue
   for t in build test; do
     line="$(task_field "$m" "$t" run)"
-    if [ -z "$line" ] || ! printf '%s' "$line" | grep -Eq '(^|[^[:alnum:]_-])cargo([[:space:]]|$)'; then
+    if [ -z "$line" ] || ! grep -Eq '(^|[^[:alnum:]_-])cargo([[:space:]]|$)' <<<"$line"; then
       continue
     fi
     if [ -f "$d/Cargo.toml" ] || [ -n "$(task_field "$m" "$t" dir)" ]; then
       printf '%s\t%s\tOK\t-\t-\n' "$d" "$t"; continue
     fi
-    if ! printf '%s' "$line" | grep -Eq '^[[:space:]]*run[[:space:]]*=[[:space:]]*"[^"]*"[[:space:]]*(#.*)?$'; then
+    if ! grep -Eq '^[[:space:]]*run[[:space:]]*=[[:space:]]*"[^"]*"[[:space:]]*(#.*)?$' <<<"$line"; then
       printf '%s\t%s\tMANUAL\t-\trun is not a single-line string\n' "$d" "$t"; manual=1; continue
     fi
     pick="$(choose "$d" "$t")"
