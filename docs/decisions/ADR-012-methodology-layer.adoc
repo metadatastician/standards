@@ -16,10 +16,10 @@ Split, by owner ruling of 2026-11-23 (selector):
 
 | Core: mode, bounds, weights, budget, invariants
 | *Accepted*
-| The meaning of the field-tested members: the fields `:default-mode`, `:ring-ceiling`, `:wave-cap`, `:spike-required`, `:divergent-invariants`, `:known-constraints`, and the clauses `(priority-weights :must :should :could)`, `(unique-strength …)`, `(convergent-budget …)`, with their defaults and ranges. See <<spec-core>>.
+| The meaning of the field-tested members: the fields `:default-mode`, `:ring-ceiling`, `:wave-cap`, `:spike-required`, `:known-constraints`, and the clauses `(priority-weights :must :should :could)`, `(unique-strength …)`, `(divergent-invariants …)`, `(convergent-budget …)`, with their defaults and ranges. See <<spec-core>>.
 | Location
 | *Proposed*
-| A dedicated `METHODOLOGY.deed` descriptile (owner ruling 2026-11-24, selector), so `AGENTIC.deed` stays a gating profile. It needs a descriptile head, grammar and lint, which do not exist yet. Until then no deed file is a valid home for these members.
+| A dedicated `METHODOLOGY.deed` descriptile (owner ruling 2026-11-24, selector), so `AGENTIC.deed` stays a gating profile. It is blocked until `METHODOLOGY.deed` joins the J14 descriptile set and filename dispatch in `1-formats/deed/spec/abnf/deed.abnf` and `1-formats/deed/tools/deed_lint.js`, and a METHODOLOGY profile grammar exists. Until then no deed file is a valid home for these members.
 | Remainder
 | *Proposed*
 | Cross-session coverage and debt persistence (<<spec-persist>>), the agentic-server runtime (<<spec-server>>), contractile tightening (<<spec-contractile>>), and STATE validation (<<spec-state>>).
@@ -47,6 +47,33 @@ journal in `docs/status/ROADMAP.adoc`, and a `TODO.adoc` fallback; (6) status is
 split into an Accepted core and a Proposed remainder; (7) enforceable
 invariants are not stored here but as `(rule …)` in `Mustfile.deed`; (8) the
 convergent budget has a default.
+
+*Amendments of 2026-12-05.* Owner ruling 2026-12-05, standards#1703 review
+thread. Amendments (9), (10), (11), (12) and (14) change Accepted text or the
+Accepted example. Amendment (13) is recorded here by the same ruling but
+changes the Proposed server section. The wording of each is in the section it names.
+
+* (9) The accepted-core example is wrapped in the `descriptile-deed` head
+  (<<spec-core>>).
+* (10) The first `:divergent-invariants` entry reads "Provers are those
+  assigned by 3-practice/PROOF-POLICY.adoc for each obligation" (<<spec-core>>).
+* (11) `hybrid` is defined: 20% audit plus 80% on the top MUSTs, preserved
+  from the legacy methodology file (<<spec-core>>).
+* (12) `(priority-weights …)` must satisfy `:must` > `:should` > `:could`
+  (<<spec-core>>).
+* (13) The runtime budget check reads the values declared in
+  `(convergent-budget …)`, and uses 70/20/10 only when the clause is absent
+  (<<spec-server>>).
+* (14) `:divergent-invariants` becomes a `(divergent-invariants …)` clause
+  of `(invariant …)` clauses, because a deed list admits only values
+  (<<spec-core>>).
+
+The same ruling also edits the Proposed remainder: `:divergent-invariants`
+entries become structured pairs, `METHODOLOGY.deed` is authoritative for
+`:default-mode`, coverage stores only totals, the debt classes are SHOULD and
+COULD, the server gains a wave-cap check and an end-of-session spike check,
+and STATE validation is reworked (<<spec-state>>). The follow-up blocker is
+named in the Status table.
 
 *Grammar.* `1-formats/deed/spec/abnf/clauses/agentic.abnf` defines only
 `:instructions-dir`, `:instructions-clause` and `:default-mode` for
@@ -109,8 +136,13 @@ this clause yet (see the Grammar note above); it is described here.
 
 [source,lisp]
 ----
-; .machine_readable/descriptiles/METHODOLOGY.deed (proposed; top level of the form)
-(methodology
+; .machine_readable/descriptiles/METHODOLOGY.deed (proposed)
+; The head fields are shown with "…" placeholders.
+(descriptile-deed
+  :schema-version …
+  :canonical-name …
+  :of-chora #uuid"…"
+  (methodology
     :default-mode divergent        ; convergent | divergent | hybrid
     :ring-ceiling 2                ; hard ceiling for ring expansion, 0-3 (default 2)
     :wave-cap 2                    ; max waves before requiring user "keep going" (default 2)
@@ -119,22 +151,34 @@ this clause yet (see the Grammar note above); it is described here.
     (unique-strength
       :description "Formal verification with dependent types"
       :deepen-not-broaden #t)
-    :divergent-invariants          ; descriptive; enforced by the named Mustfile.deed rules
-      ("No additional proof languages beyond the repo's recorded provers"
-       "believe_me count must remain zero"
-       "assert_total count must remain zero"
-       "FFI architecture: Idris2 -> RefC -> Zig -> C ABI")
+    (divergent-invariants          ; descriptive; each entry names its enforcing Mustfile.deed rule
+      (invariant
+         :text "Provers are those assigned by 3-practice/PROOF-POLICY.adoc for each obligation"
+         :rule provers-per-policy)
+      (invariant
+         :text "believe_me count must remain zero"
+         :rule believe-me-ceiling)
+      (invariant
+         :text "assert_total count must remain zero"
+         :rule assert-total-ceiling)
+      (invariant
+         :text "FFI architecture: Idris2 -> RefC -> Zig -> C ABI"
+         :rule ffi-architecture))
     :known-constraints
       ("End-to-end build (idris2 --build) has never been verified"
        "libproven.so does not exist yet: all bindings call stubs")
-    (convergent-budget :structural 70 :corrective 20 :perfective 10))
+    (convergent-budget :structural 70 :corrective 20 :perfective 10)))
 ----
+
+The rule ids in the example are illustrative.
 
 Field meanings:
 
 * `:default-mode`: the project's default (convergent, divergent or hybrid).
   An absent `:default-mode` selects `hybrid` (per-field defaults, below); a
-  declared mode is always preserved. Explicit is better.
+  declared mode is always preserved. Explicit is better. `hybrid` means 20%
+  of effort on audit and 80% on the top MUSTs, preserved from the legacy
+  methodology file.
 * `:unique-strength` / `:divergent-invariants`: what makes the project unique,
   and the riverbanks divergent mode must not cross. Agents deepen the strength,
   not broaden it.
@@ -152,7 +196,8 @@ alone would accept anything):
   methodology file. `:wave-cap` is a positive integer.
 * each `(convergent-budget …)` member is an integer in `0` to `100`, and
   `:structural`, `:corrective` and `:perfective` sum to exactly `100`.
-* `(priority-weights …)` members are positive integers.
+* `(priority-weights …)` members are positive integers, and
+  `:must` > `:should` > `:could`.
 
 Defaults apply per field, whenever a field is absent, including in a partial
 `(methodology …)` clause: hybrid mode, 3x/2x/1x weights, `:ring-ceiling 2`,
@@ -171,19 +216,28 @@ fixture's `(methodology :instructions-dir … :default-mode …)` inside it is
 that legacy placement. `(bot-directives …)` is not the home of these fields
 either.
 
+`METHODOLOGY.deed` is authoritative for `:default-mode`. Adopting it requires
+copying the declared `:default-mode` into `METHODOLOGY.deed` (unless the mode
+change is intended) and then removing the `(methodology :default-mode …)` value
+from `AGENTIC.deed`. Otherwise the absent field defaults to `hybrid`. While
+both files carry a `:default-mode`, a lint warning flags the conflict.
+
 Enforceable invariants are not stored here. A language restriction
 (`:language-invariant` in the original) and zero-count ceilings such as
 `believe_me` and `assert_total` are edicts, so they are `(rule …)` entries in
-`Mustfile.deed` (YL3). `:divergent-invariants` is the descriptive statement of
-the riverbanks, and each entry is meant to name the rule that enforces it.
-`:divergent-invariants` and `:known-constraints` are keyed list fields,
-because the deed grammar admits only fields and nested clauses as clause
-members, not bare strings.
+`Mustfile.deed` (YL3). `(divergent-invariants …)` is the descriptive statement of
+the riverbanks. Each member is an `(invariant :text "…" :rule <rule-id>)` pair,
+where `:rule` is the id of the `Mustfile.deed` rule that enforces it.
+`Mustfile.deed` rules carry no mode scope, so a named rule applies in every
+mode. That an invariant matters only in divergent mode is descriptive, for
+agents. `(divergent-invariants …)` is a clause of `(invariant …)` clauses,
+because a deed list admits only values, not keywords. `:known-constraints` is
+a keyed list field of strings.
 
 NOTE: the original text pinned the proven example's invariant to "no Lean4,
 Coq, Agda". Estate proof policy (`3-practice/PROOF-POLICY.adoc`) now assigns
-provers by obligation, so the example above says "the repo's recorded
-provers". The invariant is a per-repo field, not an estate rule.
+provers by obligation, so the example above says "Provers are those assigned
+by 3-practice/PROOF-POLICY.adoc for each obligation". The invariant is a per-repo field, not an estate rule.
 
 [[spec-persist]]
 === Session state directory (Proposed)
@@ -206,18 +260,23 @@ and debt are not yet defined and no mapping spec in
 `.machine_readable/agent_instructions/` are awaiting migration; this ADR does
 not extend them.
 
-The data model is unchanged from the original. Coverage persists, at session
+The data model follows the original, with two amendments of 2026-12-05: the
+coverage percentage is derived and not stored, and the debt classes are SHOULD
+and COULD only. Coverage persists, at session
 end:
 
-* `last-session` date, `total-components`, `visited-components`,
-  `coverage-percent`;
+* `last-session` date, `total-components` and `visited-components`. The
+  coverage percentage is not stored. It is derived as
+  `floor(100 × visited-components / total-components)`, an integer, and none
+  is derived when `total-components` is `0`;
 * per visited component, the session date and ring reached;
 * per skipped component with known MUSTs, the reason (for example
   `session-sentinel`: "P0: 56 SIGABRTs, D-Bus race").
 
 Debt is the meander debt list persisted between sessions: per entry a
 component, an issue, `effort` (easy | medium | hard), `impact`
-(low | medium | high) and a MUST | SHOULD | COULD class.
+(low | medium | high) and a SHOULD | COULD class. MUST items are not debt:
+they stay in the roadmap (`docs/status/ROADMAP.adoc`).
 
 === Relationship to the retired agentic sections
 
@@ -276,8 +335,10 @@ Agentic Server Architecture:
   │  3. READ: debt (agent_instructions/)            │
   │     → carried debt from last session            │
   ├─────────────────────────────────────────────────┤
-  │  4. READ: repo state (STATE)                    │
-  │     → P1 items, current phase, blockers         │
+  │  4. READ: repo state                            │
+  │     → lifecycle (phase, maturity): STATE.deed   │
+  │     → work items, blockers: docs/status/        │
+  │       ROADMAP.adoc                              │
   │     ⚠ VALIDATE: not a template placeholder      │
   ├─────────────────────────────────────────────────┤
   │  5. IDENTIFY CONSTRAINT                         │
@@ -295,11 +356,16 @@ Agentic Server Architecture:
   ├─────────────────────────────────────────────────┤
   │  7. ENFORCE AT RUNTIME                          │
   │     → Check divergent invariants before edits   │
-  │     → Check convergent budget (70/20/10)        │
+  │     → Check the declared (convergent-budget …); │
+  │       use 70/20/10 only if the clause is absent │
+  │     → Check waves against :wave-cap; ask the    │
+  │       user before going past it                 │
   │     → Check ring ceiling before expansion       │
   │     → Validate bot claims before commit         │
   ├─────────────────────────────────────────────────┤
   │  8. PERSIST                                     │
+  │     → If :spike-required, check this session    │
+  │       shipped code; report it if not            │
   │     → Update coverage                           │
   │     → Update debt                               │
   │     → Feed outcomes to Hypatia learning loop    │
@@ -350,18 +416,26 @@ now is.
 ----
 STATE.deed (lifecycle):
 1. Check for {{PLACEHOLDER}} or {{PROJECT}} tokens → template, not real
-2. Check :of-chora names this repo's chora id → not a copied template
-3. Check every date in (status …) / (maturity …) is real and within
-   90 days → not stale (a genuine new project at an early maturity is valid)
+2. Check :of-chora names this repo's chora id, and :canonical-name equals the
+   name in the repo's <repo>_chora.deed → not a copied template
+3. Check every date in (status …) / (maturity …) is a valid calendar date.
+   Lifecycle dates are not checked for age (a genuine new project at an
+   early maturity is valid)
 docs/status/ROADMAP.adoc (journal):
-4. Check the journal exists and has a last and next action; a STATE.deed
-   with a recent date but an empty or missing journal where the pre-migration
-   source (git history or the legacy file) had content is an empty migration
+4. Check the journal exists and has a last action. A next action is
+   required only while the lifecycle phase is active. A terminal phase
+   (merged, superseded, archived, extinct) needs only a final recorded
+   action. For an active phase, check the latest review or journal timestamp
+   is within 90 days → not stale. A terminal phase is exempt from this
+   freshness check. A STATE.deed with a recent date but an empty or missing
+   journal where the pre-migration source (git history or the legacy file)
+   had content is an empty migration
 5. If validation fails → fall back to TODO.md, TODO.adoc, ROADMAP.adoc, README.adoc
 6. Flag the broken state as a P1 MUST in the audit
 ----
 
-The original project-name, completion-percentage and task checks have no
+The original project-name check is replaced by the `:canonical-name`
+comparison in step 2. The completion-percentage and task checks have no
 `STATE.deed` field to inspect. They were checks on the A2ML file and are
 dropped, not ported.
 
@@ -383,9 +457,11 @@ dropped, not ported.
 * Initial setup cost: every repo needs its methodology clause configured
 * Risk of over-specification: some projects don't need methodology config
 * The agentic server is a new runtime to build and maintain
-* Until the `METHODOLOGY.deed` descriptile (head, grammar, lint) is defined, no
-  deed file is a valid home for the new members, and `deed_lint` cannot check
-  them (owner rulings 2026-11-23 and 2026-11-24: follow-up)
+* Until `METHODOLOGY.deed` joins the J14 descriptile set and filename
+  dispatch in `1-formats/deed/spec/abnf/deed.abnf` and
+  `1-formats/deed/tools/deed_lint.js`, and a METHODOLOGY profile grammar
+  exists, no deed file is a valid home for the new members, and `deed_lint`
+  cannot check them (owner rulings 2026-11-23 and 2026-11-24: follow-up)
 
 === Mitigations
 
