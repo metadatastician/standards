@@ -91,6 +91,6 @@ Same work serves ISO 27001 and SOC 2. Do it once.
 
 - Owner answers: repo list from chora-registry; entity is a company with no staff.
 - Read `hyperpolymath/chora-registry` seed (`verisim/seed/chora-registry_praxis.deed`, read-only clone). It registers 330 repos: 308 hyperpolymath, 17 catachresis-colloquium, 5 metadatastician. Primary clade counts: dx 81, rm 38, ap 37, nl 36, fv 31, ix 26, gv 16, sc 16, gm 15, pt 15, ax 11, db 8.
-- Extracted list (owner, name, clade, description): `/tmp/claude-0/-home-user/1ebfad17-a2aa-5bb6-810b-1964623453ad/scratchpad/estate-repos.tsv`.
+- Extracted list (owner, name, clade, description): written to a session scratchpad, not kept. Regenerate it from the seed.
 - GAP: the seed does not list mpsci, ijson-jcs, kyq, idris2x, first-post, git-logistics-office, subsystem-warrior or odraz. The registry lags the estate, or those repos live elsewhere. Need the real full list before tiering.
 - Company with no staff: HR controls reduce to owner and contractor controls. SOC 2 stays possible but ISO 27001 is the simpler first audit.
