@@ -3065,6 +3065,8 @@ export function checkChoraClade(text, filename = null, opts = {}) {
     if (ms.some((m) => m[0] === "clause")) throw E("(clade …) mixes the withdrawn flat fields with (placement …) clauses");
     const msg = "(clade :primary …) is the withdrawn flat form; write one (placement :scheme :category :primary #t|:rank n) per placement, copied from chora-registry (CA1, T60)";
     if (opts.strict) throw E(msg);
+    // U1b: the id checks run on the flat form too (T34).
+    if (opts.registry) choraRegistryRecord(items, opts.registry, E, warnings);
     warnings.push(msg);
     return { form: "flat", placements: [], warnings };
   }

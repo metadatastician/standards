@@ -1993,6 +1993,21 @@ describe("chora (clade (placement …))", () => {
     const notAlias = ok.replace('previous-uuid #uuid"00000000-0000-8000-8000-000000000904"', 'previous-uuid #uuid"00000000-0000-8000-8000-000000000903"');
     expect(() => checkChoraClade(notAlias, pp, { registry: reg })).toThrow(/not a former id the registry keeps/);
   });
+  test("U1b: the id checks run on the withdrawn flat form too", () => {
+    const flat = (t) => t.replace("(clade (placement :scheme clade-12 :category rm :primary #t))", "(clade :primary rm)");
+    const p = join(FIX_CC, "valid", "alias-id-warn_chora.deed");
+    const f = flat(readFileSync(p, "utf8"));
+    expect(f).toContain("(clade :primary rm)");
+    const r = checkChoraClade(f, p, { registry: reg });
+    expect(r.form).toBe("flat");
+    expect(r.warnings.some((w) => w.includes("former id of this repo, reminted under U1b"))).toBe(true);
+    expect(r.warnings.some((w) => w.includes("withdrawn flat form"))).toBe(true);
+    const pp = join(FIX_CC, "valid", "previous-uuid-ok_chora.deed");
+    const ok = flat(readFileSync(pp, "utf8"));
+    expect(checkChoraClade(ok, pp, { registry: reg }).warnings.length).toBe(1);
+    const notAlias = ok.replace('previous-uuid #uuid"00000000-0000-8000-8000-000000000904"', 'previous-uuid #uuid"00000000-0000-8000-8000-000000000903"');
+    expect(() => checkChoraClade(notAlias, pp, { registry: reg })).toThrow(/not a former id the registry keeps/);
+  });
   test("U1b: a :previous-uuid that is not an id is refused, not skipped (T34)", () => {
     const pp = join(FIX_CC, "valid", "previous-uuid-ok_chora.deed");
     const notId = readFileSync(pp, "utf8").replace('#uuid"00000000-0000-8000-8000-000000000904"', '"00000000-0000-8000-8000-000000000904"');
