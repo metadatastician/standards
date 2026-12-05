@@ -299,27 +299,128 @@ fn mixed_workflow_with_job_level_reusable_ref_is_not_rejected_as_stale() {
     assert_eq!(r.audit_len(), 1);
 }
 
-/// Arm D of standards#1036: a job-level reusable ref absent from actions.lock
-/// is a verification failure even though gh actions-lock passes it vacuously;
-/// the finding is kept and the workflow reported, never silently dropped.
-#[test]
-fn arm_d_job_level_reusable_ref_absent_from_lock_is_kept_and_reported() {
+/// Arm D of standards#1036, narrowed: a job-level reusable ref that is not a
+/// full SHA is a verification failure even though gh actions-lock passes it
+/// vacuously; the finding is kept and the workflow reported.
+const REUSABLE: &str = "hyperpolymath/standards/.github/workflows/scorecard-reusable.yml";
+const SCORECARD: &str = ".github/workflows/scorecard.yml";
+
+/// A workflow with one job-level reusable ref, an actions.lock body, and a
+/// verifier that passes (so only the ref/lock rules decide the outcome).
+fn reusable_fixture(reference: &str, lock: &str) -> Fixture {
     let mut f = Fixture::new();
-    let missing = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
     f.write(
-        ".github/workflows/scorecard.yml",
-        &format!("name: Scorecard\non: [push]\njobs:\n  analysis:\n    uses: hyperpolymath/standards/.github/workflows/scorecard-reusable.yml@{missing}\n"),
+        SCORECARD,
+        &format!(
+            "name: Scorecard\non: [push]\njobs:\n  analysis:\n    uses: {REUSABLE}@{reference}\n"
+        ),
     );
-    f.write(
-        ".github/workflows/actions.lock",
-        "version: 'v0.0.2'\nworkflows:\n  '.github/workflows/scorecard.yml': []\ndependencies: {}\n",
-    );
+    f.write(".github/workflows/actions.lock", lock);
     f.lock_exit = Some("0".to_owned());
-    assert_verification_failed(
-        &f,
-        &document(vec![finding_at(".github/workflows/scorecard.yml", 5)]),
-        ".github/workflows/scorecard.yml",
+    f
+}
+
+fn lock_for(reference: &str, commit: &str) -> String {
+    format!("version: 'v0.0.2'\nworkflows:\n  '{SCORECARD}':\n    - 'hyperpolymath/standards@{reference}'\ndependencies:\n  'hyperpolymath/standards@{reference}':\n    ref: 'v1'\n    commit: 'sha1-{commit}'\n")
+}
+
+const EMPTY_LOCK: &str =
+    "version: 'v0.0.2'\nworkflows:\n  '.github/workflows/scorecard.yml': []\ndependencies: {}\n";
+const SHA_A: &str = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
+const SHA_B: &str = "0123456789abcdef0123456789abcdef01234567";
+
+/// A full-SHA job-level reusable ref needs no actions.lock entry.
+#[test]
+fn full_sha_reusable_ref_without_lock_entry_passes() {
+    let f = reusable_fixture(SHA_A, EMPTY_LOCK);
+    let r = f.run(&document(vec![finding_at(SCORECARD, 5)]));
+    assert_eq!(r.status, 0, "{}", r.stderr);
+    assert!(r.results().is_empty());
+    assert_eq!(r.audit_len(), 1);
+}
+
+/// A full-SHA ref whose lock entry records the same commit still passes.
+#[test]
+fn full_sha_reusable_ref_with_matching_lock_entry_passes() {
+    let f = reusable_fixture(SHA_A, &lock_for(SHA_A, SHA_A));
+    let r = f.run(&document(vec![finding_at(SCORECARD, 5)]));
+    assert_eq!(r.status, 0, "{}", r.stderr);
+    assert_eq!(r.audit_len(), 1);
+}
+
+/// If an entry exists, a commit that differs from the ref is a failure.
+#[test]
+fn full_sha_reusable_ref_with_mismatched_lock_commit_fails() {
+    let f = reusable_fixture(SHA_A, &lock_for(SHA_A, SHA_B));
+    assert_verification_failed(&f, &document(vec![finding_at(SCORECARD, 5)]), SCORECARD);
+}
+
+/// A half-recorded entry (listed under the workflow, absent from dependencies)
+/// is inconsistent, not "no entry".
+#[test]
+fn full_sha_reusable_ref_with_half_recorded_lock_entry_fails() {
+    let lock = format!("version: 'v0.0.2'\nworkflows:\n  '{SCORECARD}':\n    - 'hyperpolymath/standards@{SHA_A}'\ndependencies: {{}}\n");
+    let f = reusable_fixture(SHA_A, &lock);
+    assert_verification_failed(&f, &document(vec![finding_at(SCORECARD, 5)]), SCORECARD);
+}
+
+/// A tag ref never suppresses, even when the lock records it with a commit.
+#[test]
+fn tag_reusable_ref_recorded_in_lock_fails_naming_the_ref() {
+    let f = reusable_fixture("v1", &lock_for("v1", SHA_A));
+    assert_verification_failed(&f, &document(vec![finding_at(SCORECARD, 5)]), SCORECARD);
+    let r = f.run(&document(vec![finding_at(SCORECARD, 5)]));
+    assert!(
+        r.stderr.contains("hyperpolymath/standards@v1"),
+        "{}",
+        r.stderr
     );
+}
+
+#[test]
+fn tag_reusable_ref_absent_from_lock_fails() {
+    let f = reusable_fixture("v1", EMPTY_LOCK);
+    assert_verification_failed(&f, &document(vec![finding_at(SCORECARD, 5)]), SCORECARD);
+}
+
+/// A branch ref is mutable too, and so is a short (abbreviated) SHA.
+#[test]
+fn branch_and_short_sha_reusable_refs_fail() {
+    for reference in ["main", "feature/x", "deadbee"] {
+        let f = reusable_fixture(reference, &lock_for(reference, SHA_A));
+        assert_verification_failed(&f, &document(vec![finding_at(SCORECARD, 5)]), SCORECARD);
+        let r = f.run(&document(vec![finding_at(SCORECARD, 5)]));
+        assert!(
+            r.stderr
+                .contains(&format!("hyperpolymath/standards@{reference}")),
+            "{}",
+            r.stderr
+        );
+    }
+}
+
+/// A stale finding naming a tag ref is not accepted, even though the ref is a
+/// known job-level dep: only full-SHA refs keep the accepted-stale path.
+#[test]
+fn stale_finding_for_tag_reusable_ref_is_not_accepted() {
+    let mut f = reusable_fixture("v1", &lock_for("v1", SHA_A));
+    f.lock_json = json!({"valid": false, "findings": [{"category": "stale", "severity": "warning",
+        "workflow": SCORECARD, "dependency": "hyperpolymath/standards@v1"}]})
+    .to_string();
+    f.lock_exit = Some("1".to_owned());
+    assert_verification_failed(&f, &document(vec![finding_at(SCORECARD, 5)]), SCORECARD);
+}
+
+/// A tag-pinned reusable ref in a workflow that is otherwise fine keeps every
+/// pin finding in that workflow, including step-level ones.
+#[test]
+fn tag_reusable_ref_keeps_step_level_findings_too() {
+    let f = reusable_fixture("v1", &lock_for("v1", SHA_A));
+    f.write(
+        SCORECARD,
+        &format!("on: [push]\njobs:\n  a:\n    steps:\n      - uses: actions/checkout@v7\n  b:\n    uses: {REUSABLE}@v1\n"),
+    );
+    assert_verification_failed(&f, &document(vec![finding_at(SCORECARD, 5)]), SCORECARD);
 }
 
 /// The regression for the whole-document abort: one workflow failing native
