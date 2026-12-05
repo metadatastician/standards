@@ -642,9 +642,11 @@ scheme there is exactly one primary, each category once, and ranks run 1..n
 without a gap (T58). The withdrawn flat form `(clade :primary …)` is read with a
 warning, and `--strict` refuses it (T60). With `--registry`, the chora-registry
 seed (`verisim/seed/chora-registry_praxis.deed`) is read: a scheme or category it
-does not declare is refused (T58), and a placement set that differs from the
-seed's record for the repo is reported, and the seed's is used (T59). The
-record is found by id, else by owner and name. The deed's `:repo-uuid`, then
+does not declare is refused (T58), as is a ranked placement in a
+`:membership single` scheme, and a placement set that differs from the
+seed's record for the repo is reported, and the seed's is used and returned
+for that scheme (T59). The record is found by id (a `#u8` literal is read as its
+v8 id), else by owner and name. The deed's `:repo-uuid`, then
 its `:previous-uuid`, is matched against the record's `:uuid` and the old ids in
 its `(alias :uuid …)` clauses, so a deed that still carries an id reminted under
 U1b finds its record. A chora may leave out a scheme the registry holds (T57).

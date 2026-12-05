@@ -2974,13 +2974,15 @@ const cladeKey = (xs) => xs.map((p) => `${p.category}:${p.primary ? "primary" : 
 
 /**
  * Read a registry seed (chora-registry verisim/seed/chora-registry_praxis.deed).
- * Returns {schemes: Map(id -> Set(category)), repos: [{owner, name, uuid, placements}]}.
+ * Returns {schemes: Map(id -> Set(category)), membership: Map(id -> "single"|"multiple"),
+ * repos: [{owner, name, uuid, aliases, placements}]}.
  */
 export function readCladeRegistry(text, filename = null) {
   const [head, items] = validate(text, filename);
   const E = (m) => new ChoraCladeError(`registry seed: ${m}`);
   if (head !== "praxis-deed") throw E(`the seed is a praxis-deed, not a ${head} (RS1)`);
   const schemes = new Map();
+  const membership = new Map();
   const repos = [];
   for (const it of items) {
     if (it[0] !== "clause") continue;
@@ -2988,6 +2990,7 @@ export function readCladeRegistry(text, filename = null) {
     if (it[1] === "scheme") {
       const id = f("id");
       if (!id) throw E("a (scheme …) without :id");
+      membership.set(id[1], (f("membership") || [, "multiple"])[1]);
       schemes.set(id[1], new Set(it[2].filter((m) => m[0] === "clause" && m[1] === "category").map((c) => (c[2].find((m) => m[1] === "id") || [, , [, null]])[2][1])));
     } else if (it[1] === "repo") {
       const pl = it[2].filter((m) => m[0] === "clause" && m[1] === "placement").map((c) => cladePlacement(c, "(placement …)", E));
@@ -2997,7 +3000,7 @@ export function readCladeRegistry(text, filename = null) {
       repos.push({ owner: (f("owner") || [])[1], name: (f("name") || [])[1], uuid: (f("uuid") || [])[1], aliases, placements: pl });
     }
   }
-  return { schemes, repos };
+  return { schemes, membership, repos };
 }
 
 /**
@@ -3033,6 +3036,7 @@ export function checkChoraClade(text, filename = null, opts = {}) {
       const cats = reg.schemes.get(p.scheme);
       if (!cats) throw E(`placement names scheme ${p.scheme}, which the registry does not declare (T58)`);
       if (!cats.has(p.category)) throw E(`placement names category ${p.category}, which scheme ${p.scheme} does not declare (T58)`);
+      if (!p.primary && reg.membership && reg.membership.get(p.scheme) === "single") throw E(`scheme ${p.scheme} is :membership single, so it takes only its primary placement, not :rank ${p.rank} for ${p.category} (11.2, T58)`);
     }
     const idc = items.find((it) => it[0] === "clause" && it[1] === "identity");
     const idf = (k) => ((idc ? idc[2] : []).find((m) => m[0] === "field" && m[1] === k) || [])[2];
@@ -3043,18 +3047,25 @@ export function checkChoraClade(text, filename = null, opts = {}) {
     // each against the record's :uuid or one of its (alias …) ids (U1b, Q1); else
     // by owner and name.
     const pu = (items.find((it) => it[0] === "field" && it[1] === "previous-uuid") || [])[2];
-    const ids = [ru, pu].filter((v) => v && v[0] === "uuid").map((v) => v[1]);
+    // A #u8 literal names the same v8 id as the opaque #uuid, so both are normalised.
+    const ids = [[ru, ":repo-uuid"], [pu, ":previous-uuid"]].filter(([v]) => v).map(([v, w]) => choraIdOf(v, E, w)).filter(Boolean);
     const byId = (r) => ids.some((u) => r.uuid === u || (r.aliases || []).includes(u));
     const rec = reg.repos.find(byId) || reg.repos.find((r) => r.owner === owner && r.name === name);
     if (!rec) {
       warnings.push(`the registry holds no record for ${owner}/${name}; its placements cannot be compared (T59)`);
     } else {
+      const used = [];
       for (const [s, xs] of by) {
         const want = rec.placements.filter((p) => p.scheme === s);
         if (cladeKey(xs) !== cladeKey(want)) {
           warnings.push(`scheme ${s}: the chora places ${cladeKey(xs) || "nothing"}, the registry ${cladeKey(want) || "nothing"}; the registry's is used (CA1, T59)`);
+          used.push(...want);
+        } else {
+          used.push(...xs);
         }
       }
+      // A scheme the chora leaves out stays out (T57); a differing one takes the registry's set (T59).
+      return { form: "placement", placements: used, warnings };
     }
   }
   return { form: "placement", placements: ps, warnings };

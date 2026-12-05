@@ -6,11 +6,14 @@
     (category :id db :name "Databases")
     (category :id rm :name "Repo Management"))
   (scheme :id by-age :kind judgement :membership single :link see-also
-    (category :id old :name "Old"))
+    (category :id old :name "Old")
+    (category :id new :name "New"))
   (repo :name "x" :owner "o" :uuid #uuid"00000000-0000-8000-8000-000000000901" :minted-in chora-registry
     (placement :scheme clade-12 :category gv :primary #t)
     (placement :scheme clade-12 :category db :rank 1)
     (placement :scheme by-age :category old :primary #t))
   (repo :name "z" :owner "o" :uuid #uuid"00000000-0000-8000-8000-000000000903" :minted-in chora-registry
     (placement :scheme clade-12 :category rm :primary #t)
-    (alias :uuid #uuid"00000000-0000-8000-8000-000000000904" :minted-in gv-clade-index)))
+    (alias :uuid #uuid"00000000-0000-8000-8000-000000000904" :minted-in gv-clade-index))
+  (repo :name "moved" :owner "o" :uuid #uuid"fd7bc6a1-e063-8733-9f96-91258a18b8e3" :minted-in chora-registry
+    (placement :scheme clade-12 :category db :primary #t)))

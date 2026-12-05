@@ -1949,10 +1949,17 @@ describe("chora (clade (placement …))", () => {
     expect(read("valid", "placements-ok_chora.deed").warnings).toEqual([]);
     expect(read("valid", "scheme-left-out-ok_chora.deed").warnings).toEqual([]);
   });
-  test("T59: a placement set that differs from the registry's is reported", () => {
-    const w = read("valid", "registry-stale_chora.deed").warnings;
-    expect(w).toHaveLength(1);
-    expect(w[0]).toContain("the registry's is used");
+  test("T59: a placement set that differs from the registry's is reported, and the registry's is returned", () => {
+    const r = read("valid", "registry-stale_chora.deed");
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]).toContain("the registry's is used");
+    expect(r.placements.map((p) => `${p.category}:${p.primary ? "primary" : p.rank}`).sort()).toEqual(["db:1", "gv:primary"]);
+  });
+  test("a #u8 :repo-uuid finds the record by id when owner and name have moved", () => {
+    expect(read("valid", "u8-moved-ok_chora.deed").warnings).toEqual([]);
+  });
+  test("a :membership single scheme refuses a ranked placement", () => {
+    expect(() => read("invalid", "single-membership-ranked-bad_chora.deed")).toThrow(/membership single/);
   });
   test("U1b: a deed is matched to its record by an alias id or by :previous-uuid", () => {
     expect(read("valid", "alias-id-ok_chora.deed").warnings).toEqual([]);
