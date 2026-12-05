@@ -1977,6 +1977,28 @@ describe("chora (clade (placement …))", () => {
     const noAlias = { ...reg, repos: reg.repos.map((r) => ({ ...r, aliases: [] })) };
     expect(checkChoraClade(readFileSync(p, "utf8"), p, { registry: noAlias }).warnings[0]).toContain("holds no record");
   });
+  test("U1b: the id checks run against a registry whether or not the deed has a (clade …) clause", () => {
+    const strip = (t) => t.replace(/\n  \(clade [^\n]*\)\)/, ")");
+    const p = join(FIX_CC, "valid", "alias-id-warn_chora.deed");
+    const bare = strip(readFileSync(p, "utf8"));
+    expect(bare).not.toContain("(clade");
+    expect(checkChoraClade(bare, p)).toBeNull();
+    const r = checkChoraClade(bare, p, { registry: reg });
+    expect(r.form).toBe("none");
+    expect(r.warnings[0]).toContain("former id of this repo, reminted under U1b");
+    const pp = join(FIX_CC, "valid", "previous-uuid-ok_chora.deed");
+    const ok = strip(readFileSync(pp, "utf8"));
+    expect(ok).not.toContain("(clade");
+    expect(checkChoraClade(ok, pp, { registry: reg })).toBeNull();
+    const notAlias = ok.replace('previous-uuid #uuid"00000000-0000-8000-8000-000000000904"', 'previous-uuid #uuid"00000000-0000-8000-8000-000000000903"');
+    expect(() => checkChoraClade(notAlias, pp, { registry: reg })).toThrow(/not a former id the registry keeps/);
+  });
+  test("U1b: a :previous-uuid that is not an id is refused, not skipped (T34)", () => {
+    const pp = join(FIX_CC, "valid", "previous-uuid-ok_chora.deed");
+    const notId = readFileSync(pp, "utf8").replace('#uuid"00000000-0000-8000-8000-000000000904"', '"00000000-0000-8000-8000-000000000904"');
+    expect(notId).toContain(':previous-uuid "');
+    expect(() => checkChoraClade(notId, pp, { registry: reg })).toThrow(/:previous-uuid is not a version 8 id/);
+  });
   test("T60: the flat form warns, and --strict refuses it", () => {
     expect(read("valid", "flat-form-warn_chora.deed").form).toBe("flat");
     expect(read("valid", "flat-form-warn_chora.deed").warnings[0]).toContain("withdrawn flat form");
