@@ -572,4 +572,4 @@ agents not to use keys.
   ask the owner by selector to register the key as a Signing key on that
   account.
 - Commits already made under the wrong email stay unverified; only new or
-  re-made commits (with the owner's go) fix it.
+  re-made commits (with the owner's go, which includes the force-push) fix it.
