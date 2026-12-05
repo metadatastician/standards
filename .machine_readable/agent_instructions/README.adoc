@@ -3,31 +3,35 @@
 = Agent Instructions
 :toc: preamble
 
-Methodology-aware configuration for AI agents. Read by any AI agent
-(Claude, Gemini, Copilot, etc.) at session start.
+Methodology-aware configuration for AI agents.
 
 == Files
 
+A2ML is retired. The three files below are *legacy, awaiting migration*. Do
+not read them as instructions, do not update them, and do not add facts to
+them.
+
 [cols="1,3"]
 |===
-| File | Purpose
+| File | Purpose (legacy)
 
 | `methodology.a2ml`
 | Default mode, invariants, ring ceiling, priority weights, convergent budget
 
 | `coverage.a2ml`
-| Session coverage tracking — what was visited, what was skipped, what has MUSTs
+| Session coverage tracking: what was visited, what was skipped, what has MUSTs
 
 | `debt.a2ml`
-| Meander debt — things found but not fixed, carried between sessions
+| Meander debt: things found but not fixed, carried between sessions
 |===
 
-== How Agents Use These
+== Where the methodology now lives
 
-1. Read `methodology.a2ml` at session start — know mode, invariants, ceiling
-2. Read `coverage.a2ml` — know what was visited last time, what was skipped
-3. Read `debt.a2ml` — know what's outstanding from previous sessions
-4. At session end, update `coverage.a2ml` and `debt.a2ml`
+The methodology layer is defined in
+link:../../docs/decisions/ADR-012-methodology-layer.adoc[ADR-012]
+(`docs/decisions/ADR-012-methodology-layer.adoc`). Follow that ADR. Its
+`(methodology …)` clause is for a `METHODOLOGY.deed` descriptile that is not
+defined yet. Its coverage and debt forms are still Proposed.
 
 == Relationship to Other Files
 
