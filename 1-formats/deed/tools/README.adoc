@@ -633,6 +633,27 @@ The project's design heritage is not identity: it is `META.deed`'s
 
 The fixtures are flat files, `fixtures/rsr-profile/{valid,invalid}/<case>_chora.deed`.
 
+== `deed_lint.js --chora-clade` — `(clade (placement …))` in a chora (DRAFT)
+
+Checks the `(clade …)` clause of a `<repo>_chora.deed` in the placement shape of
+CHORA-SPEC section 11.2 (owner ruling CA1, tests T57 to T60). Each member is
+`(placement :scheme S :category C :primary #t)` or `(placement … :rank n)`. Per
+scheme there is exactly one primary, each category once, and ranks run 1..n
+without a gap (T58). The withdrawn flat form `(clade :primary …)` is read with a
+warning, and `--strict` refuses it (T60). With `--registry`, the chora-registry
+seed (`verisim/seed/chora-registry_praxis.deed`) is read: a scheme or category it
+does not declare is refused (T58), and a placement set that differs from the
+seed's record for the repo, found by `:repo-uuid` or else by owner and name, is
+reported, and the seed's is used (T59). A chora may leave out a scheme the
+registry holds (T57).
+
+    bun deed_lint.js --chora-clade REPO_chora.deed [--registry SEED] [--strict]
+    bun deed_lint.js --chora-clade-fixtures fixtures/chora-clade/
+
+The fixtures are flat files, `fixtures/chora-clade/{valid,invalid}/<case>_chora.deed`,
+checked against `fixtures/chora-clade/registry_praxis.deed`. A `strict-` case is
+checked under `--strict`.
+
 == `deed_lint.js --contractile-registry` — the `contractile` rule registry (A7 J13)
 
 Generates the A5 registry `contractile_rules_praxis.deed` from a repo's six

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { validate, blankComments, LintError, SELF_TEST_CASES, checkEgress, EgressError, checkAnchor, AnchorError, profileCOfBody, readMustfileChecks, MustfileError, readProofReceipt, ProofReceiptError, readCheckerImages, loadCheckerImages, CheckerImagesError, CHECKER_IMAGES_URL, checkContractiles, ContractilesError, contractilePaths, CONTRACTILE_VERBS, checkEdict, EdictError, verbOfFilename, checkVerbDescriptile, VerbDescriptileError, verbOfDescriptile, choraRepoUuid, rootChora, FIXTURE_TODAY, checkEcosystem, EcosystemError, ECOSYSTEM_RELATIONSHIPS, checkState, StateError, STATE_PHASES, MATURITY_LEVELS, checkRsrScorecard, RsrScorecardError, RSR_TIERS, RSR_VERDICTS, checkMeta, MetaError, META_PROJECT_TYPES, ADR_STATUSES, checkAgentic, AgenticError, J19_SETTINGS, checkNeurosym, NeurosymError, SCAN_DEPTHS, REPORT_FORMATS, checkRsrProfile, RsrProfileError, checkChoraLanguage, ChoraLanguageError, CHORA_LANGUAGE_SPEC, RSR_PROFILE_FIELDS, layoutPathFault } from "./deed_lint.js";
+import { validate, blankComments, LintError, SELF_TEST_CASES, checkEgress, EgressError, checkAnchor, AnchorError, profileCOfBody, readMustfileChecks, MustfileError, readProofReceipt, ProofReceiptError, readCheckerImages, loadCheckerImages, CheckerImagesError, CHECKER_IMAGES_URL, checkContractiles, ContractilesError, contractilePaths, CONTRACTILE_VERBS, checkEdict, EdictError, verbOfFilename, checkVerbDescriptile, VerbDescriptileError, verbOfDescriptile, choraRepoUuid, rootChora, FIXTURE_TODAY, checkEcosystem, EcosystemError, ECOSYSTEM_RELATIONSHIPS, checkState, StateError, STATE_PHASES, MATURITY_LEVELS, checkRsrScorecard, RsrScorecardError, RSR_TIERS, RSR_VERDICTS, checkMeta, MetaError, META_PROJECT_TYPES, ADR_STATUSES, checkAgentic, AgenticError, J19_SETTINGS, checkNeurosym, NeurosymError, SCAN_DEPTHS, REPORT_FORMATS, checkRsrProfile, RsrProfileError, checkChoraLanguage, ChoraLanguageError, CHORA_LANGUAGE_SPEC, checkChoraClade, ChoraCladeError, readCladeRegistry, RSR_PROFILE_FIELDS, layoutPathFault } from "./deed_lint.js";
 import { generateContractileRegistry as generateRegistry } from "./deed_lint.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1929,6 +1929,45 @@ describe("chora (language …) and :thesis", () => {
     expect(checkChoraLanguage(t, "x_chora.deed")).toBeNull();
     const m = HDR + '(repo-deed :schema-version "1.0.0" :canonical-name "x" (language :headline-feature a))\n';
     expect(() => checkChoraLanguage(m, "0-AI-MANIFEST.deed")).toThrow(ChoraLanguageError);
+  });
+});
+
+// (clade (placement …)) in a chora (CHORA-SPEC 11.2, owner ruling CA1, T57 to T60).
+const FIX_CC = join(FIX, "chora-clade");
+describe("chora (clade (placement …))", () => {
+  const reg = readCladeRegistry(readFileSync(join(FIX_CC, "registry_praxis.deed"), "utf8"));
+  const read = (sub, n, opts = {}) => {
+    const p = join(FIX_CC, sub, n);
+    return checkChoraClade(readFileSync(p, "utf8"), p, { registry: reg, ...opts });
+  };
+  test("--chora-clade-fixtures passes on the corpus", () => {
+    const r = cli("--chora-clade-fixtures", FIX_CC);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("CHORA CLADE FIXTURES OK");
+  });
+  test("T57: placements equal to the registry's pass silently, also with a scheme left out", () => {
+    expect(read("valid", "placements-ok_chora.deed").warnings).toEqual([]);
+    expect(read("valid", "scheme-left-out-ok_chora.deed").warnings).toEqual([]);
+  });
+  test("T59: a placement set that differs from the registry's is reported", () => {
+    const w = read("valid", "registry-stale_chora.deed").warnings;
+    expect(w).toHaveLength(1);
+    expect(w[0]).toContain("the registry's is used");
+  });
+  test("T60: the flat form warns, and --strict refuses it", () => {
+    expect(read("valid", "flat-form-warn_chora.deed").form).toBe("flat");
+    expect(read("valid", "flat-form-warn_chora.deed").warnings[0]).toContain("withdrawn flat form");
+    expect(() => read("valid", "flat-form-warn_chora.deed", { strict: true })).toThrow(ChoraCladeError);
+  });
+  test("T58: an unknown scheme or category is refused only against a registry", () => {
+    const p = join(FIX_CC, "invalid", "unknown-scheme-bad_chora.deed");
+    expect(() => checkChoraClade(readFileSync(p, "utf8"), p, { registry: reg })).toThrow(/does not declare/);
+    expect(checkChoraClade(readFileSync(p, "utf8"), p).warnings).toEqual([]);
+  });
+  test("the estate's own chora deeds read in the placement shape", () => {
+    for (const p of [join(HERE, "..", "..", "..", "standards_chora.deed"), join(FIX, "valid", "rsr-template-repo_chora.deed")]) {
+      expect(checkChoraClade(readFileSync(p, "utf8"), p).form).toBe("placement");
+    }
   });
 });
 
