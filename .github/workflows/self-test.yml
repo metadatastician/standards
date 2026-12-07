@@ -104,7 +104,7 @@ jobs:
       # scripts/tests/check-ijson-jcs-test.sh needs the real tool; it exits 2
       # without it. Same pin as ijson-jcs.yml (JSON-POLICY §3).
       - name: Install ijson-jcs
-        run: cargo install --git https://github.com/hyperpolymath/ijson-jcs --rev 0fdeea716fd558e9807362acf6f8202d56d8d88f --locked ijson-jcs
+        run: cargo install --git https://github.com/hyperpolymath/ijson-jcs --rev e53abd0b6797b03cd2eb468dd163d6751e4e44e8 --locked ijson-jcs
 
       # scripts/tests/js-runtimes-test.sh needs all three runtimes; it exits 2
       # without them. Same pins as js-runtimes-reusable.yml (keep in step).
@@ -317,7 +317,7 @@ jobs:
       # scripts/tests/check-ijson-jcs-test.sh needs the real tool; it exits 2
       # without it. Same pin as ijson-jcs.yml (JSON-POLICY §3).
       - name: Install ijson-jcs
-        run: cargo install --git https://github.com/hyperpolymath/ijson-jcs --rev 0fdeea716fd558e9807362acf6f8202d56d8d88f --locked ijson-jcs
+        run: cargo install --git https://github.com/hyperpolymath/ijson-jcs --rev e53abd0b6797b03cd2eb468dd163d6751e4e44e8 --locked ijson-jcs
 
       # scripts/tests/js-runtimes-test.sh needs all three runtimes; it exits 2
       # without them. Same pins as js-runtimes-reusable.yml (keep in step).
