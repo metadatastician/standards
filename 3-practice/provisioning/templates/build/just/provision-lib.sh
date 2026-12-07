@@ -179,7 +179,7 @@ ARCHETYPE="$(deed archetype "")"
 first() {
   local x=() w
   while IFS=$'\t' read -r w _; do [ -n "$w" ] && x+=(-not -path "./${w%/}/*"); done <<< "$WS_EXCLUDE"
-  find . -maxdepth "${2:-2}" -not -path './.git/*' -not -path '*/node_modules/*' -not -path './target/*' "${x[@]}" -name "$1" -print -quit 2>/dev/null
+  find . -maxdepth "${2:-2}" -not -path './.git/*' -not -path '*/node_modules/*' -not -path './target/*' ${x[@]+"${x[@]}"} -name "$1" -print -quit 2>/dev/null
 }
 # Print detected languages, one per line; use docs when no language marker exists.
 detect_langs() {
