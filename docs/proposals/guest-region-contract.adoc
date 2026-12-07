@@ -247,8 +247,11 @@ exclusive (KindSound), which AffineScript does not enforce today.
 |Not mapped in §1. GRC-AS-NA-OWN: the model theorem is `proven` (Agda,
 `GuestRegionLinear.agda`), but it rests on the API discipline above, and its
 correspondence to `lib/quantity.ml` and `lib/borrow.ml` is `argued`, so the
-row for a guest is `argued` at best. GRC-AS-NA-BOR: `open`, refuted by CE-5
-(missing lemma KindSound). Every other AffineScript row: `open`.
+row for a guest is `argued` at best. GRC-AS-NA-BOR: `argued` (`ASSUMED`),
+never `proven`. It rests on the listed trusted-base assumption that an
+extern's `ref` parameter is read-only by contract (owner ruling 2026-12-07,
+<<q3-borrowed>>). Without that assumption CE-5 refutes it. Every other
+AffineScript row: `open`.
 |===
 
 All guests: the codec hypothesis H-codec is proved for the guest's codec or
@@ -427,7 +430,8 @@ writing the first block clobbers cell 20 of the second
 |Non-aliasing for AffineScript (Q3)
 |see <<q3-result>>
 |Strong claim refuted; owned handles proven in the model under a stated
-discipline; borrowed handles `open`.
+discipline; borrowed handles `argued` (`ASSUMED`, extern `ref` read-only by
+contract).
 
 |Alignment, non-aliasing in the abstract rule itself, R2 decode, R3 codec,
 H-codec, the trap refusal mode, lending and the block token, all language
@@ -481,7 +485,8 @@ strong claim first, and fall back to owned handles only if it fails.
 
 *Result: the strong claim is false.* The fallback holds only conditionally:
 owned handles are non-aliased in the model when the region API keeps a
-stated discipline. Borrowed handles stay `open`. The type system does not
+stated discipline. Borrowed handles are `argued` (`ASSUMED`) under a listed
+trusted-base assumption (<<q3-borrowed>>). The type system does not
 discharge the clause in either case.
 
 *Owner ruling (2026-12-07): fix the holes first, then accept.* The
@@ -611,7 +616,8 @@ the type system supplies:
   as the model assumes. Nothing checks this: the correspondence is
   `argued`, in the §2.2 sense `BRIDGE-PENDING`.
 
-==== Borrowed handles: `open`
+[[q3-borrowed]]
+==== Borrowed handles: `argued` (`ASSUMED`), never `proven`
 
 `borrowed-nonaliased-if` gives the clause for borrows of owned handles when
 four premises hold:
@@ -626,6 +632,40 @@ four premises hold:
 `KindSound` fails on CE-5. `Rooted` is another API obligation, because an
 extern that takes `ref Region` can return a different region. The borrowed
 arm also needs A2 to A4.
+
+*KindSound through a certificate (affinescript#884, draft).* The CNO
+shared-read experiment imports `GuestRegion.agda` and
+`GuestRegionLinear.agda` unchanged at this PR's head `e7224d5`. Its module
+`formal/agda-xrepo/CnoGuestRegionBridge.agda` (affinescript `ee42068`) proves
+three results:
+
+* `shrnull→kindsound`: if every held borrow is a borrow, not an owned handle,
+  and every shared borrow carries a null-on-region certificate (it does not
+  write), then `KindSound` holds;
+* `borrowed-nonaliased-by-cno`: with the other premises of
+  `borrowed-nonaliased-if`, the clause follows;
+* `ce5-uncertifiable`: CE-5 cannot carry the certificate, because its writer
+  is an extern taking `ref`, and an extern has no body to certify.
+
+That module was rechecked in this session. The command was `agda --safe
+--without-K --cubical-compatible CnoGuestRegionBridge.agda` with Agda 2.6.3,
+run beside the two modules at `e7224d5`. It exited 0 with no warnings. Its
+SHA-256 is `b3da48a8f48204d5067ae2d067929d4c29f68e4e0971bdaeda548540b8b10939`.
+
+*Owner ruling (2026-12-07): an extern's `ref` parameter is read-only by
+contract.* This is a listed `ASSUMED` trusted-base assumption, named
+*GRC-AS-EXTERN-REF-RO*. With it, the remaining case CE-5 is excluded by
+assumption, not by proof. So GRC-AS-NA-BOR moves from `open` to `argued`
+(`ASSUMED`) and is never `proven`. A guest that claims the row lists
+GRC-AS-EXTERN-REF-RO as a trust boundary. Each extern it binds is a host
+function that must honour the assumption. The row still also rests on:
+
+* the certificate being established for every non-extern shared borrow,
+  which this session did not check against the compiler. affinescript#884
+  records probe p14, a move out of a `ref` parameter that `check` accepts,
+  which refutes nullity of the `ref` mode as enforced today;
+* `Rooted`, an API obligation;
+* A2 to A4.
 
 ==== Receipt (2026-12-07, agent session)
 
@@ -820,8 +860,11 @@ linearity accepted as discharging the non-aliased clause?
 *No, not by linearity alone.* The strong claim is refuted, in Agda and by
 CE-1, CE-2 and CE-5 on the built compiler. Owned handles are non-aliased in
 the model under the API discipline A1–A4 (GRC-AS-NA-OWN, `argued` for a
-guest). Borrowed handles stay `open` because KindSound is missing
-(GRC-AS-NA-BOR).
+guest). Borrowed handles (GRC-AS-NA-BOR) were `open` because KindSound was
+missing. Following the owner's ruling that an extern's `ref` parameter is
+read-only by contract (GRC-AS-EXTERN-REF-RO, a listed `ASSUMED` trusted
+base) and the certificate route of affinescript#884, they are now `argued`
+(`ASSUMED`), never `proven` (<<q3-borrowed>>).
 +
 *Ruling (owner, 2026-12-07):* fix the holes first, then accept. The row
 stays `open` until the AffineScript fixes for ISO-1 and KindSound land, and
