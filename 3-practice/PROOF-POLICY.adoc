@@ -61,6 +61,20 @@ The interface contract at an ATS2 boundary stays with Idris2.
 dispatch and ordering invariants, bounds, and other properties of a
 system as built.
 
+|AffineScript code (type-system claims)
+|*Agda* (theory), rechecked in *Rocq* and *Lean*; checker correspondence
+as a `BRIDGE-PENDING` row
+|Claims that AffineScript's type system (linearity, borrows, quantities)
+guarantees a property are stated and proved in Agda over a model of the
+checker, as theory (§2). Each such claim carries a separate
+correspondence row tying the model to the shipped checker
+(`lib/quantity.ml`, `lib/borrow.ml`). It stays `BRIDGE-PENDING` (§2.2)
+until that correspondence is mechanised; until then a guest's claim is
+`ASSUMED` at best. A model proof is not a claim about the compiler, and a
+claim covers only the checker paths it names (for example `check` and
+`compile`, not `eval`). Motivating evidence: standards#1778
+(guest-region contract, Q3).
+
 |Theory
 |*Agda*, rechecked in *Rocq* and *Lean*
 |Mathematical content that does not depend on one system's code:
