@@ -11,38 +11,16 @@ name: proof-receipt-tools
 # and Mathesis pin these files by commit and sha256, so each is tested where
 # it is written.  The reader they share is tested by deed-conformance.yml.
 
+# No `paths:` filter (owner ruling 2026-12-01, standards#1726): this is the
+# only place scripts/tests/agda/agda-trusted-base-test.sh runs, because it needs
+# the pinned prover the self-test shards lack. A path filter let a pull request
+# that dropped or broke it pass without this workflow running at all. The
+# runner checks that this file still invokes the test: DEDICATED_TESTS in
+# scripts/run-shell-test-suite.sh.
 on:
   pull_request:
-    paths:
-      - 'scripts/proof-inputs-sha256.sh'
-      - 'scripts/check-proof-receipt.sh'
-      - 'scripts/proof-receipt.sh'
-      - 'tools/agda-postulates/**'
-      - 'scripts/check-agda-trusted-base.sh'
-      - 'scripts/tests/agda/agda-trusted-base-test.sh'
-      - 'scripts/tests/fixtures/agda-trusted-base/**'
-      - 'scripts/tests/proof-inputs-sha256-test.sh'
-      - 'scripts/tests/check-proof-receipt-test.sh'
-      - 'scripts/tests/proof-receipt-test.sh'
-      - '1-formats/deed/tools/deed_lint.js'
-      - '3-practice/proof-checker-images.json'
-      - '.github/workflows/proof-receipt-tools.yml'
   push:
     branches: [main]
-    paths:
-      - 'scripts/proof-inputs-sha256.sh'
-      - 'scripts/check-proof-receipt.sh'
-      - 'scripts/proof-receipt.sh'
-      - 'tools/agda-postulates/**'
-      - 'scripts/check-agda-trusted-base.sh'
-      - 'scripts/tests/agda/agda-trusted-base-test.sh'
-      - 'scripts/tests/fixtures/agda-trusted-base/**'
-      - 'scripts/tests/proof-inputs-sha256-test.sh'
-      - 'scripts/tests/check-proof-receipt-test.sh'
-      - 'scripts/tests/proof-receipt-test.sh'
-      - '1-formats/deed/tools/deed_lint.js'
-      - '3-practice/proof-checker-images.json'
-      - '.github/workflows/proof-receipt-tools.yml'
   workflow_dispatch:
 
 permissions: {}
