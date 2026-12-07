@@ -81,7 +81,7 @@ tooling-clause  = "(" %s"tooling" *(token-sep tooling-set) [token-sep] ")"
                 ; quality gate; a path matching no file is stale and fails; a matched file whose
                 ; extension does not fit the set's :check fails.
 tooling-set     = "(" %s"set" token-sep paths-field token-sep check-field ")"
-paths-field     = %s":paths" token-sep "(" token-sep glob *(token-sep glob) [token-sep] ")"
+paths-field     = %s":paths" token-sep "(" [token-sep] glob *(token-sep glob) [token-sep] ")"
 glob            = DQUOTE glob-seg *( "/" glob-seg ) DQUOTE
 glob-seg        = 1*( ALPHA / DIGIT / "." / "_" / "-" / "*" / "?" / "[" / "]" / "!" )
                 ; Repository-relative, SHELL semantics (shared with plasma's rule): "*", "?" and
