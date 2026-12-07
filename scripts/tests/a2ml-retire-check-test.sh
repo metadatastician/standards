@@ -628,6 +628,57 @@ c_cond_newline_in_path_fails_closed() {
     && printf '%s' "$r" | jq -e '.ruling_conditions[0].why | test("newline")' >/dev/null
 }
 
+# ── foreign-reader rulings (owner decision 2026-11-25) ─────────────────────
+# A basename reader whose directory the tool cannot see (bare name, run-time
+# argument, working directory) is settled by an owner row, not by a guess:
+# `{"kind":"foreign-reader","key":K,"reader":RE}` says the readers whose path
+# matches RE read other repositories' files. `match`/`family` scope it to some
+# A2ML files. It clears a name-reader only; a reader that names the exact path
+# still blocks.
+FR_ROW='{"date":"2026-11-25","id":"t-frd","key":"scanner","kind":"foreign-reader","reader":"^scripts/use\\.sh$","recorded":"test","summary":"s"}'
+c_foreign_reader_ruling_clears() {
+  local d r1 r2; d=$(deletable_tree frd); name_script "$d" 'echo CLADE.a2ml'
+  r1=$(row "$d" .machine_readable/CLADE.a2ml)                       # control: no row, so it blocks
+  printf '%s\n' "$FR_ROW" > "$WORK/frd.jsonl"
+  r2=$(RULINGS="$WORK/frd.jsonl" row "$d" .machine_readable/CLADE.a2ml)
+  printf '%s' "$r1" | has_blocker 'name-reader:scripts/use.sh' \
+    && printf '%s' "$r2" | jq -e '.class == "deletable-now" and .blockers == [] and .readers.name == []
+         and .readers.name_foreign == ["scripts/use.sh"] and .readers.name_ruled == {"scripts/use.sh": "t-frd"}
+         and .rulings == ["t-frd"]' >/dev/null
+}
+c_foreign_reader_ruling_is_scoped() {
+  local d r1 r2 r3 r4; d=$(deletable_tree frs); name_script "$d" 'echo CLADE.a2ml'
+  printf '%s\n' "${FR_ROW/\"reader\"/\"match\":\"^other/\",\"reader\"}" > "$WORK/frs1.jsonl"    # another A2ML path
+  printf '%s\n' "${FR_ROW/\"reader\"/\"family\":\"META\",\"reader\"}" > "$WORK/frs2.jsonl"       # another family
+  printf '%s\n' "${FR_ROW/^scripts/^lib}" > "$WORK/frs3.jsonl"                                    # another reader
+  r1=$(RULINGS="$WORK/frs1.jsonl" row "$d" .machine_readable/CLADE.a2ml)
+  r2=$(RULINGS="$WORK/frs2.jsonl" row "$d" .machine_readable/CLADE.a2ml)
+  r3=$(RULINGS="$WORK/frs3.jsonl" row "$d" .machine_readable/CLADE.a2ml)
+  printf '%s\n' "${FR_ROW/\"reader\"/\"match\":\"CLADE\\\\.a2ml$\",\"family\":\"CLADE\",\"reader\"}" > "$WORK/frs4.jsonl"   # control: a row scoped to this very file clears
+  r4=$(RULINGS="$WORK/frs4.jsonl" row "$d" .machine_readable/CLADE.a2ml)
+  printf '%s' "$r1" | has_blocker 'name-reader:scripts/use.sh' && printf '%s' "$r2" | has_blocker 'name-reader:scripts/use.sh' \
+    && printf '%s' "$r3" | has_blocker 'name-reader:scripts/use.sh' && printf '%s' "$r4" | class_is deletable-now
+}
+c_foreign_reader_ruling_never_clears_exact_path() {
+  local d r; d=$(deletable_tree frx); name_script "$d" 'cat .machine_readable/CLADE.a2ml'
+  printf '%s\n' "$FR_ROW" > "$WORK/frx.jsonl"
+  r=$(RULINGS="$WORK/frx.jsonl" row "$d" .machine_readable/CLADE.a2ml)
+  printf '%s' "$r" | jq -e '.blockers == ["reader:scripts/use.sh"] and .class == "covered-but-read"' >/dev/null
+}
+c_foreign_reader_bad_rows_refused() {
+  local d row n=0; d=$(deletable_tree frb)
+  for row in \
+    '{"date":"2026-11-25","id":"t-a","key":"k","kind":"foreign-reader","recorded":"t","summary":"s"}' \
+    '{"date":"2026-11-25","id":"t-b","kind":"foreign-reader","reader":"^x","recorded":"t","summary":"s"}' \
+    '{"date":"2026-11-25","id":"t-c","key":"k","kind":"foreign-reader","reader":"(","recorded":"t","summary":"s"}' \
+    '{"date":"2026-11-25","id":"t-d","key":"k","kind":"spec-gap","match":"x","reader":"^x","recorded":"t","summary":"s"}'; do
+    printf '%s\n' "$row" > "$WORK/frb.jsonl"
+    RULINGS="$WORK/frb.jsonl" run --root "$d" --json >/dev/null 2>&1; [ $? -eq 2 ] || return 1
+    n=$((n + 1))
+  done
+  [ "$n" -eq 4 ]
+}
+
 check() { if "$2"; then ok "$1"; else bad "$1"; fi; }
 
 echo "=== the three deletion conditions ==="
@@ -695,6 +746,10 @@ check "a symlink resolving outside the root is no link; a ./record path is the s
 check "an absolute symlink target is used as is, not joined to the link's directory"                  c_cond_absolute_symlink_target
 check "a tracked path with a newline cannot be searched, so the condition fails closed"                c_cond_newline_in_path_fails_closed
 check "a segment with a backslash or quotes (mu\\st, mu\"s\"t) is unresolved and blocks"             c_name_escaped_or_quoted_segment_blocks
+check "foreign-reader: an owner row clears a bare-name reader (listed in name_foreign and name_ruled)"   c_foreign_reader_ruling_clears
+check "foreign-reader: match, family and reader scope the row; others still block"                       c_foreign_reader_ruling_is_scoped
+check "foreign-reader: a reader that names the exact path is never cleared by a row"                     c_foreign_reader_ruling_never_clears_exact_path
+check "foreign-reader: a row with no reader, no key, a bad regex, or reader on another kind is refused"  c_foreign_reader_bad_rows_refused
 
 # ── mutants ────────────────────────────────────────────────────────────────
 # A mutant is a copy of the tool in $WORK. The tool finds deed_lint.js and the
@@ -748,6 +803,10 @@ mutant 's#^        if glob_reaches "\$gt" "\$lit"; then#        if false; then#'
 mutant 's#^      if \[\[ \${tc\[s+i\]} == \*\[A-Za-z0-9_\]\* \]\]; then seen=1; fi#      seen=1#' "a pure-wildcard pattern counts as a link" c_cond_glob_into_prefix_blocks
 mutant 's#^        if \[\[ \$tgt == /\* \]\]; then#        if false; then#' "an absolute symlink target is joined onto the link's directory" c_cond_absolute_symlink_target
 mutant 's#^      if \[ "\$(tr -cd .*; then$#      if false; then#' "a path with a newline is searched as two bogus paths" c_cond_newline_in_path_fails_closed
+mutant 's#^    if \[ -n "\$fid" \]; then rnf+=.*$#    :#' "a foreign-reader row is ignored" c_foreign_reader_ruling_clears
+mutant 's#) and (\$row.match == null or (\$p | test(\$row.match))) and (\$row.family == null or \$row.family == \$f))$#))#' "a foreign-reader row ignores its match and family scope" c_foreign_reader_ruling_is_scoped
+mutant 's#test(\$row.reader)) and#true) and#' "a foreign-reader row ignores its reader pattern" c_foreign_reader_ruling_is_scoped
+mutant 's#^     elif (.kind == "foreign-reader" and ((.reader | type) != "string" or (.reader | length) == 0)) then.*$#     elif false then "x"#' "a foreign-reader row without a reader is accepted" c_foreign_reader_bad_rows_refused
 
 # ── this repository ────────────────────────────────────────────────────────
 echo "=== this repository ==="
