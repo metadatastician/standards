@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
 = estate
 
-Estate housekeeping you can run without writing scripts. The first command
-takes a read-only inventory of the git clones on a machine and reports what
-is wrong with each one.
+Estate housekeeping you can run without writing scripts. It has two commands:
 
-It has no dependencies. It reads clones with `git` and asks GitHub about them
-through `gh api` (REST only), with your own `gh` login, so it stores no
-token. Every suggested command is printed and never run.
+* `estate clones` takes a read-only inventory of the git clones on a machine
+  and reports what is wrong with each one.
+* `estate rulesets` compares repositories with the aspect ruleset catalog in
+  `config/rulesets/aspects/`, reports what each missing aspect would have
+  blocked, and can add the missing ones, disabled.
+
+It reads clones with `git` and asks GitHub through `gh api` (REST only), with
+your own `gh` login, so it stores no token. Its one dependency, `serde_json`,
+reads the catalog. Every suggested command is printed and never run.
 
 == Build
 
@@ -85,6 +89,42 @@ the scan is incomplete.
 * `estate clones manifest` fails closed. If any page of a listing fails, it
   writes nothing, and an earlier manifest at `--out` is left as it was.
 
+== Plan rulesets
+
+Run from the root of a `standards` checkout, so the catalog is found:
+
+[source,bash]
+----
+estate rulesets plan --repo metadatastician/standards
+estate rulesets plan --owner hyperpolymath --owner metadatastician --no-evidence
+----
+
+For each repository and aspect it prints one of:
+
+[cols="1,3",options="header"]
+|===
+| Status | Meaning
+| `WOULD-ADD` | The aspect is missing. `--apply` adds it, disabled.
+| `WOULD-BLOCK` | What the aspect would have refused in the last 90 days, read from GitHub's activity record: force-pushes grouped by branch prefix, pushes, branch deletions, or unsigned branch heads.
+| `PRESENT` | A ruleset of that name exists; its enforcement is shown.
+| `COVERED` | An active ruleset with no bypass already enforces every rule of the aspect on all branches.
+| `ADDED` | Created by `--apply` and read back: disabled, no bypass, the catalog's rules.
+| `HOLD`, `SKIP` | On the hold list, a gcrypt vault, archived, a fork, or `007`. Never read or written.
+| `NO-EVIDENCE` | The activity record could not be read.
+| `ERROR`, `FAIL` | A read or write failed; nothing more is written to that repository.
+|===
+
+`--apply` only ever creates rulesets. It re-reads the repository's rulesets
+just before each write, so one added meanwhile is left alone, and it never
+sends PUT, PATCH or DELETE. Opt-in aspects (the lockdowns) run only when named
+with `--aspect`.
+
+Switching an aspect on is done in GitHub's settings, per repository, after
+reading its `WOULD-BLOCK` rows. Measured on `metadatastician/standards`
+on 2026-12-07: no-force-push on all branches would have blocked 50
+force-pushes in 90 days (`claude/*` 14, `arena/*` 13, `fix/*` 6, and others),
+so it would stop agent sessions and other bots that rebase their own branches.
+
 == Limits
 
 * `LOCAL-WORK` counts commits that are on no remote branch this clone has
@@ -94,6 +134,10 @@ the scan is incomplete.
   transferred repository. The stand-in `gh` in the tests models that; it has
   not been checked against a real transfer.
 * The Windows build compiles, but has not been run on Windows.
+* `--apply` has not been run against GitHub: the tests use the stand-in `gh`.
+  The report-only plan has been run live on one repository.
+* GitHub's activity record covers branches, not tags, so tag aspects get no
+  `WOULD-BLOCK` evidence.
 
 == Tests
 

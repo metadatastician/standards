@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= config/rulesets/aspects — one ruleset per concern
+:toc:
+
+Each file here is one GitHub ruleset that does one job, so a repository's
+ruleset list says what is enforced without opening each ruleset. They sit
+*beside* the existing tiers (`base.json`, `branch-floor.json`, ...), never
+replacing or editing them.
+
+`tools/estate` applies them: `estate rulesets plan` reports, per repository,
+which aspects are missing and what each would have blocked in the last 90
+days; `--apply` adds the missing ones. See `tools/estate/README.adoc`.
+
+== Rules every file here follows
+
+* *Disabled.* `"enforcement": "disabled"`. Switching an aspect on is a
+  person's decision, made per repository in GitHub's settings after reading
+  what it would block. The tool refuses a body that is not disabled, and it
+  never edits or deletes a ruleset. GitHub's "evaluate" mode would be the
+  natural trial run, but it is documented only for Enterprise; the activity
+  evidence stands in for it.
+* *No bypass.* `"bypass_actors": []`. A floor that someone can walk through
+  is not a floor (D106, `../README.adoc`).
+* *Canonical JSON.* JCS form (`3-practice/JSON-POLICY.adoc`):
+  `ijson-jcs fix FILE`.
+* *Named `Aspect-<Scope>-<Concern>`.* `<Scope>` is `AllBranches`, `Default`
+  or `Tags`; `<Concern>` names the one thing it enforces. Sorted together in
+  GitHub's list, the aspects read as a table.
+
+== The catalog
+
+[cols="2,1,3",options="header"]
+|===
+| Aspect | Applied | Enforces
+| `Aspect-AllBranches-NoForcePush` | by default | No force-push on any branch except `dependabot/**`, whose rebases are force-pushes.
+| `Aspect-AllBranches-Signed` | by default | Signed commits on every branch. Agent sessions whose commits are unsigned cannot push once this is switched on.
+| `optin/Aspect-AllBranches-Lockdown` | only with `--aspect` | No branch can be created, updated, deleted or force-pushed. For a repository being frozen, never estate-wide.
+| `optin/Aspect-Tags-Lockdown` | only with `--aspect` | The same for tags.
+|===
+
+The default branch and tags are already covered by `branch-floor.json`,
+`tag-floor.json`, `require-signed-commits.json`, `require-linear-history.json`
+and `immutable-tags.json`, which keep their own appliers.
+
+== Not here yet
+
+Aspects for test coverage, proofs, solvers, fuzzing, security scanning, AI
+review, team review (code owners, required reviewers) and per-language gates
+are planned. Each needs the exact name of the check it requires, and those
+names must be read from real check runs, never typed: a required check that
+nothing produces blocks every pull request (see `../README.adoc`, the
+phantom-context section). Add each as its own file when its check names are
+measured.
+
+== Exclusions
+
+* `hold.txt`: repositories the tool reports as `HOLD` and never reads or
+  writes. `hyperpolymath/echidna` is there until its proof set has been
+  looked at (owner, 2026-11-18).
+* `../gcrypt-vault-class.txt`: the gcrypt vaults force-push on every sync
+  (D50) and are skipped. A missing file stops the run, because an absent
+  exclusion list looks the same as an empty one.
+* Archived repositories, forks and any repository named `007` are skipped.

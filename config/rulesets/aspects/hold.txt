@@ -1,0 +1,6 @@
+# Repositories `estate rulesets plan` reports as HOLD and never writes to.
+#
+# hyperpolymath/echidna: owner, 2026-11-18. It holds a large, incomplete proof set
+# and needs separate treatment before any new protection is added. Remove the line
+# once it has been looked at.
+hyperpolymath/echidna

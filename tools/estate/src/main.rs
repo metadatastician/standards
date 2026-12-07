@@ -8,6 +8,7 @@ use std::process::ExitCode;
 
 use estate::lookup::{Gh, Manifest, Resolver};
 use estate::report::{self, Layout, Settings};
+use estate::rulesets;
 use estate::scan::{self, Git, Options};
 
 const USAGE: &str = "\
@@ -35,8 +36,19 @@ USAGE
       own `gh` login. Copy the file to machines without a login and pass it to
       `scan --manifest ... --offline`.
 
+  estate rulesets plan (--repo OWNER/NAME | --owner OWNER)... [OPTIONS]
+      Compare each repository's rulesets with the aspect catalog
+      (config/rulesets/aspects) and report what each missing aspect would
+      have blocked in the last 90 days. Report-only unless --apply.
+
+      --apply            add the missing aspects, DISABLED; never edits or deletes
+      --aspect NAME      only this aspect (repeatable); opt-in aspects such as
+                         Aspect-AllBranches-Lockdown are used only when named
+      --catalog DIR      the catalog (default: config/rulesets/aspects)
+      --no-evidence      skip the activity reads (faster)
+
 EXIT STATUS
-  0  nothing to act on    1  findings to act on    2  the scan is incomplete
+  0  nothing to act on    1  findings to act on    2  incomplete (read or write failed)
 
 ENVIRONMENT
   ESTATE_GIT, ESTATE_GH   the git and gh programs to run (default: git, gh)
@@ -200,6 +212,7 @@ fn main() -> ExitCode {
     {
         ["clones", "scan", ..] => scan_cmd(&args[2..]),
         ["clones", "manifest", ..] => manifest_cmd(&args[2..]),
+        ["rulesets", "plan", ..] => rulesets_cmd(&args[2..]),
         [] | ["help"] | ["--help"] | ["-h"] => {
             print!("{USAGE}");
             return ExitCode::SUCCESS;
@@ -211,4 +224,85 @@ fn main() -> ExitCode {
         _ => Err(format!("unknown command\n\n{USAGE}")),
     };
     result.unwrap_or_else(|e| fail(&e))
+}
+
+fn rulesets_cmd(args: &[String]) -> Result<ExitCode, String> {
+    let mut repos = Vec::new();
+    let mut owners = Vec::new();
+    let mut only = Vec::new();
+    let mut catalog = PathBuf::from("config/rulesets/aspects");
+    let mut apply = false;
+    let mut evidence = true;
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--repo" => repos.push(value(&mut it, a)?),
+            "--owner" => owners.push(value(&mut it, a)?),
+            "--aspect" => only.push(value(&mut it, a)?),
+            "--catalog" => catalog = PathBuf::from(value(&mut it, a)?),
+            "--apply" => apply = true,
+            "--no-evidence" => evidence = false,
+            other => return Err(format!("unknown argument {other}\n\n{USAGE}")),
+        }
+    }
+    if repos.is_empty() && owners.is_empty() {
+        return Err("name at least one --repo or --owner".into());
+    }
+
+    let mut aspects = rulesets::load_catalog(&catalog)?;
+    if only.is_empty() {
+        aspects.retain(|a| !a.optin);
+    } else {
+        for name in &only {
+            if !aspects.iter().any(|a| a.name.eq_ignore_ascii_case(name)) {
+                return Err(format!("no aspect named {name} in {}", catalog.display()));
+            }
+        }
+        aspects.retain(|a| only.iter().any(|n| n.eq_ignore_ascii_case(&a.name)));
+    }
+    let hold = rulesets::read_list(&catalog.join("hold.txt"), false)?;
+    let gcrypt_file = catalog
+        .parent()
+        .unwrap_or(&catalog)
+        .join("gcrypt-vault-class.txt");
+    let gcrypt = rulesets::read_list(&gcrypt_file, true)?;
+
+    let gh = Gh {
+        bin: tool("ESTATE_GH", "gh"),
+    };
+    let mut entries = Vec::new();
+    for r in &repos {
+        let (o, n) = rulesets::split_repo(r)?;
+        match gh.repo(&o, &n) {
+            estate::lookup::Upstream::Found(e) => entries.push(e),
+            estate::lookup::Upstream::NotFound => return Err(format!("{r}: not found on GitHub")),
+            other => return Err(format!("{r}: cannot read it: {other:?}")),
+        }
+    }
+    if !owners.is_empty() {
+        let me = gh.login()?;
+        for o in &owners {
+            entries.extend(gh.list_owner(o, &me)?);
+        }
+    }
+    entries.sort_by(|a, b| {
+        a.full_name
+            .to_ascii_lowercase()
+            .cmp(&b.full_name.to_ascii_lowercase())
+    });
+    entries.dedup_by(|a, b| a.full_name.eq_ignore_ascii_case(&b.full_name));
+
+    let input = rulesets::PlanInput {
+        gh: &gh,
+        repos: entries,
+        aspects,
+        hold,
+        gcrypt,
+        apply,
+        evidence,
+    };
+    let rows = rulesets::plan(&input);
+    print!("{}", rulesets::render(&rows));
+    eprintln!("{}", rulesets::summary(&rows, input.repos.len()));
+    Ok(ExitCode::from(rulesets::exit_code(&rows) as u8))
 }

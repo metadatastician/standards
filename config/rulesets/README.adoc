@@ -16,6 +16,13 @@ mislead every future reader. The floor is `deletion` + `non_fast_forward` with
 single-rule rulesets on `~DEFAULT_BRANCH`: the enforcement half of
 link:../../docs/SIGNING-POLICY.adoc[SIGNING-POLICY] (D215–D218).
 
+== Aspect rulesets
+
+`aspects/` holds one ruleset per concern (`Aspect-<Scope>-<Concern>`), each
+disabled and with no bypass, added beside the tiers above and never replacing
+them. `tools/estate` reports what each would block and adds the missing ones.
+See `aspects/README.adoc`.
+
 == The floor IS applied by a committed script; the richer tiers still are not
 
 `scripts/apply-tag-ruleset-canon.sh` converges *only* the tag ruleset, and its own header
