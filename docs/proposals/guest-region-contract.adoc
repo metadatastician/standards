@@ -484,6 +484,12 @@ owned handles are non-aliased in the model when the region API keeps a
 stated discipline. Borrowed handles stay `open`. The type system does not
 discharge the clause in either case.
 
+*Owner ruling (2026-12-07): fix the holes first, then accept.* The
+AffineScript row stays `open`, and the A1–A4 route is not accepted yet. The
+row is revisited once the AffineScript fixes for ISO-1 and for KindSound
+(`&mut` typing) land. A2 and A3 then become checked facts instead of
+assumptions.
+
 ==== Why the strong claim fails
 
 AffineScript's static rules look at names, kinds and root variables, never at
@@ -806,7 +812,7 @@ Q4:: Either refusal mode, declared per guest. Both must be total
 Q5:: The Agda goes to `verification/` in this repository on acceptance. It
 stays under `docs/proposals/` until then.
 
-Answered by proof (2026-12-07, <<q3-result>>), awaiting the owner's ruling:
+Answered by proof (2026-12-07, <<q3-result>>), and ruled the same day:
 
 Q3:: AffineScript/typed-wasm is unmapped in §1. Is non-aliasing by
 linearity accepted as discharging the non-aliased clause?
@@ -815,8 +821,12 @@ linearity accepted as discharging the non-aliased clause?
 CE-1, CE-2 and CE-5 on the built compiler. Owned handles are non-aliased in
 the model under the API discipline A1–A4 (GRC-AS-NA-OWN, `argued` for a
 guest). Borrowed handles stay `open` because KindSound is missing
-(GRC-AS-NA-BOR). The owner still has to rule whether the A1–A4 discipline
-is accepted as the AffineScript route, and to map AffineScript in §1.
+(GRC-AS-NA-BOR).
++
+*Ruling (owner, 2026-12-07):* fix the holes first, then accept. The row
+stays `open` until the AffineScript fixes for ISO-1 and KindSound land, and
+it is revisited then. The §1 mapping for AffineScript is proposed separately
+in standards#1779.
 
 Open:
 
