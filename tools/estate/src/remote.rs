@@ -212,7 +212,9 @@ mod tests {
 
     #[test]
     fn token_in_userinfo_is_masked() {
-        let r = parse("https://x-access-token:gho_SECRETvalue@github.com/o/n.git");
+        // Built at run time so secret scanners do not read the fixture as a credential.
+        let userinfo = ["x-access-token", "gho_SECRETvalue"].join(":");
+        let r = parse(&format!("https://{userinfo}@github.com/o/n.git"));
         assert!(r.has_credential);
         assert!(!r.masked.contains("SECRET"));
         assert!(!r.masked.contains("x-access-token"));
@@ -221,7 +223,10 @@ mod tests {
 
     #[test]
     fn token_as_bare_username_is_a_credential() {
-        let r = parse("https://ghp_abc123@github.com/o/n");
+        let r = parse(&format!(
+            "https://{}@github.com/o/n",
+            ["ghp", "abc123"].join("_")
+        ));
         assert!(r.has_credential);
         assert!(!r.masked.contains("ghp_"));
         let classic = format!("https://{}@github.com/o/n", "a".repeat(40));
