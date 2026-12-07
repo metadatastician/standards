@@ -1,0 +1,350 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Tests for k9_replay.affine. Run:
+//   affinescript compile --bun-esm -o out/k9_replay/k9_replay_test.bun.js \
+//     1-formats/k9/tools/k9_replay_test.affine
+//   bun out/k9_replay/k9_replay_test.bun.js
+// Each passing test prints "ok". A failed assertion stops the run with the
+// assertion's message and exit status 1.
+//
+// The integration tests build a small template history and consumer repos
+// with git in a scratch directory, so they need nothing but git and bun.
+
+use prelude::{ Option, Some, None, Result, Ok, Err };
+use Bun::{ RunResult, bun_run_capture, bun_stdout_write, bun_exit, bun_read_text_file,
+           bun_write_text_file, bun_path_exists };
+use testing::{ assert, assert_eq };
+use k9_replay::{ Hunk, Args, starts_with, ends_with, split_on, lines, nat, basename,
+                 is_k9_record, is_ref_file, parse_hunks, apply_hunks, hunk_mentions,
+                 quoted_after, ledger_entries, reconcile_ledger, parse_args, read_fix,
+                 run, join, FIX_247, LEDGER };
+
+extern fn arrayPush<T>(xs: [T], x: T) -> [T];
+
+fn ok(name: String) -> () { bun_stdout_write("ok   " ++ name ++ "\n"); }
+
+fn sh(dir: String, cmd: String, args: [String]) -> String {
+  let r = bun_run_capture(cmd, args, Some(dir));
+  assert_eq(r.status, 0, cmd ++ " " ++ r.stderr);
+  r.stdout
+}
+
+fn g(dir: String, args: [String]) -> String {
+  sh(dir, "git", ["-c", "user.name=k9-replay-test", "-c", "user.email=k9-replay-test@example.invalid",
+                  "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"] ++ args)
+}
+
+fn put(dir: String, path: String, text: String) -> () {
+  let full = dir ++ "/" ++ path;
+  let slash = string_find(path, "/");
+  if slash >= 0 {
+    let mut i = len(full) - 1;
+    while string_char_code_at(full, i) != 47 { i = i - 1; }
+    sh(dir, "mkdir", ["-p", string_sub(full, 0, i)]);
+  }
+  bun_write_text_file(full, text);
+}
+
+fn get(dir: String, path: String) -> String { bun_read_text_file(dir ++ "/" ++ path) }
+
+fn commit(dir: String, msg: String) -> String {
+  g(dir, ["add", "-A"]);
+  g(dir, ["commit", "-q", "-m", msg]);
+  trim(g(dir, ["rev-parse", "HEAD"]))
+}
+
+fn repeat_lines(prefix: String, n: Int) -> String {
+  let mut s = "";
+  let mut i = 1;
+  while i <= n { s = s ++ prefix ++ int_to_string(i) ++ "\n"; i = i + 1; }
+  s
+}
+
+/// Replace the whole line `old` (without its line-end) with `new`.
+fn swap_line(text: String, old: String, new: String) -> String {
+  let at = string_find(text, old ++ "\n");
+  assert(at >= 0, "swap_line: no line " ++ old);
+  string_sub(text, 0, at) ++ new ++ "\n" ++ string_sub(text, at + len(old) + 1, len(text) - at - len(old) - 1)
+}
+
+fn status(dir: String) -> String { g(dir, ["status", "--porcelain"]) }
+
+// ============================================================================
+// Pure functions
+// ============================================================================
+
+fn test_strings() -> () {
+  assert(starts_with("abc", "ab") && !starts_with("a", "ab"), "starts_with");
+  assert(ends_with("x.k9.ncl", ".k9.ncl") && !ends_with("ncl", ".k9.ncl"), "ends_with");
+  assert_eq(len(split_on("a\tb\t", 9)), 2, "split_on drops the trailing separator");
+  assert_eq(len(lines("a\n\nb\n")), 3, "lines keeps an empty middle line");
+  assert_eq(nat("123"), 123, "nat");
+  assert_eq(nat("-1"), -1, "nat rejects a sign");
+  assert_eq(nat(""), -1, "nat rejects empty");
+  assert_eq(basename("a/b/c.k9"), "c.k9", "basename");
+  assert(is_k9_record("coordination.k9") && is_k9_record("x/y.k9.ncl"), "K9 records");
+  assert(!is_k9_record("x/y.k9.ncl.in") && !is_k9_record("y.ncl"), "a template is not a record");
+  assert(is_ref_file("a/README.adoc") && is_ref_file("x_chora.deed"), "reference files");
+  assert(!is_ref_file("a/x_chora.deed") && !is_ref_file("README.md"), "only README.adoc and the root deed");
+  let sha = "0123456789abcdef0123456789abcdef01234567";
+  assert_eq(quoted_after("(x :template-commit \"" ++ sha ++ "\")", ":template-commit"), sha, "quoted_after");
+  assert_eq(quoted_after(":template-commit \"0123\"", ":template-commit"), "", "quoted_after: too short");
+  assert_eq(quoted_after(":template-commit \"" ++ string_sub(sha, 0, 39) ++ "G\"", ":template-commit"), "", "quoted_after: not hex");
+  ok("strings, scope predicates, deed lineage fields");
+}
+
+fn test_hunks() -> () {
+  let d = "diff --git a/R b/R\n--- a/R\n+++ b/R\n@@ -2 +2 @@ ctx\n-two\n+TWO `t.k9.ncl.in`\n@@ -3,0 +4,2 @@\n+new1\n+new2\n@@ -5,2 +6 @@\n-five\n-six\n+FIVE\n";
+  let hs = match parse_hunks(d) { Ok(h) => h, Err(m) => { panic(m); [] } };
+  assert_eq(len(hs), 3, "three hunks");
+  assert_eq(hs[0].start, 2, "hunk 1 start");
+  assert_eq(hs[0].count, 1, "hunk 1 count defaults to 1");
+  assert_eq(hs[1].count, 0, "hunk 2 is an insertion");
+  assert_eq(hs[2].count, 2, "hunk 3 count");
+  let base = "one\ntwo\nthree\nfour\nfive\nsix\nseven\n";
+  let all = match apply_hunks(base, hs) { Ok(t) => t, Err(m) => { panic(m); "" } };
+  assert_eq(all, "one\nTWO `t.k9.ncl.in`\nthree\nnew1\nnew2\nfour\nFIVE\nseven\n", "all hunks");
+  let mut sel: [Hunk] = [];
+  for h in hs { if hunk_mentions(h, ["t.k9.ncl.in"]) { sel = arrayPush(sel, h); } }
+  assert_eq(len(sel), 1, "only the hunk naming the rename is selected");
+  let part = match apply_hunks(base, sel) { Ok(t) => t, Err(m) => { panic(m); "" } };
+  assert_eq(part, "one\nTWO `t.k9.ncl.in`\nthree\nfour\nfive\nsix\nseven\n", "selected hunk only");
+  match apply_hunks("no line-end", sel) { Ok(_) => panic("a base without a final line-end must be refused"), Err(_) => {} }
+  match parse_hunks("@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n") {
+    Ok(_) => panic("a missing line-end must be refused"), Err(_) => {}
+  }
+  ok("zero-context hunks: parse, select by rename, apply");
+}
+
+fn test_ledger() -> () {
+  let text = "# header\nkeep/other.txt\nstale.k9.ncl\nstill.k9.ncl\n";
+  assert_eq(len(ledger_entries(text)), 3, "entries skip comments");
+  let out = reconcile_ledger(text, ["still.k9.ncl", "new.k9.ncl"]);
+  assert_eq(out, "# header\nkeep/other.txt\nstill.k9.ncl\nnew.k9.ncl\n", "stale K9 entry removed, new added, other kept");
+  assert_eq(reconcile_ledger(out, ["still.k9.ncl", "new.k9.ncl"]), out, "reconcile is idempotent");
+  ok("ledger: shrink-only reconcile");
+}
+
+fn test_args() -> () {
+  match parse_args(["--template", "t"]) {
+    Ok(a) => { assert_eq(a.repo, ".", "default repo"); assert_eq(a.fix, FIX_247, "default fix"); assert(!a.write, "dry run by default"); },
+    Err(m) => panic(m)
+  }
+  match parse_args(["--repo", "r"]) { Ok(_) => panic("--template is required"), Err(_) => {} }
+  match parse_args(["--template", "t", "--bogus"]) { Ok(_) => panic("unknown flag"), Err(_) => {} }
+  match parse_args(["--template", "t", "--skip-validation"]) { Ok(_) => panic("--skip-validation needs --write"), Err(_) => {} }
+  assert_eq(run(["--repo", "x"]), 2, "usage error exits 2");
+  ok("arguments: dry run by default, --template required, usage exit 2");
+}
+
+// ============================================================================
+// Integration: a template history and consumer repos
+// ============================================================================
+
+/// Template history: A (minted from), P (parent of the fix: an unrelated
+/// template edit), F (the fix: edits rec, renames tpl to .in, updates refs).
+pub type Tpl = { dir: String, a: String, p: String, f: String }
+
+const REC_A: String = "K9!\n# rec\nline1\nline2\nline3\nline4\nline5\nline6\nline7\nline8\nline9\n";
+const README_A: String = "= Records\n\nThe template is `tpl.k9.ncl`.\n\nUnrelated prose.\n";
+const DEED_A: String = ";; SPDX-License-Identifier: MPL-2.0\n(repo-deed :schema-version \"1.0.0\"\n  (file :name \"tpl.k9.ncl\" :role \"Template\")\n  (meta :a \"1\")\n  (meta :b \"2\"))\n";
+
+fn make_template(root: String) -> Tpl {
+  let d = root ++ "/template";
+  sh(root, "mkdir", ["-p", d]);
+  g(d, ["init", "-q"]);
+  put(d, "rec.k9.ncl", REC_A);
+  put(d, "sv/tpl.k9.ncl", "K9!\n# {{PLACEHOLDER}}\n");
+  put(d, "sv/other.k9.ncl", "K9!\n# untouched by the fix\n");
+  put(d, "README.adoc", README_A);
+  put(d, "tmpl_chora.deed", DEED_A);
+  let a = commit(d, "A");
+  // P: an unrelated template change, far from the fix's hunk.
+  put(d, "rec.k9.ncl", swap_line(REC_A, "line1", "line1 (template P edit)"));
+  let p = commit(d, "P");
+  // F: the fix.
+  put(d, "rec.k9.ncl", swap_line(swap_line(REC_A, "line1", "line1 (template P edit)"), "line8", "line8 FIXED"));
+  g(d, ["mv", "sv/tpl.k9.ncl", "sv/tpl.k9.ncl.in"]);
+  put(d, "README.adoc", "= Records (fixed)\n\nThe template is `tpl.k9.ncl.in`.\n\nUnrelated prose.\n");
+  put(d, "tmpl_chora.deed", swap_line(DEED_A, "  (file :name \"tpl.k9.ncl\" :role \"Template\")", "  (file :name \"tpl.k9.ncl.in\" :role \"Template\")"));
+  let f = commit(d, "F: the fix");
+  #{ dir: d, a: a, p: p, f: f }
+}
+
+fn make_repo(root: String, name: String, rec: String, deed_extra: String) -> String {
+  let d = root ++ "/" ++ name;
+  sh(root, "mkdir", ["-p", d]);
+  g(d, ["init", "-q"]);
+  put(d, "rec.k9.ncl", rec);
+  put(d, "sv/tpl.k9.ncl", "K9!\n# {{PLACEHOLDER}}\n");
+  put(d, "sv/other.k9.ncl", "K9!\n# untouched by the fix\n");
+  put(d, "own.k9.ncl", "K9!\n# the repo's own record\n");
+  put(d, "README.adoc", README_A);
+  put(d, name ++ "_chora.deed", DEED_A ++ deed_extra);
+  commit(d, "mint");
+  d
+}
+
+fn test_read_fix(t: Tpl) -> () {
+  match read_fix(t.dir, t.f) {
+    Err(m) => panic(m),
+    Ok(fx) => {
+      assert_eq(fx.parent, t.p, "parent of the fix");
+      assert_eq(len(fx.recs), 2, "two K9 records: rec and the rename");
+      assert_eq(len(fx.refs), 2, "two reference files: README and deed");
+      let mut renamed = 0;
+      for r in fx.recs { if r.new == r.old ++ ".in" { renamed = renamed + 1; } }
+      assert_eq(renamed, 1, "the deleted record and its .in form a rename");
+    }
+  }
+  ok("read_fix: records, renames and reference files of the fix");
+}
+
+fn test_unmodelled(root: String) -> () {
+  let d = root ++ "/odd";
+  sh(root, "mkdir", ["-p", d]);
+  g(d, ["init", "-q"]);
+  put(d, "x.txt", "x\n");
+  commit(d, "base");
+  put(d, "new.k9.ncl", "K9!\n");
+  let f = commit(d, "adds a record");
+  match read_fix(d, f) { Ok(_) => panic("a fix that adds a K9 record is not modelled and must fail"), Err(_) => {} }
+  ok("read_fix fails loudly on a change it does not model");
+}
+
+/// Exact copy of the fix's parent: every record REPLACED, rename and refs follow.
+fn test_exact(root: String, t: Tpl) -> () {
+  let d = make_repo(root, "exact", swap_line(REC_A, "line1", "line1 (template P edit)"), "");
+  let before = get(d, "rec.k9.ncl");
+  assert_eq(run(["--template", t.dir, "--fix", t.f, "--repo", d]), 0, "dry run exits 0");
+  assert_eq(status(d), "", "a dry run writes nothing");
+  assert_eq(get(d, "rec.k9.ncl"), before, "a dry run leaves the record");
+  assert_eq(run(["--template", t.dir, "--fix", t.f, "--repo", d, "--write", "--skip-validation"]), 0, "write exits 0");
+  assert_eq(get(d, "rec.k9.ncl"), sh(t.dir, "git", ["show", t.f ++ ":rec.k9.ncl"]), "REPLACED: the fixed version, byte for byte");
+  assert(bun_path_exists(d ++ "/sv/tpl.k9.ncl.in") && !bun_path_exists(d ++ "/sv/tpl.k9.ncl"), "the rename was applied");
+  assert_eq(get(d, "README.adoc"), "= Records\n\nThe template is `tpl.k9.ncl.in`.\n\nUnrelated prose.\n",
+            "README: only the hunk naming the rename (the title change is not a reference)");
+  assert(string_find(get(d, "exact_chora.deed"), "(file :name \"tpl.k9.ncl.in\"") >= 0, "deed (file …) entry follows the rename");
+  assert_eq(get(d, "own.k9.ncl"), "K9!\n# the repo's own record\n", "a record with no counterpart is untouched");
+  assert(!bun_path_exists(d ++ "/" ++ LEDGER), "no conflict, no ledger");
+  commit(d, "replay");
+  assert_eq(run(["--template", t.dir, "--fix", t.f, "--repo", d, "--write", "--skip-validation"]), 0, "second write exits 0");
+  assert_eq(status(d), "", "running twice changes nothing");
+  ok("exact base: REPLACED byte for byte, rename and references follow, idempotent");
+}
+
+/// Repo-edited copy of an OLDER template version, lineage recorded: MERGED
+/// against the fixed version (owner decision 1), so the template's P edit,
+/// made before the fix, comes along; the repo's edit is kept.
+fn test_merge_lineage(root: String, t: Tpl) -> () {
+  let mine = swap_line(REC_A, "line3", "line3 (repo's own edit)");
+  let d = make_repo(root, "lineage", mine, "; :template-commit \"" ++ t.a ++ "\"\n");
+  assert_eq(run(["--template", t.dir, "--fix", t.f, "--repo", d, "--write", "--skip-validation"]), 0, "write exits 0");
+  assert_eq(get(d, "rec.k9.ncl"), swap_line(swap_line(mine, "line1", "line1 (template P edit)"), "line8", "line8 FIXED"),
+            "MERGED: the repo's edit kept, merged against the template's fixed version");
+  assert_eq(get(d, "lineage_chora.deed"), swap_line(DEED_A, "  (file :name \"tpl.k9.ncl\" :role \"Template\")", "  (file :name \"tpl.k9.ncl.in\" :role \"Template\")") ++ "; :template-commit \"" ++ t.a ++ "\"\n", "deed: the (file …) hunk merged, the repo's lineage line kept");
+  commit(d, "replay");
+  assert_eq(run(["--template", t.dir, "--fix", t.f, "--repo", d, "--write", "--skip-validation"]), 0, "second write exits 0");
+  assert_eq(status(d), "", "running twice changes nothing");
+  ok("lineage base: MERGED against the fixed version keeps the repo's edits, idempotent");
+}
+
+/// --rebase: only the fix's own change, rebased onto the base; the template's
+/// P edit (older than the fix) is NOT carried. An exact copy of an older
+/// version is REPLACED by the fixed version without --rebase.
+fn test_rebase(root: String, t: Tpl) -> () {
+  let mine = swap_line(REC_A, "line3", "line3 (repo's own edit)");
+  let d = make_repo(root, "rebased", mine, "; :template-commit \"" ++ t.a ++ "\"\n");
+  assert_eq(run(["--template", t.dir, "--fix", t.f, "--repo", d, "--write", "--skip-validation", "--rebase"]), 0, "write exits 0");
+  assert_eq(get(d, "rec.k9.ncl"), swap_line(mine, "line8", "line8 FIXED"),
+            "--rebase: the repo's edit kept, only the fix's hunk applied");
+  commit(d, "replay");
+  assert_eq(run(["--template", t.dir, "--fix", t.f, "--repo", d, "--write", "--skip-validation", "--rebase"]), 0, "second write exits 0");
+  assert_eq(status(d), "", "--rebase: running twice changes nothing");
+  let o = make_repo(root, "older", REC_A, "");
+  assert_eq(run(["--template", t.dir, "--fix", t.f, "--repo", o, "--write", "--skip-validation"]), 0, "write exits 0");
+  assert_eq(get(o, "rec.k9.ncl"), sh(t.dir, "git", ["show", t.f ++ ":rec.k9.ncl"]), "exact copy of an older version: REPLACED by the fixed version");
+  let l = make_repo(root, "lateline", mine, "; :template-commit \"" ++ t.f ++ "\"\n");
+  assert_eq(run(["--template", t.dir, "--fix", t.f, "--repo", l, "--write", "--skip-validation"]), 0, "write exits 0");
+  assert_eq(get(l, "rec.k9.ncl"), mine, "lineage at the fix: the record already carries it and is left alone");
+  ok("--rebase applies only the fix's hunks; exact older copies are replaced; lineage at the fix is left alone");
+}
+
+/// The same edit with no lineage: the nearest version (A) is chosen.
+fn test_merge_nearest(root: String, t: Tpl) -> () {
+  let mine = swap_line(REC_A, "line3", "line3 (repo's own edit)");
+  let d = make_repo(root, "nearest", mine, "");
+  assert_eq(run(["--template", t.dir, "--fix", t.f, "--repo", d, "--write", "--skip-validation"]), 0, "write exits 0");
+  assert_eq(get(d, "rec.k9.ncl"), swap_line(swap_line(mine, "line1", "line1 (template P edit)"), "line8", "line8 FIXED"), "nearest base A: the same merge as with lineage A");
+  ok("nearest base: chosen by fewest changed lines");
+}
+
+/// The repo edited the line the fix changes: CONFLICT, nothing changes, ledgered once.
+fn test_conflict(root: String, t: Tpl) -> () {
+  let mine = swap_line(REC_A, "line8", "line8 (the repo's conflicting edit)");
+  let d = make_repo(root, "conflict", mine, "; :template-commit \"" ++ t.a ++ "\"\n");
+  assert_eq(run(["--template", t.dir, "--fix", t.f, "--repo", d, "--write", "--skip-validation"]), 0, "write exits 0");
+  assert_eq(get(d, "rec.k9.ncl"), mine, "CONFLICT: the record is unchanged");
+  assert_eq(join(ledger_entries(get(d, LEDGER)), ","), "rec.k9.ncl", "CONFLICT: one ledger line");
+  commit(d, "replay");
+  assert_eq(run(["--template", t.dir, "--fix", t.f, "--repo", d, "--write", "--skip-validation"]), 0, "second write exits 0");
+  assert_eq(status(d), "", "running twice adds no second ledger line");
+  ok("conflict: record unchanged, one ledger line, idempotent");
+}
+
+/// Minted after the fix, then edited, no lineage: the nearest version is the
+/// fixed one, so nothing changes; a repo already carrying the .in is renamed.
+fn test_minted_after(root: String, t: Tpl) -> () {
+  let fixed = sh(t.dir, "git", ["show", t.f ++ ":rec.k9.ncl"]);
+  let mine = swap_line(fixed, "line3", "line3 (repo's own edit)");
+  let d = make_repo(root, "after", mine, "");
+  g(d, ["mv", "sv/tpl.k9.ncl", "sv/tpl.k9.ncl.in"]);
+  put(d, "sv/tpl.k9.ncl.in", "K9!\n# filled in by the repo\n");
+  put(d, "README.adoc", sh(t.dir, "git", ["show", t.f ++ ":README.adoc"]));
+  put(d, "after_chora.deed", sh(t.dir, "git", ["show", t.f ++ ":tmpl_chora.deed"]));
+  commit(d, "minted after the fix, edited");
+  assert_eq(run(["--template", t.dir, "--fix", t.f, "--repo", d, "--write", "--skip-validation"]), 0, "write exits 0");
+  assert_eq(get(d, "rec.k9.ncl"), mine, "nearest is the fixed version: the record is left as it is");
+  assert_eq(get(d, "sv/tpl.k9.ncl.in"), "K9!\n# filled in by the repo\n", "already renamed: left as it is");
+  assert_eq(status(d), "", "a repo minted after the fix: nothing changes");
+  ok("minted after the fix: nearest may be a fixed version; an existing .in is already renamed");
+}
+
+/// With a validator: failing records are ledgered, stale entries removed.
+fn test_validator(root: String, t: Tpl) -> () {
+  let d = make_repo(root, "validated", swap_line(REC_A, "line1", "line1 (template P edit)"), "");
+  put(d, "own.k9.ncl", "K9!\n# BAD: does not conform\n");
+  put(d, LEDGER, "# ledger\nsv/other.k9.ncl\n");
+  commit(d, "own record fails, other is a stale entry");
+  let v = root ++ "/fake-validate.sh";
+  bun_write_text_file(v, "#!/usr/bin/env bash\n# test double: exit 1 when the file says BAD, 3 when it says SKIP\nf=\"${@: -1}\"\ngrep -q SKIP \"$f\" && exit 3\ngrep -q BAD \"$f\" && exit 1\nexit 0\n");
+  assert_eq(run(["--template", t.dir, "--fix", t.f, "--repo", d, "--write", "--validator", v]), 0, "write exits 0");
+  assert_eq(get(d, LEDGER), "# ledger\nown.k9.ncl\n", "failing record added, conforming entry removed");
+  commit(d, "replay");
+  put(d, "sv/other.k9.ncl", "K9!\n# SKIP\n");
+  assert_eq(run(["--template", t.dir, "--fix", t.f, "--repo", d, "--write", "--validator", v]), 1, "a skip is not a verdict: exit 1");
+  assert_eq(get(d, LEDGER), "# ledger\nown.k9.ncl\n", "the ledger is not changed when the validator cannot decide");
+  ok("validator: failing records ledgered, stale entries removed, a SKIP fails loudly");
+}
+
+pub fn main() -> Int {
+  test_strings();
+  test_hunks();
+  test_ledger();
+  test_args();
+  let root = trim(sh(".", "mktemp", ["-d", "-t", "k9_replay_test.XXXXXXXX"]));
+  let t = make_template(root);
+  test_read_fix(t);
+  test_unmodelled(root);
+  test_exact(root, t);
+  test_merge_lineage(root, t);
+  test_merge_nearest(root, t);
+  test_rebase(root, t);
+  test_conflict(root, t);
+  test_minted_after(root, t);
+  test_validator(root, t);
+  sh(".", "rm", ["-rf", "--", root]);
+  bun_stdout_write("k9_replay: all tests passed\n");
+  bun_exit(0);
+  0
+}
