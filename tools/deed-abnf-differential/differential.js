@@ -79,7 +79,8 @@ function compileGrammar() {
       readFileSync(join(ABNF, "clauses/neurosym.abnf"), "utf8") + "\n" +
       readFileSync(join(ABNF, "clauses/rsr-profile.abnf"), "utf8") + "\n" +
       readFileSync(join(ABNF, "clauses/language.abnf"), "utf8") + "\n" +
-      readFileSync(join(ABNF, "clauses/rsr-scorecard.abnf"), "utf8")).replace(/[^\x00-\x7f]/g, "?") +
+      readFileSync(join(ABNF, "clauses/rsr-scorecard.abnf"), "utf8") + "\n" +
+      readFileSync(join(ABNF, "clauses/praxis.abnf"), "utf8")).replace(/[^\x00-\x7f]/g, "?") +
     "\nSP = %x20\nDQUOTE = %x22\nALPHA = %x41-5A / %x61-7A\nDIGIT = %x30-39\n" +
     "VCHAR = %x21-7E\nCR = %x0D\nLF = %x0A\nCRLF = CR LF\n";
   const api = new apgApi(src);

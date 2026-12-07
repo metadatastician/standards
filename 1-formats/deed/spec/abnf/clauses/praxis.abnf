@@ -23,14 +23,14 @@
 praxis-form     = "(" %s"praxis-deed" 1*(token-sep praxis-member) [token-sep] ")"
                 ; SEMANTIC: :schema-version exactly once (deed.abnf `form`);
                 ; every other member at most once.
-praxis-member   = schema-version-field / canonical-name-field / repo-field
+praxis-member   = schema-version-field / canonical-name-field / praxis-repo-field
                 / archetype-field / languages-field / verb-field
                 / config-field / ports-field / system-deps-field
                 / ai-say-it-field / opsm-note-field / workspaces-clause
 
 schema-version-field  = %s":schema-version" token-sep string
 canonical-name-field  = %s":canonical-name" token-sep string
-repo-field            = %s":repo" token-sep string
+praxis-repo-field   = %s":repo" token-sep string
                 ; "<owner>/<name>", as the forge names the repository.
 
 archetype-field = %s":archetype" token-sep DQUOTE [ archetype-name ] DQUOTE
