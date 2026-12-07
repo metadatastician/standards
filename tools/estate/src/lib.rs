@@ -8,4 +8,5 @@
 pub mod lookup;
 pub mod remote;
 pub mod report;
+pub mod rulesets;
 pub mod scan;

@@ -1,0 +1,1 @@
+{"bypass_actors":[],"conditions":{"ref_name":{"exclude":["refs/heads/dependabot/**"],"include":["~ALL"]}},"enforcement":"disabled","name":"Aspect-AllBranches-NoForcePush","rules":[{"type":"non_fast_forward"}],"target":"branch"}

@@ -207,14 +207,11 @@ fn reports_each_kind_of_problem() {
     fs::write(ahead.join("more"), "x").unwrap();
     git(&ahead, &["add", "more"]);
     git(&ahead, &["commit", "-q", "-m", "more"]);
+    // Built at run time so secret scanners do not read the fixture as a credential.
+    let userinfo = ["x-access-token", "gho_SECRETVALUE"].join(":");
     s.clone_at(
         "token",
-        &fixture_url(
-            "x-access-token",
-            "gho",
-            "SECRETVALUE",
-            "github.com/me/token.git",
-        ),
+        &format!("https://{userinfo}@github.com/me/token.git"),
         true,
     );
     s.clone_at("https", "https://github.com/me/https.git", true);

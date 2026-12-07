@@ -144,13 +144,42 @@ pub struct Gh {
 
 impl Gh {
     fn api(&self, args: &[&str]) -> Result<String, (bool, String)> {
-        let out = Command::new(&self.bin)
+        self.api_with(args, None)
+    }
+
+    /// `gh api ARGS`, with the error as text.
+    pub fn api_text(&self, args: &[&str]) -> Result<String, String> {
+        self.api(args).map_err(|(_, e)| e)
+    }
+
+    /// `gh api ARGS` with `input` on stdin (for `--input -`).
+    pub fn api_input(&self, args: &[&str], input: &str) -> Result<String, String> {
+        self.api_with(args, Some(input)).map_err(|(_, e)| e)
+    }
+
+    fn api_with(&self, args: &[&str], input: Option<&str>) -> Result<String, (bool, String)> {
+        use std::io::Write;
+        let mut child = Command::new(&self.bin)
             .arg("api")
             .args(args)
             .env("GH_PROMPT_DISABLED", "1")
             .env("NO_COLOR", "1")
-            .stdin(Stdio::null())
-            .output()
+            .stdin(if input.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| (false, format!("cannot run gh: {e}")))?;
+        if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
+            stdin
+                .write_all(text.as_bytes())
+                .map_err(|e| (false, format!("cannot write to gh: {e}")))?;
+        }
+        let out = child
+            .wait_with_output()
             .map_err(|e| (false, format!("cannot run gh: {e}")))?;
         if out.status.success() {
             return Ok(String::from_utf8_lossy(&out.stdout).into_owned());

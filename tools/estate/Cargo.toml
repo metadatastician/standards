@@ -9,7 +9,8 @@ description = "Estate housekeeping without scripting: a read-only inventory of l
 repository = "https://github.com/metadatastician/standards"
 publish = false
 
-# No dependencies: git and gh do the work, so there is no third-party code to audit or pin.
+# git and gh do the work. serde_json reads the ruleset catalog; nothing else is third-party.
 [dependencies]
+serde_json = "1"
 
 [workspace]
