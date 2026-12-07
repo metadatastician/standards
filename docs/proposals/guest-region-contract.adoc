@@ -10,8 +10,9 @@
 owner rules on it and it is folded into
 link:../../3-practice/PROOF-POLICY.adoc[`PROOF-POLICY.adoc`] under its §7.
 
-Only the small Agda module in <<receipt>> has been checked. Every other
-statement in this document is proposal text and is *not proven*.
+Only the two small Agda modules in <<receipt>> and <<q3-result>> have been
+checked, together with the AffineScript programs run in <<q3-result>>. Every
+other statement in this document is proposal text and is *not proven*.
 ====
 
 One cross-language rule about the memory regions a host hands to a guest,
@@ -236,8 +237,18 @@ proof does not prove the shipped code).
 |*SPARK* (§1).
 
 |*AffineScript / typed-wasm*
-|As Rust; linearity may discharge non-aliasing by type.
-|Not mapped in §1 (Q3). Rows `OPEN` until ruled.
+|As Rust. *Linearity does not discharge the non-aliased clause on its own*
+(<<q3-result>>): the checker accepts two live handles over the same cells
+(CE-1, CE-2, CE-5). GRC-AS-NA-OWN: owned handles are non-aliased if the
+region API mints them only from allocator blocks (GRC-ALLOC), splits them
+only into disjoint parts, and every handle is bound `@linear`.
+GRC-AS-NA-BOR: borrowed handles additionally need a borrow that writes to be
+exclusive (KindSound), which AffineScript does not enforce today.
+|Not mapped in §1. GRC-AS-NA-OWN: the model theorem is `proven` (Agda,
+`GuestRegionLinear.agda`), but it rests on the API discipline above, and its
+correspondence to `lib/quantity.ml` and `lib/borrow.ml` is `argued`, so the
+row for a guest is `argued` at best. GRC-AS-NA-BOR: `open`, refuted by CE-5
+(missing lemma KindSound). Every other AffineScript row: `open`.
 |===
 
 All guests: the codec hypothesis H-codec is proved for the guest's codec or
@@ -345,7 +356,8 @@ session, a §6 deviation (recorded in <<receipt>>).
 |Adoption is an amendment under §7 and needs an owner ruling.
 
 |§8
-|GRC-T is `ungraded`: no §8.5.1 receipt exists. Once a receipt exists, a
+|GRC-T and the Q3 theorems (<<q3-result>>) are `ungraded`: no §8.5.1
+receipt exists. Once a receipt exists, a
 theorem whose recheck legs are both `OPEN` is at most `PWG-3`.
 |===
 
@@ -412,8 +424,14 @@ writing the first block clobbers cell 20 of the second
 |`proven`
 |Shows the obligation is needed: without it the frame fails.
 
-|Alignment, non-aliasing, R2 decode, R3 codec, H-codec, the trap refusal
-mode, lending and the block token, all language bindings, GRC-ABI,
+|Non-aliasing for AffineScript (Q3)
+|see <<q3-result>>
+|Strong claim refuted; owned handles proven in the model under a stated
+discipline; borrowed handles `open`.
+
+|Alignment, non-aliasing in the abstract rule itself, R2 decode, R3 codec,
+H-codec, the trap refusal mode, lending and the block token, all language
+bindings other than the Q3 model, GRC-ABI,
 GRC-HOST, GRC-ALLOC (per allocator), GRC-REF (SNIFs ABI-6 refining GRC-T)
 |`open`
 |Proposal text only.
@@ -453,7 +471,198 @@ any guest's code (README-EXPLAINME §5 rule 3).
 Location (owner ruling Q5, 2026-12-01): the module stays under
 `docs/proposals/` while this is a proposal. When the proposal is accepted it
 moves to `verification/` in this repository, and its receipt is re-run
-there.
+there. The same applies to `GuestRegionLinear.agda` (<<q3-result>>).
+
+[[q3-result]]
+=== 6.1 Q3: does AffineScript linearity discharge the non-aliased clause?
+
+Proof task ordered by the owner (hub session, 2026-12-07): attempt the
+strong claim first, and fall back to owned handles only if it fails.
+
+*Result: the strong claim is false.* The fallback holds only conditionally:
+owned handles are non-aliased in the model when the region API keeps a
+stated discipline. Borrowed handles stay `open`. The type system does not
+discharge the clause in either case.
+
+==== Why the strong claim fails
+
+AffineScript's static rules look at names, kinds and root variables, never at
+addresses. The quantity checker stops one `@linear` binding being used twice.
+The borrow checker (`lib/borrow.ml`, `places_overlap`) treats two borrows as
+conflicting only when they share a *root variable* and one is exclusive.
+Neither rule can see that two different handles denote the same cells. The
+non-aliased clause is about cells.
+
+The theorem `oblivious-refuted` states this generally. Take any discipline
+that sees only the static view (root, kind, whether the handle writes). If it
+admits two live handles, one of which writes, it admits them over the same
+cells, so it cannot imply the clause. `strong-claim-false` instantiates this
+with AffineScript's rules (`StaticOK`).
+
+The counterexamples below are real programs run through `affinescript check`,
+which runs the type, quantity and borrow checks. Each exits 0, while the
+matching single-handle control is rejected. Each one's runtime snapshot is
+an instance in the module (`ce1`, `ce2`, `ce5`), where `StaticOK` holds and
+`NonAliased` is refuted.
+
+[cols="1,3,1,2",options="header"]
+|===
+|Id |Program (shape) |`check` |Meaning
+
+|CE-1
+|`@linear let a = region_new(16, 8); @linear let b = region_new(16, 8);`
+then `region_free(a); region_free(b)`
+|exit 0
+|Two live linear handles over `[16,24)`. Linearity holds; the clause fails.
+
+|CE-2
+|`let mut a = region_new(16, 8); let mut b = region_new(20, 8);`
+`let ra = &mut a; let rb = &mut b;` both passed to a writer
+|exit 0
+|Two live exclusive borrows over `[16,24)` and `[20,28)`, which overlap.
+
+|CE-3
+|The same as CE-1 with `struct Region { ptr: Int, len: Int }`
+|exit 0
+|A handle built from unrestricted `Int` fields.
+
+|CE-5
+|One handle `a`; `let ra = &a; let rb = &a;` both passed to
+`region_write(r: ref own Region, …)`
+|exit 0
+|Two live *shared* borrows of one handle, both used to write.
+
+|ISO-1
+|`let a = region_new(16, 8); let b = a; region_free(a); region_free(b);`
+(`a` not `@linear`)
+|exit 0
+|A `let` copy of an owned handle is not a move: double use and double free.
+
+|PC-1
+|`@linear let a = …; region_free(a); region_free(a);`
+|exit 124
+|Quantity error: used more than once.
+
+|PC-2
+|`let ra = &mut a; let rb = &mut a;` (one handle)
+|exit 124
+|Borrow error: conflicting borrows on `a`.
+
+|PC-3
+|`copy_into(&mut a, &mut a)` (one handle)
+|exit 124
+|Borrow error: conflicting borrows on `a`.
+
+|PC-4
+|`@linear let a = …;` never released
+|exit 124
+|Quantity error: never used.
+|===
+
+Three properties of the checker carry the counterexamples. Each was read in
+the source and confirmed on the built compiler:
+
+* `&mut e` gets the same type as `&e` (`lib/typecheck.ml`, `type_of_unop`:
+  "`&mut e` types exactly like `&e`"). A parameter type cannot ask for an
+  exclusive borrow. A `mut T` parameter accepts neither `x` nor `&mut x`
+  under `check` (`TypeMismatch (mut Region, Region)` and
+  `(mut Region, ref Region)`), so a writer has to take `ref`, and a shared
+  borrow reaches it (CE-5).
+* A `let` binding of a variable records no move (`lib/borrow.ml`,
+  `StmtLet`). Moves are recorded only for arguments to `own` parameters
+  (ISO-1).
+* `eval` does not run the borrow checker (COMPLETION-PLAN H6). A program with
+  two live `&mut x` that `check` rejects reaches run time under `eval`.
+
+==== Owned handles (the fallback): proven in the model, under a discipline
+
+`owned-nonaliased` and `owned-nonaliased-holders` show the following. Suppose
+a guest's owned handles change only by these steps:
+
+* `alloc`, which adds a block disjoint from every live handle (GRC-ALLOC);
+* `free`, which consumes a handle;
+* `split`, which consumes a handle and yields two disjoint parts inside it
+  (`split-at` gives the arithmetic split);
+* `write`, which leaves the handle set alone.
+
+Then every reachable set of handles satisfies `NonAliased`. Linearity is the
+absence of a copy step. `dup-breaks` and `raw-mint-breaks` show that one
+step which copies a handle, or makes one from raw integers, breaks the
+clause.
+
+The theorem holds for AffineScript only if all of these hold, none of which
+the type system supplies:
+
+. *A1. API discipline.* The guest-visible region API offers no constructor
+  from raw `(ptr, len)` and only capability-mediated `alloc` and `split`.
+  CE-1 and CE-3 show that the checker accepts raw constructors.
+. *A2. `@linear` binding.* Every handle is bound `@linear`. Until the
+  `StmtLet` move gap (ISO-1) is fixed, a handle that is merely owned can be
+  copied.
+. *A3. The checked path.* The program runs through `check` and `compile`,
+  not `eval` (H6).
+. *A4. Checker correspondence.* `lib/quantity.ml` enforces exactly-once use
+  as the model assumes. Nothing checks this: the correspondence is
+  `argued`, in the §2.2 sense `BRIDGE-PENDING`.
+
+==== Borrowed handles: `open`
+
+`borrowed-nonaliased-if` gives the clause for borrows of owned handles when
+four premises hold:
+
+. the owned handles are pairwise disjoint;
+. every borrow lies inside its root handle (`Rooted`);
+. the borrow checker's root rule holds (`StaticOK`);
+. a borrow that writes is exclusive (`KindSound`).
+
+`KindSound` is the missing lemma. It is false in AffineScript today:
+`ce5-rooted` and `ce5-static-ok` hold, and `ce5-not-kindsound` shows that
+`KindSound` fails on CE-5. `Rooted` is another API obligation, because an
+extern that takes `ref Region` can return a different region. The borrowed
+arm also needs A2 to A4.
+
+==== Receipt (2026-12-07, agent session)
+
+* Agda: 2.6.3, Ubuntu 24.04 package `agda-bin` `2.6.3-1build1`. §6
+  deviation as for the first receipt: installed outside Guix or a container
+  because the session had none; state `open`.
+* Source: `GuestRegionLinear.agda`, SHA-256
+  `043c85d31df56ba77f7e42edce6049984e2f670540e60b037ae2c0f135f389f0`. It
+  imports `GuestRegion.agda`, which is unchanged
+  (`b581e5d36a0d483dff45e1b400345e7ac10279a72c0bdae31b38809f79a0790d`). No
+  other imports and no standard library, so the import cone is those two
+  files.
+* Invocation: `agda --safe --without-K --cubical-compatible
+  GuestRegionLinear.agda`, run from `docs/proposals/guest-region/` with a
+  UTF-8 locale and no `.agdai` files present. Result: exit 0, no warnings.
+  An earlier draft that used indexed families raised Cubical "not yet
+  supported" warnings. Rather than weaken a flag, the families were
+  redefined by recursion.
+* Postulates: none. `--safe` refuses them, and the word occurs only in
+  comments. The only pragma in the cone is `BUILTIN NATURAL` in
+  `GuestRegion.agda`.
+* Negative controls: modules that import both files. Each was refused with
+  exit 42. None is committed.
+** NC1 `NonAliased ce1` by `refl`;
+** NC2 `KindSound ce5` by `refl`;
+** NC3 `StaticOK` of two exclusive borrows of one root (the PC-2 shape);
+** NC4 `Disjoint ⟨16,8⟩ ⟨20,8⟩`;
+** NC5 an `alloc` step that adds a second `⟨16,8⟩`, whose GRC-ALLOC premise
+   cannot be met.
+* AffineScript: `hyperpolymath/affinescript` at
+  `4c9ab4af552967687e617d7457bbfa3f12ef0bf5` (shallow clone). Built with
+  `dune build bin/main.exe` using OCaml 4.14.1, dune 3.14.0 and menhir
+  20231231 from the Ubuntu archive. Binary SHA-256 `a0a8f35a…4e06f`.
+  `affinescript check FILE` was run on each program above. The programs are
+  not committed; their shapes are given in full in the table.
+* Recheck legs: Rocq and Lean `open`, not attempted. Grade: `ungraded`. No
+  §8.5.1 receipt exists. Once one does, the theorems here are at most
+  `PWG-3`.
+
+The module proves facts about a *model*. It shows that the strong claim is
+false for any address-blind discipline, and it shows which premises the
+owned and borrowed arms need. It does not prove anything about the
+AffineScript compiler's code.
 
 [[zig-routes]]
 == 7. Zig verification routes (proposal for PROOF-POLICY §1)
@@ -565,7 +774,9 @@ refusal is explicit; works on today's Wasm.
 quantities)
 |Validity and non-aliasing carried in the type, so most of R5 becomes
 unreachable rather than refused. More elegant, but only for guests written in
-a linear language; the host boundary still needs R5.
+a linear language; the host boundary still needs R5. Linearity alone is not
+enough. The capabilities must be minted only by the allocator and split
+disjointly (<<q3-result>>).
 |Complement for new guests.
 
 |*Full separation-logic framework* (Iris in Rocq)
@@ -595,10 +806,20 @@ Q4:: Either refusal mode, declared per guest. Both must be total
 Q5:: The Agda goes to `verification/` in this repository on acceptance. It
 stays under `docs/proposals/` until then.
 
-Open:
+Answered by proof (2026-12-07, <<q3-result>>), awaiting the owner's ruling:
 
 Q3:: AffineScript/typed-wasm is unmapped in §1. Is non-aliasing by
 linearity accepted as discharging the non-aliased clause?
++
+*No, not by linearity alone.* The strong claim is refuted, in Agda and by
+CE-1, CE-2 and CE-5 on the built compiler. Owned handles are non-aliased in
+the model under the API discipline A1–A4 (GRC-AS-NA-OWN, `argued` for a
+guest). Borrowed handles stay `open` because KindSound is missing
+(GRC-AS-NA-BOR). The owner still has to rule whether the A1–A4 discipline
+is accepted as the AffineScript route, and to map AffineScript in §1.
+
+Open:
+
 Q6:: Which Zig route is adopted (<<zig-routes>>), after the experiment
 there has run?
 
@@ -611,6 +832,21 @@ Recorded here for tracking; none is done by this proposal.
   record GRC-ALLOC for its allocator (the snifs#135 fix and its test), and
   host the Zig route experiment of <<zig-routes>>.
 * `hyperpolymath/proven` and the Idris2 ABI work: GRC-ABI.
-* `hyperpolymath/typed-wasm`, `affinescript`: Q3.
+* `hyperpolymath/affinescript`, from <<q3-result>>. These are reported to the
+  owner, not fixed here:
+** ISO-1: a `let` binding of an owned value records no move
+   (`lib/borrow.ml`, `StmtLet`), so `let b = a; consume(a); consume(b)`
+   passes `check`. It is not in `docs/SOUNDNESS.adoc`. Issues #847 and #857
+   track use-after-move shapes and may cover it; that was not confirmed,
+   because this session could not read them.
+** `&mut e` gets the same type as `&e`, and a `mut T` parameter cannot be
+   called under `check`. So no signature can demand an exclusive borrow.
+   This is the missing KindSound lemma.
+** H6 (`eval` skips the borrow checker), confirmed again on a two-`&mut`
+   program.
+* `hyperpolymath/affinescript` and `typed-wasm`: a guest region API that
+  keeps A1 (capability-mediated `alloc` and `split` only, no raw
+  constructor) and binds every handle `@linear`, so that GRC-AS-NA-OWN
+  applies.
 * `hyperpolymath/hypatia`: a possible rule that flags a guest exporting a
   raw `(ptr, len)` entry point with no GRC rows in its ledger.
