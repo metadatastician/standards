@@ -11,8 +11,9 @@
 # this script's own test. Exit 2 always means the check could not run (missing
 # tool, missing path): a gate that cannot look must not report a pass.
 #
-# .json files go through `ijson-jcs check`. .jsonl files are checked one line
-# at a time with `ijson-jcs canon`, because the tool reads whole documents only.
+# .json files go through `ijson-jcs check`. .jsonl files go through `ijson-jcs
+# check-jsonl`: one process per file, every record batched inside it, so the
+# cost does not grow with the record count.
 # Tool-demanded JSONC (devcontainer.json, .vscode/*.json) is skipped and counted:
 # canonicalising would delete its comments, including SPDX headers.
 set -euo pipefail
@@ -69,28 +70,20 @@ classify_json() {
   esac
 }
 
-# Classify one .jsonl file line by line; print CANONICAL, NOT_CANONICAL or
-# INVALID. A blank line or an unparseable line is INVALID; a line whose
-# canonical form differs, or a missing final newline, is NOT_CANONICAL.
+# Classify one .jsonl file; print CANONICAL, NOT_CANONICAL or INVALID. One
+# `ijson-jcs check-jsonl` process reads every record, so the cost does not grow
+# with the record count. Its exit status carries the verdict: 0 canonical, 1
+# valid but not canonical (a missing final newline included), anything else
+# (a blank or unparseable line, a crash, a signal, a missing tool) INVALID,
+# so a serializer failure can never read as a pass.
 classify_jsonl() {
-  local file="$1" line canon verdict=CANONICAL
-  if [ -s "$file" ] && [ "$(tail -c 1 "$file" | od -An -c | tr -d ' ')" != '\n' ]; then
-    verdict=NOT_CANONICAL
-  fi
-  while IFS= read -r line || [ -n "$line" ]; do
-    if [ -z "$line" ]; then
-      echo INVALID
-      return
-    fi
-    if ! canon="$(printf '%s' "$line" | "$IJSON_JCS" canon 2>/dev/null)"; then
-      echo INVALID
-      return
-    fi
-    if [ "$canon" != "$line" ]; then
-      verdict=NOT_CANONICAL
-    fi
-  done <"$file"
-  echo "$verdict"
+  local rc=0
+  "$IJSON_JCS" check-jsonl "$1" >/dev/null 2>&1 || rc=$?
+  case "$rc" in
+    0) echo CANONICAL ;;
+    1) echo NOT_CANONICAL ;;
+    *) echo INVALID ;;
+  esac
 }
 
 total=0 canonical=0 noncanonical=0 invalid=0 skipped=0
