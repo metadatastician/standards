@@ -180,7 +180,7 @@ run_tests() { # run_tests TEST_SRC TEST_JS PASS_LINE
   echo "::endgroup::"
   [ "$rc" -eq 0 ] || fail "$1 failed under bun (exit $rc)."
   [ -n "$test_out" ] || fail "$1 printed nothing: a silent test run is a vacuous pass. The suite must print its results."
-  printf '%s\n' "$test_out" | grep -qxF "$3" || fail "$1 did not print its pass line '$3'."
+  grep -qxF "$3" <<<"$test_out" || fail "$1 did not print its pass line '$3'."
 }
 
 # ── deed_fmt ────────────────────────────────────────────────────────────────
