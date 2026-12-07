@@ -1,0 +1,899 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// k9_replay: replay the template's K9 fix (rsr-template-repo #247, commit
+// 889f7f7) onto one repository minted from the template, by 3-way merge.
+// It carries out the K9 part of WO-10 of MIGRATION-1058
+// (1-formats/k9/spec/MIGRATION-1058.adoc;
+// docs/reorg/2026-10-14-tidy/WORK-ORDERS-2026-10-19.adoc, WO-9 and WO-10).
+//
+// Usage: k9_replay --template DIR [--repo DIR] [--fix SHA] [--write]
+//                  [--validator PATH] [--skip-validation]
+//
+// Build and run (the bundle goes to out/, which the No-JS scan prunes and git
+// never tracks):
+//   affinescript compile --bun-esm -o out/k9_replay/k9_replay.bun.js \
+//     1-formats/k9/tools/k9_replay.affine
+//   bun out/k9_replay/k9_replay.bun.js --template ../rsr-template-repo --repo .
+//
+// The rules are in DOC below and in README-k9-replay.adoc. Files are moved and
+// merged only through git (cat-file, hash-object, merge-file, mv) and cp, and
+// every byte written is checked against `git hash-object`, so the tool never
+// re-encodes a record.
+
+module k9_replay;
+
+use prelude::{ Option, Some, None, Result, Ok, Err };
+use Bun::{ RunResult, bun_run_capture, bun_stdout_write, bun_stderr_write, bun_exit,
+           bun_read_text_file, bun_write_text_file, bun_path_exists, bun_args };
+
+extern fn arrayPush<T>(xs: [T], x: T) -> [T];
+extern fn importMetaUrl() -> String;
+
+const DOC: String = "k9_replay — replay rsr-template-repo #247 (K9 records to contract v1.0.0) onto a repo.
+
+Usage: k9_replay --template DIR [--repo DIR] [--fix SHA] [--write] [--rebase]
+                 [--validator PATH] [--skip-validation]
+  --template DIR   a clone of hyperpolymath/rsr-template-repo holding the fix commit
+  --repo DIR       the repository to migrate (default: .)
+  --fix SHA        the fix commit (default: 889f7f79aa99ee41f236fe9ee1d4ac13c5f8ac70, #247)
+  --write          apply; without it nothing in --repo is written (a dry run)
+  --validator PATH 1-formats/k9/tools/k9-validate.sh (default: found above this tool)
+  --skip-validation  with --write: do not run the validator; ledger only conflicts
+  --rebase         merge in only #247's own change, rebased onto each record's base,
+                   instead of the template's fixed version (stricter; more conflicts)
+
+Scope. The K9 records #247 changed (*.k9.ncl, *.k9, coordination files) and its
+renames of templates to *.k9.ncl.in (a deleted K9 path P and an added P.in form
+a rename). Then the README.adoc files and the *_chora.deed it changed, but only
+the hunks of those that add a reference to a rename this repo now carries.
+
+Per record, the base is chosen in this order and named in the report:
+  exact    the record's blob is one the template had at that path before #247
+  lineage  the template commit the repo's deed records (:template-commit, or
+           :template-tree when that commit is not in the template's history)
+  nearest  the template version at that path with the fewest changed lines
+           (git diff --numstat), before or after #247 when the template clone's
+           HEAD descends from it; ties go to the newer version. A version after
+           #247 counts only when the template clone's HEAD descends from #247
+A base that already carries #247 (lineage at or after it, or a nearest version
+after it) leaves the record UNTOUCHED. Otherwise the template's fixed version is
+merged in (owner decision 1); --rebase merges in only #247's own change, rebased
+onto the base, so template changes older than #247 are not carried. Then:
+  REPLACED   the record equals its base: it becomes #247's fixed version
+             (with --rebase: #247's change applied to that base)
+  MERGED     the repo edited it: merge-file keeps the repo's edits
+  CONFLICT   nothing changes; the path goes to .machine_readable/k9-contract-debt.txt
+  UNTOUCHED  no template counterpart, not changed by #247, or already applied
+  ERROR      the tool could not decide; nothing changes, exit 1
+
+With --write, every K9 record is then checked with k9-validate.sh --strict
+--layer L2. A failing record is added to the ledger, a ledger entry that now
+conforms or no longer exists is removed (the ledger is shrink-only). Running
+twice changes nothing.";
+
+/// The template's K9 fix: rsr-template-repo #247.
+pub const FIX_247: String = "889f7f79aa99ee41f236fe9ee1d4ac13c5f8ac70";
+
+/// WO-10's shrink-only ledger of contracts a PR could not fix.
+pub const LEDGER: String = ".machine_readable/k9-contract-debt.txt";
+
+const LEDGER_HEADER: String = "# .machine_readable/k9-contract-debt.txt — SHRINK-ONLY ledger of K9 records
+# that do not yet conform to K9 contract v1.0.0 (standards#1058, WO-10).
+# One repo-relative path per line. '#' comments and blanks ignored.
+# A path here that now conforms is stale and must be removed.
+";
+
+// ============================================================================
+// Strings
+// ============================================================================
+
+pub fn starts_with(s: String, p: String) -> Bool {
+  len(s) >= len(p) && string_sub(s, 0, len(p)) == p
+}
+
+pub fn ends_with(s: String, p: String) -> Bool {
+  len(s) >= len(p) && string_sub(s, len(s) - len(p), len(p)) == p
+}
+
+pub fn contains_str(s: String, p: String) -> Bool { string_find(s, p) >= 0 }
+
+/// Split on the code unit `c`. The separator is dropped; a trailing
+/// separator gives no final empty field.
+pub fn split_on(s: String, c: Int) -> [String] {
+  let mut out: [String] = [];
+  let mut st = 0;
+  let mut i = 0;
+  while i < len(s) {
+    if string_char_code_at(s, i) == c { out = arrayPush(out, string_sub(s, st, i - st)); st = i + 1; }
+    i = i + 1;
+  }
+  if st < len(s) { out = arrayPush(out, string_sub(s, st, len(s) - st)); }
+  out
+}
+
+pub fn lines(s: String) -> [String] { split_on(s, 10) }
+
+pub fn join(parts: [String], sep: String) -> String {
+  let mut out = "";
+  let mut i = 0;
+  while i < len(parts) { out = if i == 0 { parts[i] } else { out ++ sep ++ parts[i] }; i = i + 1; }
+  out
+}
+
+pub fn has(xs: [String], x: String) -> Bool {
+  let mut found = false;
+  for y in xs { if y == x { found = true; } }
+  found
+}
+
+pub fn basename(p: String) -> String {
+  let mut i = len(p) - 1;
+  while i >= 0 && string_char_code_at(p, i) != 47 { i = i - 1; }
+  string_sub(p, i + 1, len(p) - i - 1)
+}
+
+fn dirname(p: String) -> String {
+  let mut i = len(p) - 1;
+  while i >= 0 && string_char_code_at(p, i) != 47 { i = i - 1; }
+  if i <= 0 { "/" } else { string_sub(p, 0, i) }
+}
+
+/// A non-negative decimal integer, strictly (no sign, no spaces), else -1.
+pub fn nat(s: String) -> Int {
+  if len(s) == 0 { return -1; }
+  let mut n = 0;
+  let mut i = 0;
+  while i < len(s) {
+    let c = string_char_code_at(s, i);
+    if c < 48 || c > 57 { return -1; }
+    n = n * 10 + (c - 48);
+    i = i + 1;
+  }
+  n
+}
+
+fn short(sha: String) -> String { string_sub(sha, 0, 7) }
+
+fn say(line: String) -> () { bun_stdout_write(line ++ "\n"); }
+
+// ============================================================================
+// Which paths are in scope
+// ============================================================================
+
+/// A K9 record: `*.k9.ncl` or `*.k9` (which covers `coordination.k9`).
+/// A `*.k9.ncl.in` is a template, not a record.
+pub fn is_k9_record(p: String) -> Bool { ends_with(p, ".k9.ncl") || ends_with(p, ".k9") }
+
+/// A file whose references to renamed records #247 updated: a README or the deed.
+pub fn is_ref_file(p: String) -> Bool {
+  basename(p) == "README.adoc" || (ends_with(p, "_chora.deed") && !contains_str(p, "/"))
+}
+
+// ============================================================================
+// Processes
+// ============================================================================
+
+fn git(dir: String, args: [String]) -> RunResult {
+  bun_run_capture("git", ["-C", dir] ++ args, None)
+}
+
+fn git_out(dir: String, args: [String]) -> Result<String, String> {
+  let r = git(dir, args);
+  if r.status != 0 {
+    Err("git -C " ++ dir ++ " " ++ join(args, " ") ++ " exited " ++ int_to_string(r.status) ++ ": " ++ trim(r.stderr))
+  } else {
+    Ok(r.stdout)
+  }
+}
+
+fn run_out(cmd: String, args: [String]) -> Result<String, String> {
+  let r = bun_run_capture(cmd, args, None);
+  if r.status != 0 {
+    Err(cmd ++ " " ++ join(args, " ") ++ " exited " ++ int_to_string(r.status) ++ ": " ++ trim(r.stderr))
+  } else {
+    Ok(r.stdout)
+  }
+}
+
+/// The git blob id of a file's bytes as they are on disk (no filters).
+fn hash_file(path: String) -> Result<String, String> {
+  match run_out("git", ["hash-object", "--no-filters", "--", path]) {
+    Ok(s) => Ok(trim(s)),
+    Err(m) => Err(m)
+  }
+}
+
+/// Copy a file byte for byte and prove it with hash-object.
+fn copy_file(src: String, dst: String) -> Result<String, String> {
+  match run_out("cp", ["--", src, dst]) {
+    Err(m) => Err(m),
+    Ok(_) => match hash_file(src) {
+      Err(m) => Err(m),
+      Ok(a) => match hash_file(dst) {
+        Err(m) => Err(m),
+        Ok(b) => if a == b { Ok(a) } else { Err("copy of " ++ src ++ " to " ++ dst ++ " is not byte-identical") }
+      }
+    }
+  }
+}
+
+// ============================================================================
+// The fix: what #247 changed
+// ============================================================================
+
+/// One K9 record #247 changed. `old` and `new` differ only for a rename.
+/// `base` and `fixed` are the blob ids before and after #247.
+pub type Rec = { old: String, new: String, base: String, fixed: String }
+
+/// A README or deed #247 changed, with its zero-context diff.
+pub type RefFile = { path: String, base: String, fixed: String, diff: String }
+
+/// The fix commit, its parent, and what it changed.
+pub type Fix = { tpl: String, commit: String, parent: String, recs: [Rec], refs: [RefFile] }
+
+fn blob_at(tpl: String, commit: String, path: String) -> Result<String, String> {
+  match git_out(tpl, ["rev-parse", "--verify", "--quiet", commit ++ ":" ++ path]) {
+    Ok(s) => Ok(trim(s)),
+    Err(m) => Err("no " ++ path ++ " at " ++ short(commit) ++ " in " ++ tpl)
+  }
+}
+
+fn try_blob_at(tpl: String, commit: String, path: String) -> Option<String> {
+  match blob_at(tpl, commit, path) { Ok(b) => Some(b), Err(_) => None }
+}
+
+/// Read #247 from the template clone. Fails loudly on any change it does not
+/// model, rather than guess at it.
+pub fn read_fix(tpl: String, fix: String) -> Result<Fix, String> {
+  let commit = match git_out(tpl, ["rev-parse", "--verify", fix ++ "^{commit}"]) {
+    Ok(s) => trim(s), Err(m) => { return Err(m); }
+  };
+  let parent = match git_out(tpl, ["rev-parse", "--verify", commit ++ "^1"]) {
+    Ok(s) => trim(s), Err(m) => { return Err(m); }
+  };
+  let ns = match git_out(tpl, ["diff-tree", "-r", "--no-renames", "--name-status", parent, commit]) {
+    Ok(s) => s, Err(m) => { return Err(m); }
+  };
+  let mut modified: [String] = [];
+  let mut deleted: [String] = [];
+  let mut added: [String] = [];
+  for l in lines(ns) {
+    let f = split_on(l, 9);
+    if len(f) != 2 { return Err("cannot read diff-tree line: " ++ l); }
+    if f[0] == "M" { modified = arrayPush(modified, f[1]); }
+    else if f[0] == "D" { deleted = arrayPush(deleted, f[1]); }
+    else if f[0] == "A" { added = arrayPush(added, f[1]); }
+    else if is_k9_record(f[1]) { return Err("unsupported change " ++ f[0] ++ " to K9 record " ++ f[1]); }
+  }
+  let mut pairs: [Rec] = [];
+  for p in modified {
+    if is_k9_record(p) { pairs = arrayPush(pairs, #{ old: p, new: p, base: "", fixed: "" }); }
+  }
+  for p in deleted {
+    if is_k9_record(p) {
+      if has(added, p ++ ".in") { pairs = arrayPush(pairs, #{ old: p, new: p ++ ".in", base: "", fixed: "" }); }
+      else { return Err("the fix deletes K9 record " ++ p ++ " without a " ++ p ++ ".in successor: not modelled"); }
+    }
+  }
+  for p in added {
+    if is_k9_record(p) { return Err("the fix adds K9 record " ++ p ++ ": not modelled"); }
+    if ends_with(p, ".k9.ncl.in") && !has(deleted, string_sub(p, 0, len(p) - 3)) {
+      return Err("the fix adds template " ++ p ++ " with no record it replaces: not modelled");
+    }
+  }
+  let mut recs: [Rec] = [];
+  for r in pairs {
+    let b = match blob_at(tpl, parent, r.old) { Ok(x) => x, Err(m) => { return Err(m); } };
+    let x = match blob_at(tpl, commit, r.new) { Ok(x) => x, Err(m) => { return Err(m); } };
+    recs = arrayPush(recs, #{ old: r.old, new: r.new, base: b, fixed: x });
+  }
+  let mut refs: [RefFile] = [];
+  for p in modified {
+    if is_ref_file(p) {
+      let b = match blob_at(tpl, parent, p) { Ok(x) => x, Err(m) => { return Err(m); } };
+      let x = match blob_at(tpl, commit, p) { Ok(x) => x, Err(m) => { return Err(m); } };
+      let d = match git_out(tpl, ["diff", "--no-color", "--no-ext-diff", "-U0", parent, commit, "--", p]) {
+        Ok(s) => s, Err(m) => { return Err(m); }
+      };
+      refs = arrayPush(refs, #{ path: p, base: b, fixed: x, diff: d });
+    }
+  }
+  Ok(#{ tpl: tpl, commit: commit, parent: parent, recs: recs, refs: refs })
+}
+
+// ============================================================================
+// Hunks: the part of a reference file's change that follows a rename
+// ============================================================================
+
+/// A zero-context hunk: it replaces `count` base lines from line `start` (or,
+/// when `count` is 0, inserts after line `start`) with `plus`.
+pub type Hunk = { start: Int, count: Int, plus: [String] }
+
+/// Parse "-a,b" or "-a" (b defaults to 1).
+fn range_of(s: String) -> Result<Hunk, String> {
+  let body = string_sub(s, 1, len(s) - 1);
+  let c = string_find(body, ",");
+  let a = if c >= 0 { nat(string_sub(body, 0, c)) } else { nat(body) };
+  let b = if c >= 0 { nat(string_sub(body, c + 1, len(body) - c - 1)) } else { 1 };
+  if a < 0 || b < 0 { Err("bad hunk range " ++ s) } else { Ok(#{ start: a, count: b, plus: [] }) }
+}
+
+/// The hunks of a `git diff -U0` of one file, in order.
+pub fn parse_hunks(diff: String) -> Result<[Hunk], String> {
+  let mut out: [Hunk] = [];
+  let mut cur: Hunk = #{ start: 0, count: 0, plus: [] };
+  let mut open = false;
+  for l in lines(diff) {
+    if starts_with(l, "@@ ") {
+      if open { out = arrayPush(out, cur); }
+      let f = split_on(l, 32);
+      if len(f) < 3 || !starts_with(f[1], "-") { return Err("bad hunk header " ++ l); }
+      match range_of(f[1]) { Ok(h) => { cur = h; }, Err(m) => { return Err(m); } }
+      open = true;
+    } else if open && starts_with(l, "+") {
+      cur = #{ start: cur.start, count: cur.count, plus: arrayPush(cur.plus, string_sub(l, 1, len(l) - 1)) };
+    } else if open && starts_with(l, "\\") {
+      return Err("a diff line lacks its line-end (\\ No newline at end of file): not modelled");
+    }
+  }
+  if open { out = arrayPush(out, cur); }
+  Ok(out)
+}
+
+/// Does a hunk add a reference to one of `names`?
+pub fn hunk_mentions(h: Hunk, names: [String]) -> Bool {
+  let mut hit = false;
+  for l in h.plus { for n in names { if contains_str(l, n) { hit = true; } } }
+  hit
+}
+
+/// Apply in-order zero-context hunks to `base`, which must end with a line-end.
+pub fn apply_hunks(base: String, hs: [Hunk]) -> Result<String, String> {
+  if len(base) > 0 && string_char_code_at(base, len(base) - 1) != 10 {
+    return Err("base text does not end with a line-end: not modelled");
+  }
+  let ls = lines(base);
+  let mut out = "";
+  let mut next = 1;
+  for h in hs {
+    let upto = if h.count == 0 { h.start } else { h.start - 1 };
+    if upto < next - 1 || upto > len(ls) { return Err("hunks out of order or out of range"); }
+    while next <= upto { out = out ++ ls[next - 1] ++ "\n"; next = next + 1; }
+    next = next + h.count;
+    if next - 1 > len(ls) { return Err("hunk runs past the end of the base"); }
+    for p in h.plus { out = out ++ p ++ "\n"; }
+  }
+  while next <= len(ls) { out = out ++ ls[next - 1] ++ "\n"; next = next + 1; }
+  Ok(out)
+}
+
+// ============================================================================
+// The repo's lineage
+// ============================================================================
+
+/// The template commit the repo was minted from, and how it was found ("" if none).
+pub type Lineage = { commit: String, how: String, after_fix: Bool }
+
+/// The 40-hex value of `key "…"` in `text`, or "".
+pub fn quoted_after(text: String, key: String) -> String {
+  let at = string_find(text, key ++ " \"");
+  if at < 0 { return ""; }
+  let v = string_sub(text, at + len(key) + 2, 40);
+  let mut ok = len(v) == 40;
+  let mut i = 0;
+  while i < len(v) {
+    let c = string_char_code_at(v, i);
+    if !((c >= 48 && c <= 57) || (c >= 97 && c <= 102)) { ok = false; }
+    i = i + 1;
+  }
+  if ok && string_sub(text, at + len(key) + 42, 1) == "\"" { v } else { "" }
+}
+
+fn is_commit(tpl: String, sha: String) -> Bool {
+  git(tpl, ["cat-file", "-e", sha ++ "^{commit}"]).status == 0
+}
+
+/// Read `:template-commit` (else `:template-tree`) from the repo's deed and
+/// resolve it in the template's history.
+pub fn read_lineage(tpl: String, deed_text: String) -> Lineage {
+  let c = quoted_after(deed_text, ":template-commit");
+  if c != "" && is_commit(tpl, c) {
+    return #{ commit: c, how: "lineage :template-commit " ++ short(c), after_fix: false };
+  }
+  let t = quoted_after(deed_text, ":template-tree");
+  if t != "" {
+    match git_out(tpl, ["log", "--all", "--format=%H %T"]) {
+      Ok(s) => {
+        for l in lines(s) {
+          let f = split_on(l, 32);
+          if len(f) == 2 && f[1] == t {
+            let why = if c == "" { "" } else { " (:template-commit " ++ short(c) ++ " is not in the template's history)" };
+            return #{ commit: f[0], how: "lineage :template-tree " ++ short(t) ++ " = commit " ++ short(f[0]) ++ why, after_fix: false };
+          }
+        }
+      },
+      Err(_) => {}
+    }
+  }
+  #{ commit: "", how: "", after_fix: false }
+}
+
+// ============================================================================
+// Bases and merges
+// ============================================================================
+
+/// A scratch directory and the template it reads blobs from.
+pub type Ctx = { tpl: String, repo: String, work: String, lineage: Lineage, fix: Fix, rebase: Bool }
+
+/// The distinct blobs the template had at `path` up to and including `upto`, newest first.
+pub fn history_blobs(tpl: String, upto: String, path: String) -> Result<[String], String> {
+  match git_out(tpl, ["log", "--no-renames", "--raw", "--no-abbrev", "--format=", upto, "--", path]) {
+    Err(m) => Err(m),
+    Ok(s) => {
+      let mut out: [String] = [];
+      for l in lines(s) {
+        let f = split_on(l, 32);
+        if len(f) >= 4 && starts_with(f[0], ":") {
+          let b = f[3];
+          if b != "0000000000000000000000000000000000000000" && !has(out, b) { out = arrayPush(out, b); }
+        }
+      }
+      Ok(out)
+    }
+  }
+}
+
+/// Write a template blob into the scratch directory (once) and return its path.
+fn materialize(c: Ctx, blob: String) -> Result<String, String> {
+  let p = c.work ++ "/" ++ blob;
+  if bun_path_exists(p) { return Ok(p); }
+  match git_out(c.tpl, ["cat-file", "blob", blob]) {
+    Err(m) => Err(m),
+    Ok(s) => {
+      bun_write_text_file(p, s);
+      match hash_file(p) {
+        Err(m) => Err(m),
+        Ok(h) => if h == blob { Ok(p) } else { Err("blob " ++ blob ++ " does not round-trip as text (not UTF-8?)") }
+      }
+    }
+  }
+}
+
+/// Changed lines between two files (added + deleted), from git's numstat.
+fn distance(a: String, b: String) -> Result<Int, String> {
+  let r = bun_run_capture("git", ["diff", "--no-index", "--numstat", "--", a, b], None);
+  if r.status > 1 { return Err("git diff --no-index failed: " ++ trim(r.stderr)); }
+  let mut n = 0;
+  for l in lines(r.stdout) {
+    let f = split_on(l, 9);
+    if len(f) < 2 || nat(f[0]) < 0 || nat(f[1]) < 0 { return Err("cannot read numstat line: " ++ l); }
+    n = n + nat(f[0]) + nat(f[1]);
+  }
+  Ok(n)
+}
+
+/// A chosen base: its blob and the rule that chose it.
+pub type Base = { blob: String, how: String, after: Bool }
+
+/// Choose the base for a repo file whose content hash is `rh`, living at
+/// template path `path`: exact, then lineage, then nearest.
+fn choose_base(c: Ctx, path: String, rh: String, repo_file: String) -> Result<Base, String> {
+  let hist = match history_blobs(c.tpl, c.fix.parent, path) { Ok(h) => h, Err(m) => { return Err(m); } };
+  if has(hist, rh) { return Ok(#{ blob: rh, how: "exact " ++ short(rh), after: false }); }
+  if c.lineage.commit != "" {
+    match try_blob_at(c.tpl, c.lineage.commit, path) {
+      Some(b) => { return Ok(#{ blob: b, how: c.lineage.how, after: c.lineage.after_fix }); },
+      None => {}
+    }
+  }
+  if len(hist) == 0 { return Err("the template never had " ++ path ++ " before the fix"); }
+  // Nearest looks at every version on the template's checked-out line, before
+  // and after the fix. A version after the fix already carries the fix, so
+  // choosing it leaves the record as it is (UNTOUCHED, already applied).
+  let head_has_fix = git(c.tpl, ["merge-base", "--is-ancestor", c.fix.commit, "HEAD"]).status == 0;
+  let later = if !head_has_fix { [] } else {
+    match history_blobs(c.tpl, "HEAD", path) { Ok(h) => h, Err(m) => { return Err(m); } }
+  };
+  let mut cands: [String] = [];
+  for b in later { if !has(cands, b) { cands = arrayPush(cands, b); } }
+  for b in hist { if !has(cands, b) { cands = arrayPush(cands, b); } }
+  let mut best = "";
+  let mut best_d = -1;
+  for b in cands {
+    let p = match materialize(c, b) { Ok(p) => p, Err(m) => { return Err(m); } };
+    let d = match distance(p, repo_file) { Ok(d) => d, Err(m) => { return Err(m); } };
+    if best_d < 0 || d < best_d { best = b; best_d = d; }
+  }
+  let when = if has(hist, best) { "" } else { ", after the fix" };
+  Ok(#{ blob: best, how: "nearest " ++ short(best) ++ " (" ++ int_to_string(best_d) ++ " lines differ" ++ when ++ ")", after: !has(hist, best) })
+}
+
+/// git merge-file into a copy of `ours`: Ok(path) when clean, Err(n) with the
+/// conflict count, or Err(-1) when merge-file itself failed.
+fn merge3(ours: String, base: String, theirs: String, out: String) -> Result<String, Int> {
+  match copy_file(ours, out) {
+    Err(m) => Err(-1),
+    Ok(_) => {
+      let r = bun_run_capture("git", ["merge-file", "-L", "repo", "-L", "base", "-L", "template", out, base, theirs], None);
+      if r.status == 0 { Ok(out) } else if r.status > 0 && r.status < 128 { Err(r.status) } else { Err(-1) }
+    }
+  }
+}
+
+// ============================================================================
+// Verdicts
+// ============================================================================
+
+pub type Outcome = Replaced | Merged | Conflict | Untouched | Failed
+
+/// What happens to one file: `from` is where it is, `to` where it goes,
+/// `result` the scratch file holding its new bytes ("" when nothing changes).
+pub type Verdict = { outcome: Outcome, from: String, to: String, why: String, result: String }
+
+fn verdict(o: Outcome, from: String, to: String, why: String, result: String) -> Verdict {
+  #{ outcome: o, from: from, to: to, why: why, result: result }
+}
+
+pub fn outcome_name(o: Outcome) -> String {
+  match o { Replaced => "REPLACED", Merged => "MERGED", Conflict => "CONFLICT", Untouched => "UNTOUCHED", Failed => "ERROR" }
+}
+
+/// Replay one change (template path `tpath`, base blob `b`, fixed version at
+/// scratch path `fixed_p`) onto the repo file `from`, which moves to `to`.
+/// `tag` names the scratch files.
+fn replay(c: Ctx, tpath: String, from: String, to: String, b: String, fixed_p: String, fixed_h: String, rebase: Bool, tag: String) -> Verdict {
+  let rf = c.repo ++ "/" ++ from;
+  let rh = match hash_file(rf) { Ok(h) => h, Err(m) => { return verdict(Failed, from, to, m, ""); } };
+  if rh == fixed_h && from == to { return verdict(Untouched, from, to, "already the fixed version", ""); }
+  let base = match choose_base(c, tpath, rh, rf) { Ok(x) => x, Err(m) => { return verdict(Failed, from, to, m, ""); } };
+  // A base that already carries the fix: merging against it could only undo
+  // later template work, so the record stays as it is.
+  if base.after { return verdict(Untouched, from, to, "already carries the fix (base " ++ base.how ++ ")", ""); }
+  let lp = match materialize(c, base.blob) { Ok(p) => p, Err(m) => { return verdict(Failed, from, to, m, ""); } };
+  let bp = match materialize(c, b) { Ok(p) => p, Err(m) => { return verdict(Failed, from, to, m, ""); } };
+  // The version merged in: the fixed version (owner decision 1), or with
+  // `rebase` only the fix's own change, rebased onto the chosen base.
+  let tp = if !rebase || base.blob == b { fixed_p } else {
+    match merge3(lp, bp, fixed_p, c.work ++ "/" ++ tag ++ ".rebased") {
+      Ok(p) => p,
+      Err(n) => {
+        if n < 0 { return verdict(Failed, from, to, "git merge-file failed rebasing the fix onto " ++ base.how, ""); }
+        return verdict(Conflict, from, to, "the fix does not rebase onto base " ++ base.how ++ " (" ++ int_to_string(n) ++ " conflicts)", "");
+      }
+    }
+  };
+  let res = if rh == base.blob { tp } else {
+    match merge3(rf, lp, tp, c.work ++ "/" ++ tag ++ ".merged") {
+      Ok(p) => p,
+      Err(n) => {
+        if n < 0 { return verdict(Failed, from, to, "git merge-file failed against base " ++ base.how, ""); }
+        return verdict(Conflict, from, to, "base " ++ base.how ++ ": " ++ int_to_string(n) ++ " conflicting hunks", "");
+      }
+    }
+  };
+  let nh = match hash_file(res) { Ok(h) => h, Err(m) => { return verdict(Failed, from, to, m, ""); } };
+  if nh == rh && from == to { return verdict(Untouched, from, to, "already applied (base " ++ base.how ++ ")", ""); }
+  let o = if rh == base.blob { Replaced } else { Merged };
+  let octets = utf8_byte_length(bun_read_text_file(rf)) ;
+  let after = utf8_byte_length(bun_read_text_file(res));
+  verdict(o, from, to, "base " ++ base.how ++ "; " ++ int_to_string(octets) ++ " -> " ++ int_to_string(after) ++ " octets", res)
+}
+
+fn in_repo(c: Ctx, p: String) -> Bool { bun_path_exists(c.repo ++ "/" ++ p) }
+
+/// Decide one #247 record. None when the repo has neither path.
+fn plan_rec(c: Ctx, r: Rec, i: Int) -> Option<Verdict> {
+  let has_old = in_repo(c, r.old);
+  let has_new = r.old != r.new && in_repo(c, r.new);
+  if !has_old && !has_new { return None; }
+  if has_old && has_new {
+    return Some(verdict(Failed, r.old, r.new, "both " ++ r.old ++ " and " ++ r.new ++ " exist", ""));
+  }
+  // The fix added the new path, so a repo that has it took it from the fix or
+  // later: the rename and the fix are already there.
+  if !has_old { return Some(verdict(Untouched, r.new, r.new, "already renamed: " ++ r.new ++ " exists only from the fix on", "")); }
+  let from = if has_old { r.old } else { r.new };
+  let fp = match materialize(c, r.fixed) { Ok(p) => p, Err(m) => { return Some(verdict(Failed, from, r.new, m, "")); } };
+  Some(replay(c, r.old, from, r.new, r.base, fp, r.fixed, c.rebase, "rec" ++ int_to_string(i)))
+}
+
+/// The repo's deed: the one `*_chora.deed` at its root, or "".
+fn repo_deed(files: [String]) -> Result<String, String> {
+  let mut found: [String] = [];
+  for f in files { if ends_with(f, "_chora.deed") && !contains_str(f, "/") { found = arrayPush(found, f); } }
+  if len(found) == 0 { Ok("") }
+  else if len(found) == 1 { Ok(found[0]) }
+  else { Err("more than one *_chora.deed at the repo root: " ++ join(found, " ")) }
+}
+
+/// Decide one reference file, keeping only hunks that name a rename in `names`.
+fn plan_ref(c: Ctx, f: RefFile, deed: String, names: [String], i: Int) -> Option<Verdict> {
+  let target = if ends_with(f.path, "_chora.deed") { deed } else { f.path };
+  if target == "" || !in_repo(c, target) { return None; }
+  let hs = match parse_hunks(f.diff) { Ok(h) => h, Err(m) => { return Some(verdict(Failed, target, target, m, "")); } };
+  let mut keep: [Hunk] = [];
+  for h in hs { if hunk_mentions(h, names) { keep = arrayPush(keep, h); } }
+  if len(keep) == 0 { return None; }
+  let bp = match materialize(c, f.base) { Ok(p) => p, Err(m) => { return Some(verdict(Failed, target, target, m, "")); } };
+  let partial = match apply_hunks(bun_read_text_file(bp), keep) {
+    Ok(t) => t, Err(m) => { return Some(verdict(Failed, target, target, m, "")); }
+  };
+  let pp = c.work ++ "/ref" ++ int_to_string(i) ++ ".partial";
+  bun_write_text_file(pp, partial);
+  let ph = match hash_file(pp) { Ok(h) => h, Err(m) => { return Some(verdict(Failed, target, target, m, "")); } };
+  // References always take only the rename hunks, rebased onto the base.
+  let v = replay(c, f.path, target, target, f.base, pp, ph, true, "ref" ++ int_to_string(i));
+  Some(#{ outcome: v.outcome, from: v.from, to: v.to,
+          why: v.why ++ "; " ++ int_to_string(len(keep)) ++ " of " ++ int_to_string(len(hs)) ++ " hunks of the fix name a rename here",
+          result: v.result })
+}
+
+// ============================================================================
+// Applying, validating, ledgering
+// ============================================================================
+
+fn apply(c: Ctx, v: Verdict) -> Result<String, String> {
+  if v.from != v.to {
+    match git_out(c.repo, ["mv", "--", v.from, v.to]) { Err(m) => { return Err(m); }, Ok(_) => {} }
+  }
+  copy_file(v.result, c.repo ++ "/" ++ v.to)
+}
+
+/// The repo's tracked K9 records.
+fn k9_records(repo: String) -> Result<[String], String> {
+  match git_out(repo, ["ls-files", "--", "*.k9", "*.k9.ncl"]) {
+    Err(m) => Err(m),
+    Ok(s) => Ok(lines(s))
+  }
+}
+
+/// Strict L2 verdict on one record: Ok(true) conforms, Ok(false) does not,
+/// Err when the validator could not decide (a SKIP is not a verdict).
+fn conforms(c: Ctx, validator: String, p: String) -> Result<Bool, String> {
+  let r = bun_run_capture("bash", [validator, "--strict", "--layer", "L2", p], Some(c.repo));
+  if r.status == 0 { Ok(true) }
+  else if r.status == 1 { Ok(false) }
+  else { Err("k9-validate.sh exited " ++ int_to_string(r.status) ++ " on " ++ p ++ " (a skip or a usage error is not a verdict): " ++ trim(r.stdout ++ r.stderr)) }
+}
+
+/// The ledger's entries (non-comment, non-blank lines, trimmed).
+pub fn ledger_entries(text: String) -> [String] {
+  let mut out: [String] = [];
+  for l in lines(text) {
+    let t = trim(l);
+    if t != "" && !starts_with(t, "#") { out = arrayPush(out, t); }
+  }
+  out
+}
+
+/// The ledger text after removing K9 entries not in `failing` and adding the
+/// ones missing. Comments, order and other entries are kept.
+pub fn reconcile_ledger(text: String, failing: [String]) -> String {
+  let mut out = "";
+  let have = ledger_entries(text);
+  for l in lines(text) {
+    let t = trim(l);
+    let stale = t != "" && !starts_with(t, "#") && is_k9_record(t) && !has(failing, t);
+    if !stale { out = out ++ l ++ "\n"; }
+  }
+  for f in failing { if !has(have, f) { out = out ++ f ++ "\n"; } }
+  out
+}
+
+fn find_validator() -> Result<String, String> {
+  let url = importMetaUrl();
+  if !starts_with(url, "file://") { return Err("cannot locate k9-validate.sh from " ++ url ++ "; pass --validator"); }
+  let mut d = dirname(string_sub(url, 7, len(url) - 7));
+  let mut found = "";
+  while found == "" && d != "/" {
+    let cand = d ++ "/1-formats/k9/tools/k9-validate.sh";
+    if bun_path_exists(cand) { found = cand; } else { d = dirname(d); }
+  }
+  if found == "" { Err("no 1-formats/k9/tools/k9-validate.sh above " ++ url ++ "; pass --validator") } else { Ok(found) }
+}
+
+// ============================================================================
+// The command line
+// ============================================================================
+
+pub type Args = { tpl: String, repo: String, fix: String, write: Bool, validator: String, skip_validation: Bool, rebase: Bool }
+
+pub fn parse_args(argv: [String]) -> Result<Args, String> {
+  let mut tpl = "";
+  let mut repo = ".";
+  let mut fix = FIX_247;
+  let mut write = false;
+  let mut validator = "";
+  let mut skip = false;
+  let mut rebase = false;
+  let mut i = 0;
+  while i < len(argv) {
+    let x = argv[i];
+    let val = if i + 1 < len(argv) { argv[i + 1] } else { "" };
+    if x == "--write" { write = true; i = i + 1; }
+    else if x == "--skip-validation" { skip = true; i = i + 1; }
+    else if x == "--rebase" { rebase = true; i = i + 1; }
+    else if x == "--template" && val != "" { tpl = val; i = i + 2; }
+    else if x == "--repo" && val != "" { repo = val; i = i + 2; }
+    else if x == "--fix" && val != "" { fix = val; i = i + 2; }
+    else if x == "--validator" && val != "" { validator = val; i = i + 2; }
+    else { return Err("unknown or incomplete argument: " ++ x); }
+  }
+  if tpl == "" { return Err("--template DIR is required"); }
+  if skip && !write { return Err("--skip-validation only makes sense with --write"); }
+  Ok(#{ tpl: tpl, repo: repo, fix: fix, write: write, validator: validator, skip_validation: skip, rebase: rebase })
+}
+
+/// The counts the summary line reports.
+pub type Tally = { replaced: Int, merged: Int, conflict: Int, untouched: Int, failed: Int }
+
+fn count(t: Tally, o: Outcome) -> Tally {
+  match o {
+    Replaced => #{ replaced: t.replaced + 1, merged: t.merged, conflict: t.conflict, untouched: t.untouched, failed: t.failed },
+    Merged => #{ replaced: t.replaced, merged: t.merged + 1, conflict: t.conflict, untouched: t.untouched, failed: t.failed },
+    Conflict => #{ replaced: t.replaced, merged: t.merged, conflict: t.conflict + 1, untouched: t.untouched, failed: t.failed },
+    Untouched => #{ replaced: t.replaced, merged: t.merged, conflict: t.conflict, untouched: t.untouched + 1, failed: t.failed },
+    Failed => #{ replaced: t.replaced, merged: t.merged, conflict: t.conflict, untouched: t.untouched, failed: t.failed + 1 }
+  }
+}
+
+fn tally_line(what: String, t: Tally) -> String {
+  what ++ ": " ++ int_to_string(t.replaced + t.merged + t.conflict + t.untouched + t.failed) ++
+  " replaced=" ++ int_to_string(t.replaced) ++ " merged=" ++ int_to_string(t.merged) ++
+  " conflict=" ++ int_to_string(t.conflict) ++ " untouched=" ++ int_to_string(t.untouched) ++
+  " error=" ++ int_to_string(t.failed)
+}
+
+fn report(v: Verdict, prefix: String) -> () {
+  let arrow = if v.from != v.to { " -> " ++ v.to } else { "" };
+  say(prefix ++ outcome_name(v.outcome) ++ " " ++ v.from ++ arrow ++ "  (" ++ v.why ++ ")");
+}
+
+fn make_workdir() -> Result<String, String> {
+  match run_out("mktemp", ["-d", "-t", "k9_replay.XXXXXXXX"]) { Ok(s) => Ok(trim(s)), Err(m) => Err(m) }
+}
+
+/// Run the CLI on `argv` and return the exit status.
+pub fn run(argv: [String]) -> Int {
+  if has(argv, "-h") || has(argv, "--help") { say(DOC); return 0; }
+  let a = match parse_args(argv) {
+    Ok(a) => a,
+    Err(m) => { bun_stderr_write("k9_replay: " ++ m ++ "\nusage: k9_replay --template DIR [--repo DIR] [--fix SHA] [--write] [--rebase] [--validator PATH] [--skip-validation]\n"); return 2; }
+  };
+  match make_workdir() {
+    Err(m) => { bun_stderr_write("k9_replay: " ++ m ++ "\n"); 1 },
+    Ok(work) => {
+      let st = run_in(a, work);
+      let r = bun_run_capture("rm", ["-rf", "--", work], None);
+      if r.status != 0 { bun_stderr_write("k9_replay: could not remove " ++ work ++ "\n"); }
+      st
+    }
+  }
+}
+
+fn run_in(a: Args, work: String) -> Int {
+  let fix = match read_fix(a.tpl, a.fix) {
+    Ok(f) => f, Err(m) => { bun_stderr_write("k9_replay: " ++ m ++ "\n"); return 1; }
+  };
+  // Only the paths the tool reads: a full listing can overflow the host capture buffer.
+  let files = match git_out(a.repo, ["ls-files", "--", "*.k9", "*.k9.ncl", "*_chora.deed"]) {
+    Ok(s) => lines(s), Err(m) => { bun_stderr_write("k9_replay: " ++ m ++ "\n"); return 1; }
+  };
+  let deed = match repo_deed(files) { Ok(d) => d, Err(m) => { bun_stderr_write("k9_replay: " ++ m ++ "\n"); return 1; } };
+  let lin0 = if deed == "" { #{ commit: "", how: "", after_fix: false } } else { read_lineage(a.tpl, bun_read_text_file(a.repo ++ "/" ++ deed)) };
+  // Minted from the fix or later: every record already carries it.
+  let lineage = if lin0.commit != "" && git(a.tpl, ["merge-base", "--is-ancestor", fix.commit, lin0.commit]).status == 0 {
+    #{ commit: lin0.commit, how: lin0.how ++ ", after the fix", after_fix: true }
+  } else { lin0 };
+  let validator = if a.write && !a.skip_validation {
+    if a.validator != "" { a.validator } else {
+      match find_validator() { Ok(v) => v, Err(m) => { bun_stderr_write("k9_replay: " ++ m ++ "\n"); return 1; } }
+    }
+  } else { "" };
+  let c: Ctx = #{ tpl: a.tpl, repo: a.repo, work: work, lineage: lineage, fix: fix, rebase: a.rebase };
+
+  say("k9_replay: fix " ++ short(fix.commit) ++ " (parent " ++ short(fix.parent) ++ "): " ++
+      int_to_string(len(fix.recs)) ++ " K9 records, " ++ int_to_string(len(fix.refs)) ++ " reference files");
+  say("k9_replay: repo " ++ a.repo ++ "; deed " ++ (if deed == "" { "(none)" } else { deed }) ++
+      "; lineage " ++ (if lineage.commit == "" { "(none recorded or resolvable)" } else { lineage.how }) ++
+      (if a.write { "; WRITE" } else { "; dry run" }) ++ (if a.rebase { "; --rebase" } else { "" }));
+
+  // 1. The records #247 changed.
+  let mut verdicts: [Verdict] = [];
+  let mut t: Tally = #{ replaced: 0, merged: 0, conflict: 0, untouched: 0, failed: 0 };
+  let mut covered: [String] = [];
+  let mut i = 0;
+  for r in fix.recs {
+    covered = arrayPush(arrayPush(covered, r.old), r.new);
+    match plan_rec(c, r, i) {
+      None => {},
+      Some(v) => { report(v, ""); t = count(t, v.outcome); verdicts = arrayPush(verdicts, v); }
+    }
+    i = i + 1;
+  }
+  // 2. The repo's other K9 records: reported, never touched.
+  for p in files {
+    if is_k9_record(p) && !has(covered, p) {
+      let why = match history_blobs(a.tpl, fix.commit, p) {
+        Ok(h) => if len(h) > 0 { "not changed by the fix" } else { "no template counterpart" },
+        Err(m) => m
+      };
+      let v = verdict(Untouched, p, p, why, "");
+      report(v, ""); t = count(t, Untouched);
+    }
+  }
+  // 3. References: only to renames this repo carries once the plan is applied.
+  let mut names: [String] = [];
+  for v in verdicts {
+    let moved = v.from != v.to && (v.outcome == Replaced || v.outcome == Merged);
+    let already = v.from == v.to && ends_with(v.to, ".k9.ncl.in");
+    if moved || already { names = arrayPush(names, basename(v.to)); }
+  }
+  let mut rt: Tally = #{ replaced: 0, merged: 0, conflict: 0, untouched: 0, failed: 0 };
+  let mut refv: [Verdict] = [];
+  if len(names) > 0 {
+    let mut j = 0;
+    for f in fix.refs {
+      match plan_ref(c, f, deed, names, j) {
+        None => {},
+        Some(v) => { report(v, "ref "); rt = count(rt, v.outcome); refv = arrayPush(refv, v); }
+      }
+      j = j + 1;
+    }
+  }
+  say(tally_line("records", t));
+  say(tally_line("references", rt));
+  if t.failed > 0 || rt.failed > 0 {
+    bun_stderr_write("k9_replay: " ++ int_to_string(t.failed + rt.failed) ++ " error(s); nothing was written\n");
+    return 1;
+  }
+  if !a.write { say("k9_replay: dry run; nothing written (validation and the ledger run with --write)"); return 0; }
+
+  // 4. Apply.
+  for v in verdicts ++ refv {
+    if v.result != "" {
+      match apply(c, v) { Ok(_) => {}, Err(m) => { bun_stderr_write("k9_replay: applying " ++ v.from ++ ": " ++ m ++ "\n"); return 1; } }
+    }
+  }
+  // 5. Validate and reconcile the ledger.
+  let mut failing: [String] = [];
+  if a.skip_validation {
+    say("k9_replay: VALIDATION SKIPPED (--skip-validation): only conflicts are ledgered; the ledger is not reconciled against the validator");
+    for v in verdicts { if v.outcome == Conflict { failing = arrayPush(failing, v.from); } }
+  } else {
+    let recs = match k9_records(a.repo) { Ok(r) => r, Err(m) => { bun_stderr_write("k9_replay: " ++ m ++ "\n"); return 1; } };
+    let mut bad = 0;
+    for p in recs {
+      match conforms(c, validator, p) {
+        Ok(true) => {},
+        Ok(false) => { failing = arrayPush(failing, p); },
+        Err(m) => { bun_stderr_write("k9_replay: " ++ m ++ "\n"); bad = bad + 1; }
+      }
+    }
+    if bad > 0 { bun_stderr_write("k9_replay: the validator could not decide " ++ int_to_string(bad) ++ " record(s); the ledger was not changed\n"); return 1; }
+    say("k9_replay: validated " ++ int_to_string(len(recs)) ++ " K9 records (--strict --layer L2): " ++ int_to_string(len(failing)) ++ " do not conform");
+  }
+  let lp = a.repo ++ "/" ++ LEDGER;
+  let before = if bun_path_exists(lp) { bun_read_text_file(lp) } else { "" };
+  let after = if a.skip_validation {
+    let have = ledger_entries(before);
+    let mut add = "";
+    for f in failing { if !has(have, f) { add = add ++ f ++ "\n"; } }
+    before ++ add
+  } else { reconcile_ledger(before, failing) };
+  let full = if before == "" && after != "" { LEDGER_HEADER ++ after } else { after };
+  if full != before {
+    match run_out("mkdir", ["-p", "--", dirname(lp)]) { Ok(_) => {}, Err(m) => { bun_stderr_write("k9_replay: " ++ m ++ "\n"); return 1; } }
+    bun_write_text_file(lp, full);
+    say("k9_replay: ledger " ++ LEDGER ++ " updated: " ++ join(ledger_entries(full), " "));
+  } else {
+    say("k9_replay: ledger unchanged");
+  }
+  0
+}
+
+pub fn main() -> Int {
+  let status = run(bun_args());
+  bun_exit(status);
+  status
+}

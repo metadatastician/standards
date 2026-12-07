@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= k9_replay: the template's K9 fix, replayed onto a repo
+WO-10 of link:../spec/MIGRATION-1058.adoc[MIGRATION-1058] ·
+Work orders: link:../../../docs/reorg/2026-10-14-tidy/WORK-ORDERS-2026-10-19.adoc[WO-9 and WO-10]
+
+== What it does
+
+`hyperpolymath/rsr-template-repo` commit `889f7f7` (#247) is WO-9: it brought
+the template's K9 records up to contract v1.0.0 and renamed five templates to
+`*.k9.ncl.in`. Most estate repos carry copies of the K9 files from before #247.
+`k9_replay` carries #247 into one such repo by 3-way merge, record by record.
+Every change it makes comes from #247. It writes nothing it cannot trace to
+#247, and it never re-encodes a file: bytes move through `git cat-file`,
+`git merge-file`, `git mv` and `cp`, and each write is checked with
+`git hash-object`.
+
+----
+k9_replay --template DIR [--repo DIR] [--fix SHA] [--write] [--rebase]
+          [--validator PATH] [--skip-validation]
+----
+
+* `--template` is a clone of rsr-template-repo holding `--fix` (default: the
+  full SHA of #247). The tool reads #247's file list and blobs from it.
+* Without `--write` nothing in `--repo` is written: a dry run.
+* `just k9-replay --template ../rsr-template-repo --repo ../some-repo` builds
+  the tool to `out/k9_replay/` and runs it.
+
+== Scope
+
+* The K9 records #247 changed: `*.k9.ncl` and `*.k9` files, `coordination`
+  included.
+* #247's renames: a deleted K9 path `P` and an added `P.in` form a rename
+  (`template-{kennel,yard,hunt}`, `examples/setup-repo`,
+  `build/container/stapeln/deploy`). Any other add or delete of a K9 file
+  in the fix is not modelled, and the tool stops with an error.
+* The `README.adoc` files and the root `*_chora.deed` that #247 changed. Only
+  the hunks that add a reference to a rename this repo carries are applied
+  (`git diff -U0`, selected by the new file name). In the template that is all
+  of the two `.machine_readable` READMEs, the deed's `(file …)` entry for
+  `deploy.k9.ncl.in`, and two of four hunks of `build/container/README.adoc`.
+  The root README's K9 badge is not a reference, so it is not applied.
+* Not in scope: CI lanes, k9iser, `actions.lock`, `build/just/container.just`
+  (#247's render step for `deploy.k9.ncl.in`), and the coapt receipt.
+
+#247 did not change the deed's `:deployment` canonical location. It still
+names `build/container/stapeln/deploy.k9.ncl`, the file `just container-init`
+renders. So the tool does not change it either.
+
+== The rules, per record
+
+The base is chosen in this order, and the report names the rule used:
+
+[cols="1,4"]
+|===
+|exact |The record's blob is one the template had at that path before #247.
+|lineage |The template commit the repo's deed records: `:template-commit`, or,
+when that commit is not in the template's history, the commit whose tree is
+`:template-tree`.
+|nearest |The template version at that path with the fewest changed lines
+(`git diff --numstat`). Versions after #247 count only when the template
+clone's `HEAD` descends from #247. Ties go to the newer version.
+|===
+
+A base that already carries #247 means the record is UNTOUCHED: a lineage at
+or after #247, or a nearest version after it. Merging against it could only
+undo later template work. A repo that already has a renamed `.in` path got it
+from #247 or later, so that record is UNTOUCHED too.
+
+[cols="1,4"]
+|===
+|REPLACED |The record equals its base and becomes #247's fixed version, byte
+for byte, at its new path if #247 renamed it.
+|MERGED |The repo edited the record. `git merge-file` with the base and the
+fixed version keeps the repo's edits.
+|CONFLICT |Nothing changes. With `--write` the path goes to
+`.machine_readable/k9-contract-debt.txt`.
+|UNTOUCHED |The record has no template counterpart, #247 did not change it, or
+it already carries #247. A K9 record of the repo's own is reported, never
+changed. WO-10 says to write those, not copy them.
+|ERROR |The tool could not decide. Nothing is written and the exit status is 1.
+|===
+
+`--rebase` is the stricter variant. It merges in only #247's own change,
+rebased onto the base, instead of the template's fixed version, so template
+edits older than #247 are not carried. Owner decision 1 is the default, and
+`--rebase` exists for comparison. Reference files always take the rebased
+rename hunks only.
+
+== Validation and the ledger
+
+With `--write`, every tracked K9 record is checked with
+`k9-validate.sh --strict --layer L2`, so `nickel` must be on `PATH`. A record
+that does not conform goes into the ledger. A K9 entry that now conforms or no
+longer exists is removed, because the ledger only shrinks. A validator skip
+(exit 3) or any other non-verdict stops the run with status 1 and leaves the
+ledger unchanged. `--skip-validation` ledgers only conflicts and says so loudly.
+The tests and the lane's golden use it, because their records are not real
+contracts.
+
+Running the tool twice changes nothing. The tests and the golden both check
+this.
+
+== Proof in the lane
+
+`scripts/affinescript-tool-lane.sh` builds the tool and its tests with
+`affinescript compile --bun-esm`, runs the tests under bun, and runs the
+golden:
+
+. Clone rsr-template-repo at `889f7f7^`.
+. Run the tool as a dry run, which must write nothing.
+. Run it with `--write`.
+. Every K9 path of `889f7f7` (mode, blob and path, including the `.in`
+  templates) must match the index exactly.
+. Run it again, which must change nothing.
+
+CI checks out the template at the fix with full history. Locally, set
+`K9_REPLAY_TEMPLATE` to a clone of it.

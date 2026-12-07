@@ -31,8 +31,11 @@ permissions:
 #   1. `affinescript check` on every changed `.affine` file. SPLIT GATE
 #      (standards#446): ADDED files gate hard, MODIFIED legacy ports are
 #      advisory until the port backlog clears (flip LEGACY_BLOCKING=true).
-#   2. The tool lane: compile deed_fmt.affine with `--bun-esm`, run its tests
-#      under bun, run its golden check (scripts/affinescript-tool-lane.sh).
+#   2. The tool lane: compile deed_fmt.affine and k9_replay.affine with
+#      `--bun-esm`, run their tests under bun, run their golden checks
+#      (scripts/affinescript-tool-lane.sh). k9_replay's golden replays
+#      rsr-template-repo #247 onto its parent and demands the fix's K9 files
+#      byte for byte, so the template is checked out at K9_REPLAY_FIX below.
 #
 # The old two-job layout (a `verify` job on a May-2026 pin whose toolchain
 # failures were advisory) is retired, by owner ruling "fold into tool lane".
@@ -55,6 +58,8 @@ env:
   # Unicode/UTF-8 string APIs and typed Bun host I/O (merged; the pin below
   # includes affinescript#828 and #829).
   TOOL_LANE_COMPILER_REF: 4a55253703e13a96a768656a7ed548919c341261
+  # The template fix k9_replay replays (rsr-template-repo #247) and its golden checks.
+  K9_REPLAY_FIX: 889f7f79aa99ee41f236fe9ee1d4ac13c5f8ac70
 
 jobs:
   verify:
@@ -97,10 +102,10 @@ jobs:
       - name: Nothing to verify (explicit skip)
         if: steps.plan.outputs.any != 'true' && steps.plan.outputs.present != 'true'
         run: |
-          echo "::notice title=AffineScript Verify::no .affine file changed and deed_fmt.affine does not exist — nothing needs the compiler, so none was built. This is a skip, not a pass."
+          echo "::notice title=AffineScript Verify::no .affine file changed and no AffineScript tool exists — nothing needs the compiler, so none was built. This is a skip, not a pass."
           {
             echo "## AffineScript Verify"
-            echo "⏭️ **SKIPPED — nothing to verify.** No \`.affine\` file changed and \`deed_fmt.affine\` does not exist, so no compiler was built."
+            echo "⏭️ **SKIPPED — nothing to verify.** No \`.affine\` file changed and neither \`deed_fmt.affine\` nor \`k9_replay.affine\` exists, so no compiler was built."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Checkout AffineScript compiler
@@ -142,9 +147,20 @@ jobs:
           MODIFIED_FILES: ${{ steps.plan.outputs.modified }}
         run: scripts/affinescript-tool-lane.sh --check
 
-      - name: Build, test and golden-check deed_fmt
+      - name: Checkout rsr-template-repo (k9_replay golden)
+        if: steps.plan.outputs.present == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: hyperpolymath/rsr-template-repo
+          ref: ${{ env.K9_REPLAY_FIX }}
+          path: .k9-replay-template
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Build, test and golden-check deed_fmt and k9_replay
         if: steps.plan.outputs.present == 'true'
         env:
+          K9_REPLAY_TEMPLATE: ${{ github.workspace }}/.k9-replay-template
           AFFINESCRIPT: ${{ github.workspace }}/.affinescript-compiler/_build/default/bin/main.exe
           # The compiler finds its prelude via $AFFINESCRIPT_STDLIB, then ./stdlib
           # in the cwd; CI runs from the standards root, so name it. Without this
