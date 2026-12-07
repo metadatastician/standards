@@ -6,9 +6,11 @@
 # the JSONC carve-out skipped. Report-only mode must exit 0 whatever it finds;
 # --enforce must exit 1 on any finding; a missing tool or path must exit 2.
 #
-# Needs the ijson-jcs binary on PATH or in $IJSON_JCS.
+# Needs the ijson-jcs binary on PATH or in $IJSON_JCS (resolved to an absolute
+# path below, because some tests wrap it).
 set -euo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-ijson-jcs.sh"
+IJSON_JCS="$(command -v "${IJSON_JCS:-ijson-jcs}")"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 
 pass=0; fail=0
@@ -66,6 +68,39 @@ names "INVALID t/a.jsonl" "the blank line is classed invalid"
 fresh; printf '{"a":1}\n{"b":\n' > "$WORK/t/a.jsonl"
 expect 1 "a .jsonl with an unparseable line fails --enforce" --enforce
 names "INVALID t/a.jsonl" "the unparseable line is classed invalid"
+fresh; : > "$WORK/t/a.jsonl"
+expect 0 "an empty .jsonl passes --enforce" --enforce
+names "1 canonical, 0 not canonical, 0 invalid" "the empty .jsonl is counted canonical"
+fresh; printf '{"a":1}\n{"b":2}\n{"c":3}\n{"b":\n{"d":4}\n{"e":5}\n' > "$WORK/t/a.jsonl"
+expect 1 "a .jsonl with an unparseable record in the MIDDLE fails --enforce" --enforce
+names "INVALID t/a.jsonl" "the mid-file unparseable record classes the file invalid"
+names "0 canonical, 0 not canonical, 1 invalid" "and it is counted once, as invalid"
+fresh; printf '{"a":1}\n{"z":1,"b":2}\n{"c":3}\n\n{"e":5}\n' > "$WORK/t/a.jsonl"
+expect 1 "a .jsonl with a not-canonical record then a blank line fails --enforce" --enforce
+names "INVALID t/a.jsonl" "invalid outranks not-canonical, wherever the records sit"
+fresh; printf '{"a":1}\n{"b":2}\0\n' > "$WORK/t/a.jsonl"
+expect 1 "a .jsonl record holding a NUL byte fails --enforce" --enforce
+names "INVALID t/a.jsonl" "the NUL record is invalid (bash used to drop it silently)"
+fresh; for i in $(seq 1 300); do printf '{"n":%s}\n' "$i"; done > "$WORK/t/a.jsonl"
+expect 0 "a 300-record canonical .jsonl passes --enforce" --enforce
+# One serializer process per .jsonl file, however many records it holds.
+printf '#!/usr/bin/env bash\necho x >>"$COUNT_FILE"\nexec "$REAL_IJSON_JCS" "$@"\n' > "$WORK/counting-ijson-jcs"
+chmod +x "$WORK/counting-ijson-jcs"
+: > "$WORK/count"
+got=0; (cd "$WORK" && COUNT_FILE="$WORK/count" REAL_IJSON_JCS="$IJSON_JCS" IJSON_JCS="$WORK/counting-ijson-jcs" "$SCRIPT" --enforce t) >"$WORK/out" 2>&1 || got=$?
+if [ "$got" = 0 ] && [ "$(wc -l <"$WORK/count" | tr -d ' ')" = 1 ]; then
+  pass=$((pass+1)); echo "  ok    a 300-record .jsonl costs exactly one serializer process"
+else fail=$((fail+1)); echo "  FAIL  a 300-record .jsonl costs exactly one serializer process (exit $got, $(wc -l <"$WORK/count") calls)"; fi
+# Fail closed: a serializer that crashes must never read as a pass.
+printf '#!/usr/bin/env bash\nkill -SEGV $$\n' > "$WORK/crashing-ijson-jcs"
+chmod +x "$WORK/crashing-ijson-jcs"
+for kind in a.jsonl a.json; do
+  fresh; printf '{"a":1}\n' > "$WORK/t/$kind"
+  got=0; (cd "$WORK" && IJSON_JCS="$WORK/crashing-ijson-jcs" "$SCRIPT" --enforce t) >"$WORK/out" 2>&1 || got=$?
+  if [ "$got" = 1 ] && grep -qF "INVALID t/$kind" "$WORK/out"; then
+    pass=$((pass+1)); echo "  ok    a crashing serializer fails --enforce on $kind"
+  else fail=$((fail+1)); echo "  FAIL  a crashing serializer fails --enforce on $kind (exit $got)"; sed 's/^/        /' "$WORK/out"; fi
+done
 
 echo "scope"
 fresh; mkdir -p "$WORK/t/.devcontainer" "$WORK/t/.vscode"
