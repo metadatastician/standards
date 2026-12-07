@@ -216,7 +216,8 @@ echo "== the shipped list against the real workflows"
 fresh; t_pass tests/a.sh; t_pass tests/test_apply_workflow_pins_remote.sh
 cp "$ROOT"/.github/workflows/*.yml "$WORK/t/.github/workflows/"
 mapfile -t shipped < <(sed -n '/^# BEGIN DEDICATED_TESTS$/,/^# END DEDICATED_TESTS$/p' "$SCRIPT" | sed -n 's/^  \([^ ]*=[^ ]*\)$/\1/p')
-if printf '%s\n' "${shipped[@]}" | grep -qxF 'scripts/tests/agda/agda-trusted-base-test.sh=.github/workflows/proof-receipt-tools.yml'; then
+shipped_text=$(printf '%s\n' "${shipped[@]}")
+if grep -qxF 'scripts/tests/agda/agda-trusted-base-test.sh=.github/workflows/proof-receipt-tools.yml' <<<"$shipped_text"; then
   ok "the shipped list keeps the Agda trusted-base test with proof-receipt-tools.yml"
 else
   bad "the shipped list lost the Agda trusted-base test"
