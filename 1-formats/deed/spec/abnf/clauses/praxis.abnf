@@ -26,7 +26,7 @@ praxis-form     = "(" %s"praxis-deed" 1*(token-sep praxis-member) [token-sep] ")
 praxis-member   = schema-version-field / canonical-name-field / praxis-repo-field
                 / archetype-field / languages-field / verb-field
                 / config-field / ports-field / system-deps-field
-                / ai-say-it-field / opsm-note-field / workspaces-clause
+                / ai-say-it-field / opsm-note-field / workspaces-clause / tooling-clause
 
 schema-version-field  = %s":schema-version" token-sep string
 canonical-name-field  = %s":canonical-name" token-sep string
@@ -71,3 +71,25 @@ ws-seg            = 1*( ALPHA / DIGIT / "." / "_" / "-" )
                 ; no code; a non-docs workspace holds some, or the declaration is stale.
                 ; The :archetype inside a workspace is NOT the root's: a reader of the root
                 ; field MUST NOT pick it up.
+
+tooling-clause  = "(" %s"tooling" *(token-sep tooling-set) [token-sep] ")"
+                ; Scripts the repository carries to build, test and check ITSELF: declared, not
+                ; exempted. A repository claiming it holds no product code (:archetype "docs") is
+                ; judged on everything except the files a tooling set matches and the declared
+                ; workspaces. At most one clause. SEMANTIC (validator- and policy-enforced): every
+                ; set's checker runs on every matched file and a failure fails the repository's
+                ; quality gate; a path matching no file is stale and fails; a matched file whose
+                ; extension does not fit the set's :check fails.
+tooling-set     = "(" %s"set" token-sep paths-field token-sep check-field ")"
+paths-field     = %s":paths" token-sep "(" token-sep glob *(token-sep glob) [token-sep] ")"
+glob            = DQUOTE glob-seg *( "/" glob-seg ) DQUOTE
+glob-seg        = 1*( ALPHA / DIGIT / "." / "_" / "-" / "*" / "?" / "[" / "]" / "!" )
+                ; Repository-relative, SHELL semantics (shared with plasma's rule): "*", "?" and
+                ; "[...]" never cross "/" and do not match a leading dot; a "**" path component
+                ; matches zero or more directories. SEMANTIC: no leading "/", no ".." segment,
+                ; no empty path; :paths is a non-empty list; (tooling ...) appears at most once.
+check-field     = %s":check" token-sep DQUOTE check-kind DQUOTE
+check-kind      = %s"shell" / %s"js"
+                ; A CLOSED enum, nothing else is accepted (an unknown value is a shape error).
+                ; shell: bash -n and shellcheck on every matched *.sh.
+                ; js:    a bun syntax check on every matched *.js, *.mjs, *.cjs.
