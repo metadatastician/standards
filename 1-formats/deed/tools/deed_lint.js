@@ -32,6 +32,8 @@ Usage: deed_lint.js FILE...     exit 0 iff all files conform
        deed_lint.js --self-test
        deed_lint.js --egress FILE...           (egress …) clause profile (ADR-009)
        deed_lint.js --egress-fixtures DIR      DIR/valid pass the profile, DIR/invalid fail it
+       deed_lint.js --proof-scope FILE...      (proof-scope …) clause profile (PROOF-POLICY §3)
+       deed_lint.js --proof-scope-fixtures DIR DIR/valid pass the profile, DIR/invalid fail it
        deed_lint.js --anchor [--template] FILE...
                                               (anchor …) clause profile (DRAFT, A7; ruling Q11);
                                               --template: the template's own deed, which keeps {{TOKEN}}s
@@ -1583,6 +1585,136 @@ function egressFiles(files) {
       if (!(e instanceof LintError)) throw e;
       bad += 1;
       console.log(`FAIL ${f}: ${e instanceof EgressError ? e.message : e.toString()}`);
+    }
+  }
+  return bad ? 1 : 0;
+}
+
+// ─── (proof-scope …) clause profile ────────────────────────────────────
+// spec/abnf/clauses/proof-scope.abnf v1.0.0 (prose:
+// spec/PROOF-SCOPE-CLAUSE-SPEC.adoc; policy: PROOF-POLICY §3; owner ruling
+// 2026-12-08). Checks only what the profile adds to the grammar; a deed with
+// no (proof-scope …) clause declares nothing. In this file for the same reason
+// as the egress profile.
+
+/** A profile violation, named by field (the AST carries no positions). */
+export class ProofScopeError extends LintError {
+  constructor(msg) {
+    super(msg, null);
+    this.name = "ProofScopeError";
+  }
+
+  toString() {
+    return this.msg;
+  }
+}
+
+// corpus-path in proof-scope.abnf: segments that never start with ".", each
+// followed by "/".
+const CORPUS_PATH = /^(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)+$/;
+
+/**
+ * Check the (proof-scope …) clause of deed source text. Returns
+ * { corpora, reason } (reason null when absent), or null when the deed has no
+ * clause; throws LintError on a grammar or profile violation.
+ */
+export function checkProofScope(text, filename = null) {
+  const [head, items] = validate(text, filename);
+  const isScope = (it) => it[0] === "clause" && it[1] === "proof-scope";
+  const nested = (list) => list.some((it) => it[0] === "clause" && it[2].some((c) => isScope(c) || nested([c])));
+  if (nested(items.filter((it) => !isScope(it)))) {
+    throw new ProofScopeError("(proof-scope …) may appear only at the top level of a repo deed, not inside another clause");
+  }
+  const clauses = items.filter(isScope);
+  if (clauses.length === 0) return null;
+  if (head !== "repo-deed") throw new ProofScopeError(`(proof-scope …) belongs in a repo-deed, not a ${head}`);
+  if (clauses.length > 1) throw new ProofScopeError("a repo deed carries at most one (proof-scope …) clause");
+
+  const seen = new Map();
+  for (const it of clauses[0][2]) {
+    if (it[0] !== "field") throw new ProofScopeError(`(proof-scope …) takes fields only, not a nested (${it[1]} …)`);
+    if (it[1] !== "corpora" && it[1] !== "reason") throw new ProofScopeError(`(proof-scope …) has no field :${it[1]}`);
+    if (seen.has(it[1])) throw new ProofScopeError(`(proof-scope …) repeats :${it[1]}`);
+    seen.set(it[1], it[2]);
+  }
+  if (!seen.has("corpora")) throw new ProofScopeError("(proof-scope …) is missing :corpora");
+
+  let reason = null;
+  if (seen.has("reason")) {
+    const r = seen.get("reason");
+    if (r[0] !== "string") throw new ProofScopeError(":reason must be a string");
+    reason = r[1];
+  }
+  const val = seen.get("corpora");
+  if (val[0] !== "list") throw new ProofScopeError(":corpora must be a list of strings");
+  const corpora = val[1].map((v) => {
+    if (v[0] !== "string") throw new ProofScopeError(`:corpora items must be strings, got ${v[0]}`);
+    return v[1];
+  });
+  if (corpora.length === 0) throw new ProofScopeError(":corpora must not be empty");
+  for (const p of corpora) {
+    if (!CORPUS_PATH.test(p)) {
+      throw new ProofScopeError(
+        `corpus path ${JSON.stringify(p)} is not a repository-relative directory ending in "/" (no leading "/", no segment starting with ".")`,
+      );
+    }
+  }
+  if (new Set(corpora).size !== corpora.length) throw new ProofScopeError(":corpora lists the same path twice");
+  for (const a of corpora) {
+    for (const b of corpora) {
+      if (a !== b && b.startsWith(a)) throw new ProofScopeError(`corpus path ${JSON.stringify(b)} lies inside ${JSON.stringify(a)}`);
+    }
+  }
+  return { corpora, reason };
+}
+
+/** valid/ must pass the proof-scope profile; invalid/ must fail it. Returns exit code. */
+function proofScopeFixtures(d) {
+  let bad = 0;
+  let seen = 0;
+  for (const [sub, expect] of [["valid", true], ["invalid", false]]) {
+    let names = [];
+    try {
+      names = readdirSync(join(d, sub)).filter((n) => n.endsWith(".deed")).sort();
+    } catch {
+      console.log(`FAIL ${join(d, sub)}: missing fixture directory`);
+      bad += 1;
+    }
+    for (const n of names) {
+      seen += 1;
+      const f = join(d, sub, n);
+      let got = true;
+      let err = "";
+      try {
+        checkProofScope(readFileSync(f, "utf8"), f);
+      } catch (e) {
+        if (!(e instanceof LintError)) throw e;
+        got = false;
+        err = e.message;
+      }
+      if (got !== expect) bad += 1;
+      console.log(`${got === expect ? "PASS " : "FAIL "}${f}` + (got === expect ? "" : `  (unexpected: ${err || "valid"})`));
+    }
+  }
+  if (seen === 0) {
+    console.log(`FAIL ${d}: no fixtures`);
+    bad += 1;
+  }
+  return bad ? 1 : 0;
+}
+
+/** --proof-scope FILE...: profile-check each file; returns exit code. */
+function proofScopeFiles(files) {
+  let bad = 0;
+  for (const f of files) {
+    try {
+      const r = checkProofScope(readFileSync(f, "utf8"), f);
+      const n = r === null ? 0 : r.corpora.length;
+      console.log(`OK   ${f} (${r === null ? "no (proof-scope …) clause" : `${n} corpus path${n === 1 ? "" : "s"}`})`);
+    } catch (e) {
+      if (!(e instanceof LintError)) throw e;
+      bad += 1;
+      console.log(`FAIL ${f}: ${e instanceof ProofScopeError ? e.message : e.toString()}`);
     }
   }
   return bad ? 1 : 0;
@@ -4372,6 +4504,16 @@ function main(argv) {
     console.log("EGRESS FIXTURES " + (rc === 0 ? "OK" : "FAILED"));
     return rc;
   }
+  if (argv.includes("--proof-scope-fixtures")) {
+    const d = argv[argv.indexOf("--proof-scope-fixtures") + 1];
+    if (d === undefined) {
+      console.log("--proof-scope-fixtures requires a DIR argument");
+      return 2;
+    }
+    const rc = proofScopeFixtures(d);
+    console.log("PROOF-SCOPE FIXTURES " + (rc === 0 ? "OK" : "FAILED"));
+    return rc;
+  }
   if (argv.includes("--anchor-fixtures")) {
     const d = argv[argv.indexOf("--anchor-fixtures") + 1];
     if (d === undefined) {
@@ -4687,6 +4829,14 @@ function main(argv) {
       return 2;
     }
     return anchorFiles(files, { template: argv.includes("--template") });
+  }
+  if (argv.includes("--proof-scope")) {
+    const files = argv.filter((a) => !a.startsWith("-"));
+    if (files.length === 0) {
+      console.log(DOC);
+      return 2;
+    }
+    return proofScopeFiles(files);
   }
   if (argv.includes("--egress")) {
     const files = argv.filter((a) => !a.startsWith("-"));

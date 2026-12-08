@@ -125,6 +125,32 @@ printf '#!/usr/bin/env bash\necho close-lock >> "%s"\nexit 0\n' "$d.log" > "$d/s
 if [ "$RC" -eq 0 ] && ran "$d" close-lock; then ok "a staged actions.lock that closes passes (control)"
 else ko "staged actions.lock that closes: wanted exit 0 after the check, got exit $RC"; fi
 
+# Exercise the real staged-file counter as well as the native dispatcher.
+d=$(fixture rename)
+git -C "$d" config diff.renames true
+seq 20 > "$d/a.sh"
+git -C "$d" add a.sh
+git -C "$d" -c user.name=Tester -c user.email=test@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm "base"
+git -C "$d" mv a.sh renamed.sh
+echo 'additional line' >> "$d/renamed.sh"
+git -C "$d" add renamed.sh
+cp "$SCRIPT_DIR/../../.githooks/validate-gitleaks.sh" "$d/.githooks/validate-gitleaks.sh"
+mkdir -p "$d/bin"
+cat > "$d/bin/gitleaks" <<'SCANNER'
+#!/usr/bin/env bash
+case "$*" in
+  'git --help') exit 0 ;;
+  'git --staged --verbose --redact') echo "scanned staged changes"; exit 0 ;;
+  *) exit 2 ;;
+esac
+SCANNER
+chmod +x "$d/bin/gitleaks"
+PATH="$d/bin:$PATH" run_hook "$d"
+if [[ "$(git -C "$d" diff --cached -M --name-status)" == R* ]] &&
+   [ "$RC" -eq 0 ] && grep -qF "scanned staged changes" <<<"$OUT"; then
+  ok "the staged scanner runs on a renamed file with edited content"
+else ko "expected a staged scan on the edited rename"; fi
+
 # Mutants: the suite, run against a modified copy of the hook, must fail.
 if [ -z "${PRE_COMMIT_MUTANT:-}" ]; then
   mutant() { # <label> <sed-expr>

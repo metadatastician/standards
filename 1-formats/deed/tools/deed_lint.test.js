@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { validate, blankComments, LintError, SELF_TEST_CASES, checkEgress, EgressError, checkAnchor, AnchorError, profileCOfBody, readMustfileChecks, MustfileError, readProofReceipt, ProofReceiptError, readCheckerImages, loadCheckerImages, CheckerImagesError, CHECKER_IMAGES_URL, checkContractiles, ContractilesError, contractilePaths, CONTRACTILE_VERBS, checkEdict, EdictError, verbOfFilename, checkVerbDescriptile, VerbDescriptileError, verbOfDescriptile, choraRepoUuid, rootChora, FIXTURE_TODAY, checkEcosystem, EcosystemError, ECOSYSTEM_RELATIONSHIPS, checkState, StateError, STATE_PHASES, MATURITY_LEVELS, checkRsrScorecard, RsrScorecardError, RSR_TIERS, RSR_VERDICTS, checkMeta, MetaError, META_PROJECT_TYPES, ADR_STATUSES, checkAgentic, AgenticError, J19_SETTINGS, checkNeurosym, NeurosymError, SCAN_DEPTHS, REPORT_FORMATS, checkRsrProfile, RsrProfileError, checkChoraLanguage, ChoraLanguageError, CHORA_LANGUAGE_SPEC, checkChoraClade, ChoraCladeError, readCladeRegistry, RSR_PROFILE_FIELDS, layoutPathFault } from "./deed_lint.js";
+import { validate, blankComments, LintError, SELF_TEST_CASES, checkEgress, EgressError, checkProofScope, ProofScopeError, checkAnchor, AnchorError, profileCOfBody, readMustfileChecks, MustfileError, readProofReceipt, ProofReceiptError, readCheckerImages, loadCheckerImages, CheckerImagesError, CHECKER_IMAGES_URL, checkContractiles, ContractilesError, contractilePaths, CONTRACTILE_VERBS, checkEdict, EdictError, verbOfFilename, checkVerbDescriptile, VerbDescriptileError, verbOfDescriptile, choraRepoUuid, rootChora, FIXTURE_TODAY, checkEcosystem, EcosystemError, ECOSYSTEM_RELATIONSHIPS, checkState, StateError, STATE_PHASES, MATURITY_LEVELS, checkRsrScorecard, RsrScorecardError, RSR_TIERS, RSR_VERDICTS, checkMeta, MetaError, META_PROJECT_TYPES, ADR_STATUSES, checkAgentic, AgenticError, J19_SETTINGS, checkNeurosym, NeurosymError, SCAN_DEPTHS, REPORT_FORMATS, checkRsrProfile, RsrProfileError, checkChoraLanguage, ChoraLanguageError, CHORA_LANGUAGE_SPEC, checkChoraClade, ChoraCladeError, readCladeRegistry, RSR_PROFILE_FIELDS, layoutPathFault } from "./deed_lint.js";
 import { generateContractileRegistry as generateRegistry } from "./deed_lint.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -926,6 +926,110 @@ describe("CLI --egress", () => {
     const r = cli("--egress-fixtures", FIX_EGRESS);
     expect(r.code).toBe(0);
     expect(r.out).toContain("EGRESS FIXTURES OK");
+  });
+});
+
+// ─── (proof-scope …) clause profile (PROOF-POLICY §3) ──────────────────
+
+const FIX_PROOF_SCOPE = join(FIX, "proof-scope");
+const proofScopeDeeds = (sub) => readdirSync(join(FIX_PROOF_SCOPE, sub)).filter((n) => n.endsWith(".deed")).sort();
+
+// Each invalid fixture names the one rule it breaks; the message pins it, so a
+// fixture that starts failing for a different reason is caught.
+const PROOF_SCOPE_WHY = {
+  "absolute_chora.deed": "is not a repository-relative directory",
+  "corpora-string_chora.deed": ":corpora must be a list of strings",
+  "corpora-symbol-item_chora.deed": ":corpora items must be strings",
+  "corpora-twice_chora.deed": "repeats :corpora",
+  "dot-segment_chora.deed": "is not a repository-relative directory",
+  "dotdot_chora.deed": "is not a repository-relative directory",
+  "double-slash_chora.deed": "is not a repository-relative directory",
+  "duplicate_chora.deed": "lists the same path twice",
+  "empty-list_chora.deed": ":corpora must not be empty",
+  "hidden-dir_chora.deed": "is not a repository-relative directory",
+  "missing-corpora_chora.deed": "is missing :corpora",
+  "nested-clause-inside_chora.deed": "takes fields only",
+  "nested-in-other_chora.deed": "only at the top level",
+  "nested-path_chora.deed": "lies inside",
+  "no-trailing-slash_chora.deed": "is not a repository-relative directory",
+  "reason-symbol_chora.deed": ":reason must be a string",
+  "reason-twice_chora.deed": "repeats :reason",
+  "two-clauses_chora.deed": "at most one (proof-scope …) clause",
+  "unknown-field_chora.deed": "has no field :exclude",
+};
+
+describe("proof-scope fixtures", () => {
+  for (const n of proofScopeDeeds("valid")) {
+    test(`valid/${n} passes`, () => {
+      const f = join(FIX_PROOF_SCOPE, "valid", n);
+      expect(() => checkProofScope(readFileSync(f, "utf8"), f)).not.toThrow();
+    });
+  }
+  test("every invalid fixture has a pinned reason", () => {
+    expect(proofScopeDeeds("invalid")).toEqual(Object.keys(PROOF_SCOPE_WHY).sort());
+  });
+  for (const n of proofScopeDeeds("invalid")) {
+    // Every invalid fixture is a grammatical deed: it must fail on the
+    // profile, never on deed.abnf, or it tests the wrong layer.
+    test(`invalid/${n} is a valid deed but fails the profile`, () => {
+      const f = join(FIX_PROOF_SCOPE, "invalid", n);
+      const src = readFileSync(f, "utf8");
+      expect(() => validate(src, f)).not.toThrow();
+      expect(() => checkProofScope(src, f)).toThrow(ProofScopeError);
+      expect(() => checkProofScope(src, f)).toThrow(PROOF_SCOPE_WHY[n]);
+    });
+  }
+});
+
+describe("checkProofScope result", () => {
+  test("returns the declared corpora and reason", () => {
+    const f = join(FIX_PROOF_SCOPE, "valid", "with-reason_chora.deed");
+    expect(checkProofScope(readFileSync(f, "utf8"), f)).toEqual({
+      corpora: ["proofs/", "tests/fixtures/provers/", "corpus_2.v1/"],
+      reason: "per-prover test corpora (PROOF-POLICY §3)",
+    });
+  });
+  test("a reason is optional", () => {
+    const f = join(FIX_PROOF_SCOPE, "valid", "one-corpus_chora.deed");
+    expect(checkProofScope(readFileSync(f, "utf8"), f)).toEqual({ corpora: ["proofs/"], reason: null });
+  });
+  test("a deed without the clause declares nothing", () => {
+    const f = join(FIX_PROOF_SCOPE, "valid", "no-proof-scope_chora.deed");
+    expect(checkProofScope(readFileSync(f, "utf8"), f)).toBeNull();
+  });
+  test("the clause is refused outside a repo-deed", () => {
+    const src = ';; SPDX-License-Identifier: MPL-2.0\n(praxis-deed :schema-version "1.0.0" (proof-scope :corpora ("proofs/")))\n';
+    expect(() => checkProofScope(src, "tool_praxis.deed")).toThrow("belongs in a repo-deed");
+  });
+});
+
+describe("CLI --proof-scope", () => {
+  test("counts the declared corpus paths of a valid deed", () => {
+    const p = join(FIX_PROOF_SCOPE, "valid", "with-reason_chora.deed");
+    const r = cli("--proof-scope", p);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`OK   ${p} (3 corpus paths)`);
+  });
+  test("a profile violation exits nonzero and names the rule", () => {
+    const p = join(FIX_PROOF_SCOPE, "invalid", "nested-path_chora.deed");
+    const r = cli("--proof-scope", p);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(`FAIL ${p}: corpus path "proofs/coq/" lies inside "proofs/"`);
+  });
+  test("--proof-scope-fixtures passes on the proof-scope corpus", () => {
+    const r = cli("--proof-scope-fixtures", FIX_PROOF_SCOPE);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("PROOF-SCOPE FIXTURES OK");
+  });
+  test("--proof-scope-fixtures fails on a directory with no fixtures", () => {
+    const d = mkdtempSync(join(tmpdir(), "proof-scope-empty-"));
+    try {
+      const r = cli("--proof-scope-fixtures", d);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain("PROOF-SCOPE FIXTURES FAILED");
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
   });
 });
 
