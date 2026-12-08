@@ -7,8 +7,9 @@
 # arithmetic), the same ids as scripts/uuid-v8.js when bun is present, and ids
 # that check-uuid-v8.sh --strict accepts.
 #
-# Lives below scripts/tests/ so run-shell-test-suite.sh (maxdepth 1) does not
-# discover it; deed-conformance.yml runs it next to the bun generator test.
+# Lives below scripts/tests/, so run-shell-test-suite.sh (maxdepth 1) does not
+# discover it; its DEDICATED_TESTS entry names deed-conformance.yml, which runs
+# it next to the bun generator test, and fails the suite if that run is lost.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 MANIFEST="$ROOT/tools/uuid-v8/Cargo.toml"
