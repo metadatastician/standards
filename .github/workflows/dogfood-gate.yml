@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: MPL-2.0
+name: Standards RSR scorecard
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: rsr-scorecard-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  assess:
+    name: Produce the standards RSR scorecard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: standards
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: hyperpolymath/hypatia
+          ref: 131ae51821d00ed49587bc877538dbbbbed8f7b7
+          path: hypatia
+          persist-credentials: false
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: '1.19.4'
+          otp-version: '27.3.4.19'
+      - name: Assess the checkout and preserve all criterion verdicts
+        working-directory: hypatia
+        run: |
+          set -euo pipefail
+          mix deps.get
+          mix compile
+          mix hypatia.rsr_score ../standards \
+            --ssot ../standards/0-canon/rsr/rsr-criteria-v2.a2ml \
+            --openssf-repository metadatastician/standards \
+            --source-commit "$(git -C ../standards rev-parse HEAD)" --write
+          {
+            echo '### Standards conformance assessment'
+            echo '~~~'
+            cat ../standards/.machine_readable/scorecards/rsr-scorecard_praxis.deed
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
