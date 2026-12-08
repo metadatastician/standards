@@ -36,6 +36,7 @@
 #   --spine DIR   path to a cloned rsr-template-repo
 #   --base REF    the ref to diff against for assertion 2 (default: origin/main)
 #   --strict      promote assertions 3/4/5 from SKIP to FAIL
+#   --print-status  print the canon status for CI runtime selection and exit
 #
 # EXIT
 #   0  all enabled assertions passed
@@ -53,6 +54,7 @@ CANON="."
 SPINE=""
 BASE_REF="origin/main"
 STRICT=0
+PRINT_STATUS=0
 FAILED=0
 PASSED=0
 SKIPPED=0
@@ -64,6 +66,7 @@ while [ $# -gt 0 ]; do
     --spine)  SPINE="$2";    shift 2 ;;
     --base)   BASE_REF="$2"; shift 2 ;;
     --strict) STRICT=1;      shift ;;
+    --print-status) PRINT_STATUS=1; shift ;;
     -h|--help) sed -n '2,40p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -132,6 +135,11 @@ toml_get() {
     END { if (v != "") print v }
   ' "$LOCK"
 }
+
+if [ "$PRINT_STATUS" -eq 1 ]; then
+  toml_get canon status
+  exit $?
+fi
 
 # The artefact records are inline tables that may SPAN LINES, e.g.
 #

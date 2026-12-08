@@ -107,8 +107,8 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse --verify "$BASE_REF^{commit}" >/dev/null
-          if ! git diff --quiet "$BASE_REF"...HEAD -- canon.lock &&
-             grep -Eq '^status[[:space:]]*=[[:space:]]*"stable"([[:space:]]*(#.*)?)$' canon.lock; then
+          status=$(bash scripts/check-canon-lockstep.sh --print-status)
+          if ! git diff --quiet "$BASE_REF"...HEAD -- canon.lock && [[ "$status" == stable ]]; then
             echo 'stable=true' >> "$GITHUB_OUTPUT"
           fi
 
