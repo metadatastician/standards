@@ -105,9 +105,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends ripgrep
 
       # scripts/tests/check-ijson-jcs-test.sh needs the real tool; it exits 2
-      # without it. Same pin as ijson-jcs.yml (JSON-POLICY §3).
+      # without it, or with one too old to have `gate`. Same pin as ijson-jcs.yml
+      # (JSON-POLICY §3). governance-reusable.yml and k9-conformance.yml keep an
+      # older pin on purpose: they only run `ijson-jcs canon` for estate callers.
       - name: Install ijson-jcs
-        run: cargo install --git https://github.com/hyperpolymath/ijson-jcs --rev e53abd0b6797b03cd2eb468dd163d6751e4e44e8 --locked ijson-jcs
+        run: cargo install --git https://github.com/hyperpolymath/ijson-jcs --rev d8325c4c9650fffd248b7a97d532d5990c9ba86f --locked ijson-jcs
 
       # scripts/tests/js-runtimes-test.sh needs all three runtimes; it exits 2
       # without them. Same pins as js-runtimes-reusable.yml (keep in step).
@@ -318,9 +320,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends ripgrep
 
       # scripts/tests/check-ijson-jcs-test.sh needs the real tool; it exits 2
-      # without it. Same pin as ijson-jcs.yml (JSON-POLICY §3).
+      # without it, or with one too old to have `gate`. Same pin as ijson-jcs.yml
+      # (JSON-POLICY §3). governance-reusable.yml and k9-conformance.yml keep an
+      # older pin on purpose: they only run `ijson-jcs canon` for estate callers.
       - name: Install ijson-jcs
-        run: cargo install --git https://github.com/hyperpolymath/ijson-jcs --rev e53abd0b6797b03cd2eb468dd163d6751e4e44e8 --locked ijson-jcs
+        run: cargo install --git https://github.com/hyperpolymath/ijson-jcs --rev d8325c4c9650fffd248b7a97d532d5990c9ba86f --locked ijson-jcs
 
       # scripts/tests/js-runtimes-test.sh needs all three runtimes; it exits 2
       # without them. Same pins as js-runtimes-reusable.yml (keep in step).

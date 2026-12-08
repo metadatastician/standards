@@ -50,7 +50,26 @@ Every `.json` file the estate authors is
 
 The tool is `hyperpolymath/ijson-jcs`:
 `ijson-jcs check FILE` (exit 0 canonical, 1 not canonical, 2 invalid),
-`ijson-jcs fix FILE` (rewrites in place), `ijson-jcs canon` (stdin to stdout).
+`ijson-jcs fix FILE` (rewrites in place), `ijson-jcs canon` (stdin to stdout),
+`ijson-jcs check-jsonl FILE` and `fix-jsonl FILE` for JSON Lines, and
+`ijson-jcs gate [--enforce] [PATH...]`, the gate of §3.
+
+*An integer beyond ±(2^53−1) is invalid* (owner ruling 2026-12-08). Beyond
+that range binary64 cannot hold every integer, so a value's digits may not
+survive. The gate must class such an integer INVALID, and `fix` must refuse it
+rather than round it, because rounding changes the data. A value that needs such an
+integer carries it as a decimal string.
+
+*Not yet enforced.* Since ijson-jcs#60 the tool reads numbers as binary64. At
+the pinned commit the gate classes an integer beyond the range by whether
+binary64 holds it exactly:
+
+* *Exactly representable* (2^53, 2^53+2, 10^20): CANONICAL. Such an integer
+  passes `--enforce`.
+* *Not exactly representable* (2^53+1): NOT CANONICAL, and `fix` installs the
+  rounded value.
+
+Until hyperpolymath/ijson-jcs#83 lands, the gate does not enforce this rule.
 
 *File extensions do not change.* There is no `.ijson` or `.ijsonl`; the rule is
 about content (D306).
@@ -61,8 +80,8 @@ about content (D306).
 gate (§3).*
 
 A `.jsonl` file is a sequence of J-1 records, one per line, each followed by a
-line feed. No blank lines. `ijson-jcs` reads whole documents only, so the gate
-checks each line with `ijson-jcs canon`.
+line feed. No blank lines. The gate reads every record of a file in one pass
+(`ijson-jcs check-jsonl`, and `ijson-jcs gate` for a whole tree).
 
 == 2a. Rule J-3: money is a currency-coded decimal string
 
@@ -98,17 +117,23 @@ carry positive and negative test vectors for the amount grammar.
 == 3. The gate
 
 `scripts/check-ijson-jcs.sh [--enforce] [PATH...]`, run by
-`.github/workflows/ijson-jcs.yml` on every push and pull request.
+`.github/workflows/ijson-jcs.yml` on every push and pull request. The script
+runs `ijson-jcs gate` (hyperpolymath/ijson-jcs#81), one process for the whole
+scan, and holds its exit codes to 0, 1 and 2. Another repository needs only the
+`ijson-jcs` binary, not a copy of the script. The workflows pin the commit they
+build. A pin too old to have `gate` exits 2; it never reports a pass.
 
 * *Default, report-only.* Lists every non-canonical or invalid file and a
   summary, emits one `::notice`, exits 0.
 * `--enforce` exits 1 on any finding. It exists for repositories that have
   finished converting, and for the test.
-* Exit 2 means the check could not run (tool or path missing). A gate that
-  cannot look does not report a pass.
+* Exit 2 means the check could not run (tool, `gate` or path missing, a
+  directory it cannot list, a crash). A gate that cannot look does not report
+  a pass.
 * `scripts/tests/check-ijson-jcs-test.sh` proves the gate can fail: planted
-  canonical, non-canonical and invalid files of both kinds, plus the carve-out.
-  The workflow runs it before the scan.
+  canonical, non-canonical and invalid files of both kinds, plus the carve-out,
+  one process per scan, and exit 2 for a crashing binary or one without
+  `gate`. The workflow runs it before the scan.
 
 Making the gate blocking here, or adding it to the estate's reusable gates, is
 a separate owner decision. It should follow conversion, not precede it.
@@ -182,4 +207,18 @@ would differ from another JCS implementation's.
 | J-3 added
 | Money as currency-coded decimal strings, parsed into micro-units (owner
   ruling 2026-12-01).
+
+| 2026-12-08
+| Gate is `ijson-jcs gate`
+| §3: the script runs `ijson-jcs gate` (owner ruling 2026-12-08, by selector),
+  pinned at `d8325c4c`. #1777 had made the script call `check-jsonl`, which the
+  old pin lacked, so every `.jsonl` read INVALID. §2 no longer describes the
+  per-line `canon` loop.
+
+| 2026-12-08
+| Integers past 2^53
+| §1: an integer beyond ±(2^53−1) is INVALID and `fix` refuses it (owner
+  ruling 2026-12-08, by selector). Not yet enforced: since #60 ijson-jcs
+  passes such an integer when binary64 holds it exactly and rounds it
+  otherwise; hyperpolymath/ijson-jcs#83 tracks that.
 |===

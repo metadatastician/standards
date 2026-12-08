@@ -83,23 +83,42 @@ expect 1 "a .jsonl record holding a NUL byte fails --enforce" --enforce
 names "INVALID t/a.jsonl" "the NUL record is invalid (bash used to drop it silently)"
 fresh; for i in $(seq 1 300); do printf '{"n":%s}\n' "$i"; done > "$WORK/t/a.jsonl"
 expect 0 "a 300-record canonical .jsonl passes --enforce" --enforce
-# One serializer process per .jsonl file, however many records it holds.
+# 2^53+1 does not survive binary64: ijson-jcs classed it INVALID before
+# ijson-jcs#60 and NOT CANONICAL after, and it must never pass. JSON-POLICY J-1
+# also rules out integers beyond the range that binary64 holds exactly (2^53),
+# but the pinned gate passes those; that waits on ijson-jcs#83, and this test
+# will check it once that lands.
+fresh; printf '{"n":9007199254740993}\n' > "$WORK/t/a.json"; printf '{"n":9007199254740993}\n' > "$WORK/t/a.jsonl"
+expect 1 "2^53+1, which binary64 rounds, fails --enforce in .json and .jsonl" --enforce
+names "0 canonical" "neither file is counted canonical"
+
+echo "one process, fail closed"
+# The whole scan is one ijson-jcs process, however many files and records.
+fresh; mkdir -p "$WORK/t/sub"
+for i in 1 2 3; do printf '{"a":%s}\n' "$i" > "$WORK/t/f$i.json"; done
+for i in $(seq 1 50); do printf '{"n":%s}\n' "$i"; done > "$WORK/t/sub/a.jsonl"
+cp "$WORK/t/sub/a.jsonl" "$WORK/t/sub/b.jsonl"
 printf '#!/usr/bin/env bash\necho x >>"$COUNT_FILE"\nexec "$REAL_IJSON_JCS" "$@"\n' > "$WORK/counting-ijson-jcs"
 chmod +x "$WORK/counting-ijson-jcs"
 : > "$WORK/count"
 got=0; (cd "$WORK" && COUNT_FILE="$WORK/count" REAL_IJSON_JCS="$IJSON_JCS" IJSON_JCS="$WORK/counting-ijson-jcs" "$SCRIPT" --enforce t) >"$WORK/out" 2>&1 || got=$?
-if [ "$got" = 0 ] && [ "$(wc -l <"$WORK/count" | tr -d ' ')" = 1 ]; then
-  pass=$((pass+1)); echo "  ok    a 300-record .jsonl costs exactly one serializer process"
-else fail=$((fail+1)); echo "  FAIL  a 300-record .jsonl costs exactly one serializer process (exit $got, $(wc -l <"$WORK/count") calls)"; fi
-# Fail closed: a serializer that crashes must never read as a pass.
+if [ "$got" = 0 ] && [ "$(wc -l <"$WORK/count" | tr -d ' ')" = 1 ] && grep -qF "5 file(s) checked, 5 canonical" "$WORK/out"; then
+  pass=$((pass+1)); echo "  ok    a 5-file tree with 100 records costs exactly one ijson-jcs process"
+else fail=$((fail+1)); echo "  FAIL  a 5-file tree with 100 records costs exactly one ijson-jcs process (exit $got, $(wc -l <"$WORK/count") calls)"; sed 's/^/        /' "$WORK/out"; fi
+# A crashing ijson-jcs must never read as a pass, nor as a mere finding.
 printf '#!/usr/bin/env bash\nkill -SEGV $$\n' > "$WORK/crashing-ijson-jcs"
-chmod +x "$WORK/crashing-ijson-jcs"
-for kind in a.jsonl a.json; do
-  fresh; printf '{"a":1}\n' > "$WORK/t/$kind"
-  got=0; (cd "$WORK" && IJSON_JCS="$WORK/crashing-ijson-jcs" "$SCRIPT" --enforce t) >"$WORK/out" 2>&1 || got=$?
-  if [ "$got" = 1 ] && grep -qF "INVALID t/$kind" "$WORK/out"; then
-    pass=$((pass+1)); echo "  ok    a crashing serializer fails --enforce on $kind"
-  else fail=$((fail+1)); echo "  FAIL  a crashing serializer fails --enforce on $kind (exit $got)"; sed 's/^/        /' "$WORK/out"; fi
+# An ijson-jcs from before `gate` (as standards pinned until this script used it).
+printf '#!/usr/bin/env bash\necho "ijson-jcs: unknown command" >&2\nexit 2\n' > "$WORK/old-ijson-jcs"
+chmod +x "$WORK/crashing-ijson-jcs" "$WORK/old-ijson-jcs"
+fresh; printf '{"a":1}\n' > "$WORK/t/a.json"; printf '{"a":1}\n' > "$WORK/t/a.jsonl"
+for stub in crashing old; do
+  for mode in --enforce report-only; do
+    got=0
+    if [ "$mode" = --enforce ]; then (cd "$WORK" && IJSON_JCS="$WORK/$stub-ijson-jcs" "$SCRIPT" --enforce t) >"$WORK/out" 2>&1 || got=$?
+    else (cd "$WORK" && IJSON_JCS="$WORK/$stub-ijson-jcs" "$SCRIPT" t) >"$WORK/out" 2>&1 || got=$?; fi
+    if [ "$got" = 2 ]; then pass=$((pass+1)); echo "  ok    a $stub ijson-jcs exits 2 ($mode)"
+    else fail=$((fail+1)); echo "  FAIL  a $stub ijson-jcs exits 2 ($mode, got $got)"; sed 's/^/        /' "$WORK/out"; fi
+  done
 done
 
 echo "scope"
