@@ -852,6 +852,32 @@ for (let k = 0; k < opts.cases; k++) {
   variants.push(t);
 }
 
+// The praxis deed profile (clauses/praxis.abnf): the (tooling ...) clause and its typed refusals.
+// SEMANTIC checks (stale path, wrong extension, :schema-version once) are not the grammar's.
+{
+  const p = (body) => `(praxis-deed :schema-version "1.0.0" ${body})`;
+  const set = (paths, check) => `(set :paths (${paths}) :check ${check})`;
+  const accepts = {
+    "tooling, one shell set": p(`(tooling ${set('"scripts/*.sh"', '"shell"')})`),
+    "tooling, shell and js sets, a ** glob": p(`(tooling ${set('"scripts/*.sh" "tests/**/*.sh"', '"shell"')} ${set('"tools/*.mjs"', '"js"')})`),
+    "tooling beside workspaces": p(`(workspaces (workspace :path "crates/x" :archetype "tool")) (tooling ${set('"a.sh"', '"shell"')})`),
+    "empty tooling clause": p("(tooling)"),
+  };
+  const refuses = {
+    "unknown :check value": p(`(tooling ${set('"a.sh"', '"python"')})`),
+    "empty :check value": p(`(tooling ${set('"a.sh"', '""')})`),
+    "empty :paths list": p(`(tooling ${set("", '"shell"')})`),
+    "set missing :check": p(`(tooling (set :paths ("a.sh")))`),
+    "set missing :paths": p(`(tooling (set :check "shell"))`),
+    "bare-symbol :check": p(`(tooling (set :paths ("a.sh") :check shell))`),
+    "unquoted glob": p(`(tooling (set :paths (a.sh) :check "shell"))`),
+    "glob with a space": p(`(tooling ${set('"a b.sh"', '"shell"')})`),
+    "unknown member of tooling": p(`(tooling (script :paths ("a.sh") :check "shell"))`),
+  };
+  for (const [n, t] of Object.entries(accepts)) if (!grammarAccepts(grammar, "praxis-form", t)) fail("praxis.abnf refuses a valid praxis deed", n);
+  for (const [n, t] of Object.entries(refuses)) if (grammarAccepts(grammar, "praxis-form", t)) fail("praxis.abnf accepts a praxis deed it must refuse", n);
+}
+
 let accepted = 0;
 const lenient = [];
 const strict = [];
