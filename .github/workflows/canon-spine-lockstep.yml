@@ -119,12 +119,12 @@ jobs:
           elixir-version: '1.19.4'
           otp-version: '27.3.4.19'
 
-      - name: Check out the spine's vetted oracle
+      - name: Check out the oracle that reads the canon's deed profile
         if: steps.publication.outputs.stable == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: hyperpolymath/hypatia
-          ref: 6693f9aed8e4383f78a3d01b600b32663bf7a45c
+          ref: 517f5c0ce15163da1bac5976787c9f95165d0053
           path: hypatia
           persist-credentials: false
 
