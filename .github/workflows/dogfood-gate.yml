@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: hyperpolymath/hypatia
-          ref: 377473d1d7e25f5dbe20c18820e9798dc446a29e
+          ref: 131ae51821d00ed49587bc877538dbbbbed8f7b7
           path: hypatia
           persist-credentials: false
       - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
@@ -39,6 +39,7 @@ jobs:
           mix compile
           mix hypatia.rsr_score ../standards \
             --ssot ../standards/0-canon/rsr/rsr-criteria-v2.a2ml \
+            --openssf-repository metadatastician/standards \
             --source-commit "$(git -C ../standards rev-parse HEAD)" --write
           {
             echo '### Standards conformance assessment'
