@@ -1,0 +1,3 @@
+;; SPDX-License-Identifier: MPL-2.0
+(repo-deed :schema-version "1.0.0" :canonical-name "x" :repo-uuid #u8"gv-clade-index:github.com/o/x" :beholding-chora #u8"chora:estate/github.com/o"
+  (proof-scope :corpora ("proofs")))

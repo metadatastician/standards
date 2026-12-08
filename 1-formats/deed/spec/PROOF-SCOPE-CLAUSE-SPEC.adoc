@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// Copyright (c) 2026 Jonathan D.A. Jewell
+= The `(proof-scope …)` clause of a repo deed
+:version: 1.0.0
+:status: PROPOSED (owner ruling 2026-12-08)
+:toc: preamble
+
+A repo deed (`<repo>_chora.deed`) may carry one `(proof-scope …)` clause. It
+names the trees in the repository that are prover corpora: material that
+exists to exercise provers, not proof obligations of the repository.
+
+*Normative grammar:* link:./abnf/clauses/proof-scope.abnf[abnf/clauses/proof-scope.abnf]
+v1.0.0, a profile of `deed.abnf`. Every clause it accepts is already a
+`clause` of `deed.abnf`, so the deed grammar does not change. *Check:*
+`bun 1-formats/deed/tools/deed_lint.js --proof-scope FILE.deed`. *Policy:*
+link:../../../3-practice/PROOF-POLICY.adoc[PROOF-POLICY] §3.
+
+== Why a deed clause
+
+PROOF-POLICY §3 says that corpora that exist to exercise provers are not
+obligations, and names echidna's `proofs/<prover>/` trees as the example. A
+census that counts a repository's proof files, such as the one in
+`hyperpolymath/mathesis`, needs to know which trees those are. Guessing from
+directory names fails: a `tests/`, `fixtures/` or `corpus/` rule cannot see
+that echidna's `proofs/` is a corpus, and a list kept by the census would hold
+a fact about the repository outside it.
+
+Which trees are corpora is a fact about the repository, so the repository
+states it, in its deed (owner ruling 2026-12-08). The census reads the
+declaration and does not judge it.
+
+== Shape
+
+[source]
+----
+(proof-scope
+  :corpora ("proofs/")
+  :reason "per-prover test corpora for the dispatch pipeline (PROOF-POLICY §3)")
+----
+
+`:corpora`:: Required, exactly once. A non-empty list of repository-relative
+directories, each written with a final `/`. Every file whose
+repository-relative path starts with a listed directory is corpus material.
+A path has no leading `/`, no `.` or `..` segment and no hidden directory (a
+segment never starts with `.`). No path appears twice, and none is a prefix
+of another: each tree has one spelling.
+`:reason`:: Optional, at most once. A string saying why these trees are
+corpora. Informative.
+
+No other field and no nested clause is allowed. The clause appears at most
+once, at the top level of a `repo-deed`. A clause written anywhere deeper
+would declare nothing to a consumer reading the top level, so the profile
+refuses it.
+
+A deed without the clause declares nothing. A consumer then falls back to
+its own rules; the absence is not a statement that the repository has no
+corpus.
+
+== What it does not do
+
+* It does not move an obligation out of policy. A file under a declared
+  corpus that carries a real obligation is a mis-declaration: the
+  repository's proof-status file still governs, and a reviewer fixes the
+  deed.
+* It does not grade anything. Proof Witness Grades come from receipts
+  (PROOF-POLICY §8), never from a deed field.
+* It is not an ignore list for scanners. It speaks to proof accounting
+  only.
+
+== Conformance
+
+`deed_lint.js --proof-scope FILE...` checks each file against this profile.
+`deed_lint.js --proof-scope-fixtures DIR` checks that `DIR/valid` passes and
+`DIR/invalid` fails. Every invalid fixture is a grammatical deed that fails
+only the profile; `deed_lint.test.js` asserts both. The exported
+`checkProofScope(text, filename)` returns `{ corpora, reason }`, or `null` for
+a deed without the clause.

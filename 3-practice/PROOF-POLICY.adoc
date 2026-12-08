@@ -420,7 +420,12 @@ and Ada proofs remain with SPARK. Preserve their checked evidence rather
 than moving it into a parallel Idris2 model.
 * Corpora that exist to exercise provers are not obligations. echidna's
 `proofs/<prover>/` trees and similar fixtures are test material for a
-multi-prover system and are outside this policy.
+multi-prover system and are outside this policy. A repository declares
+which trees those are in the `(proof-scope :corpora (…))` clause of its
+chora deed (`1-formats/deed/spec/PROOF-SCOPE-CLAUSE-SPEC.adoc`; owner
+ruling 2026-12-08), so that a proof census reads the fact from its home
+instead of guessing it. The declaration grades nothing, and a file under a
+declared corpus that carries a real obligation is a mis-declaration.
 
 == 4. Exceptions
 
