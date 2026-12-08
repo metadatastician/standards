@@ -56,8 +56,8 @@ The tool is `hyperpolymath/ijson-jcs`:
 
 *An integer beyond ±(2^53−1) is invalid* (owner ruling 2026-12-08). Beyond
 that range binary64 cannot hold every integer, so a value's digits may not
-survive. The gate classes such an integer INVALID, and `fix` refuses it rather
-than round it, because rounding changes the data. A value that needs such an
+survive. The gate must class such an integer INVALID, and `fix` must refuse it
+rather than round it, because rounding changes the data. A value that needs such an
 integer carries it as a decimal string.
 
 *Not yet enforced.* Since ijson-jcs#60 the tool reads numbers as binary64. At
