@@ -83,11 +83,13 @@ expect 1 "a .jsonl record holding a NUL byte fails --enforce" --enforce
 names "INVALID t/a.jsonl" "the NUL record is invalid (bash used to drop it silently)"
 fresh; for i in $(seq 1 300); do printf '{"n":%s}\n' "$i"; done > "$WORK/t/a.jsonl"
 expect 0 "a 300-record canonical .jsonl passes --enforce" --enforce
-# Past +/-(2^53-1) an integer cannot round-trip through binary64. ijson-jcs
-# classed it INVALID before ijson-jcs#60 and NOT CANONICAL after; either way it
-# must never pass.
+# 2^53+1 does not survive binary64: ijson-jcs classed it INVALID before
+# ijson-jcs#60 and NOT CANONICAL after, and it must never pass. JSON-POLICY J-1
+# also rules out integers beyond the range that binary64 holds exactly (2^53),
+# but the pinned gate passes those; that waits on ijson-jcs#83, and this test
+# will check it once that lands.
 fresh; printf '{"n":9007199254740993}\n' > "$WORK/t/a.json"; printf '{"n":9007199254740993}\n' > "$WORK/t/a.jsonl"
-expect 1 "an integer beyond 2^53 fails --enforce, in .json and .jsonl" --enforce
+expect 1 "2^53+1, which binary64 rounds, fails --enforce in .json and .jsonl" --enforce
 names "0 canonical" "neither file is counted canonical"
 
 echo "one process, fail closed"
