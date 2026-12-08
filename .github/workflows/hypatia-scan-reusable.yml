@@ -134,12 +134,14 @@ on:
         value: ${{ jobs.scan.outputs.advisory }}
 
 permissions:
-  actions: read
   contents: read
-  security-events: write
 
 jobs:
   scan:
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
     name: Hypatia Neurosymbolic Analysis
     runs-on: ubuntu-latest
     # 30 + 10 + 5: the panic-attack build is capped at 10 minutes and its scan
