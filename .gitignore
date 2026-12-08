@@ -97,11 +97,7 @@ htmlcov/
 1-formats/sub-specs/inline-annotations/extractor/target/
 2-protocols/k9-coordination/tools/k9-init/target/
 hooks/playbook-to-recipe/target/
-1-formats/sub-specs/inline-annotations/extractor/Cargo.lock
-2-protocols/k9-coordination/tools/k9-init/Cargo.lock
-hooks/playbook-to-recipe/Cargo.lock
 .verisimdb/ecosystem-ingest/target/
-.verisimdb/ecosystem-ingest/Cargo.lock
 
 # Backup/scratch files (never commit)
 *.backup
