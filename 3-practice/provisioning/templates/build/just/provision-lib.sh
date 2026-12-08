@@ -20,11 +20,26 @@
 #          system-deps <adoc|ai>
 #   predicates (print why and exit 1, or exit 0 silently):
 #          guix-stub FILE, mise-lock-gaps, mise-banned
+#   readers (DECLARATIONS: read through canon's deed parser, never grep; fail closed):
+#            workspaces            print declared sub-workspaces, `<path><TAB><archetype>` per line
+#            deed-get KEY          print the string value of top-level :KEY ("" when absent)
+#            Both run `bun deed_lint.js --ast-json` on the praxis deed (deed.abnf v2.0.0: comments are
+#            separators). Linter: $DEED_LINT, else $STANDARDS_DIR/1-formats/deed/tools/deed_lint.js
+#            (STANDARDS_DIR default: ../standards beside the repository). Exit 3: bun or the linter is
+#            unavailable | 4: the deed is missing or does not parse | 5: the AST lacks the expected
+#            shape. No fallback to grep: a caller that grants anything from a declaration must stop.
+#            The informational `deed` reads (verb overrides, the displayed archetype) are grep-based and
+#            must never be used to grant an exemption.
+#   result line: every contract verb (lang-run) ends with one machine line on stderr,
+#            `PROVISION-RESULT verb=<v> outcome=<ran|na|override> langs=<a,b> archetype=<x>`,
+#            exit status unchanged. Policy reads that line, never the prose. `version` says
+#            `result-protocol: 1` when the engine emits it.
+#   PROVISION_ROOT=<dir> runs detection, the deed read and the verb in <dir> (a workspace).
 #
 # Exit: 0 ok | 1 a FAIL was found / a step failed | 2 usage error
 set -uo pipefail
 
-PROVISION_LIB_VERSION="0.6.0"
+PROVISION_LIB_VERSION="0.7.0"
 LIB_DIR=$(cd -- "${BASH_SOURCE[0]%/*}" 2>/dev/null && pwd)
 STANDARD_DEED="${PROVISION_STANDARD_DEED:-$LIB_DIR/../../../provisioning-standard_praxis.deed}"
 ROOT="${PROVISION_ROOT:-$(pwd)}"
@@ -93,10 +108,55 @@ set_files() {
 # Use default $2 when the value is absent or empty; print without a trailing newline.
 deed() { # $1 key, $2 default
   local v=""
-  [ -f "$DEED" ] && v=$(grep -oE "\(:?$1[[:space:]]+\"[^\"]*\"" "$DEED" 2>/dev/null | head -1 | sed -E 's/^[^"]*"//; s/"$//')
-  [ -z "$v" ] && v=$(grep -oE ":$1[[:space:]]+\"[^\"]*\"" "$DEED" 2>/dev/null | head -1 | sed -E 's/^[^"]*"//; s/"$//')
+  # Whole-line comments are never fields, and `(workspace …)` lines are sub-workspace
+  # declarations, never root fields: skip both (a commented `:archetype "docs"` declares nothing).
+  [ -f "$DEED" ] && v=$(grep -v -e '^[[:space:]]*;' -e '(workspace[[:space:]]' "$DEED" 2>/dev/null | grep -oE "\(:?$1[[:space:]]+\"[^\"]*\"" | head -1 | sed -E 's/^[^"]*"//; s/"$//')
+  [ -z "$v" ] && v=$(grep -v -e '^[[:space:]]*;' -e '(workspace[[:space:]]' "$DEED" 2>/dev/null | grep -oE ":$1[[:space:]]+\"[^\"]*\"" | head -1 | sed -E 's/^[^"]*"//; s/"$//')
   printf '%s' "${v:-$2}"
 }
+# --- Declarations: read through canon's deed parser (deed.abnf v2.0.0), never grep. ---
+# deed_ast prints the AST JSON of the praxis deed. Exit 3: bun or the linter is unavailable;
+# 4: the deed is missing or does not parse. The cause is printed on stderr.
+deed_ast() {
+  local lint="${DEED_LINT:-${STANDARDS_DIR:-$ROOT/../standards}/1-formats/deed/tools/deed_lint.js}"
+  have bun || { echo "deed reader: bun is not installed (canon's deed parser needs it)" >&2; return 3; }
+  [ -f "$lint" ] || { echo "deed reader: deed_lint.js not found at $lint (set DEED_LINT or STANDARDS_DIR)" >&2; return 3; }
+  [ -f "$DEED" ] || { echo "deed reader: $DEED does not exist" >&2; return 4; }
+  bun "$lint" --ast-json "$DEED" || { echo "deed reader: $DEED does not parse as a deed" >&2; return 4; }
+}
+# deed_query MODE [KEY] — answer a question about the AST on stdin. Exit 5 when the AST lacks
+# the expected shape. MODE get: the string value of top-level :KEY. MODE workspaces: path<TAB>archetype.
+deed_query() {
+  Q_MODE="$1" Q_KEY="${2:-}" bun -e '
+    const die = (m) => { console.error("deed reader: unexpected deed shape: " + m); process.exit(5); };
+    let a; try { a = JSON.parse(require("fs").readFileSync(0, "utf8")); } catch (e) { die("not JSON"); }
+    if (a.head !== "praxis-deed" || !Array.isArray(a.items)) die("not a praxis-deed");
+    const str = (v, what) => { if (!Array.isArray(v) || v[0] !== "string") die(what + " is not a string"); return v[1]; };
+    if (process.env.Q_MODE === "get") {
+      const f = a.items.filter((i) => i[0] === "field" && i[1] === process.env.Q_KEY);
+      if (f.length > 1) die(":" + process.env.Q_KEY + " appears more than once");
+      console.log(f.length ? str(f[0][2], ":" + process.env.Q_KEY) : "");
+    } else {
+      const c = a.items.filter((i) => i[0] === "clause" && i[1] === "workspaces");
+      if (c.length > 1) die("(workspaces ...) appears more than once");
+      for (const w of c.length ? c[0][2] : []) {
+        if (w[0] !== "clause" || w[1] !== "workspace") die("(workspaces) holds something other than (workspace ...)");
+        const names = w[2].map((x) => (x[0] === "field" ? x[1] : "?")).sort().join(",");
+        if (names !== "archetype,path") die("(workspace) needs exactly :path and :archetype, has: " + names);
+        const get = (k) => str(w[2].find((x) => x[1] === k)[2], ":" + k);
+        console.log(get("path") + "\t" + get("archetype"));
+      }
+    }'
+}
+# Strict declaration readers. Their stdout is trustworthy only when they exit 0.
+deed_get() { local ast; ast=$(deed_ast) || return $?; printf '%s\n' "$ast" | deed_query get "$1"; }
+workspaces() { local ast; ast=$(deed_ast) || return $?; printf '%s\n' "$ast" | deed_query workspaces; }
+# The workspace paths the root's detection steps around, read ONCE (a subshell cannot cache).
+# Informational: when the read fails nothing is excluded, so the root claims MORE languages
+# (the cautious direction); the policy's own strict read is what fails the run.
+WS_EXCLUDE=""
+if [ -f "$DEED" ] && grep -q 'workspace' "$DEED" 2>/dev/null; then WS_EXCLUDE=$(workspaces 2>/dev/null || true); fi
+
 # Derive the repository slug from origin, falling back to hyperpolymath/<directory>.
 repo_slug() {
   local u; u=$(git config --get remote.origin.url 2>/dev/null || true)
@@ -115,7 +175,12 @@ ARCHETYPE="$(deed archetype "")"
 # Order matters only for display. `docs` is reported when nothing else is.
 # Print the first path matching glob $1 within find depth $2 (default 2),
 # excluding .git, node_modules and root target contents; no match prints nothing.
-first() { find . -maxdepth "${2:-2}" -not -path './.git/*' -not -path '*/node_modules/*' -not -path './target/*' -name "$1" -print -quit 2>/dev/null; }
+# Declared sub-workspace paths are excluded: the root does not claim their code.
+first() {
+  local x=() w
+  while IFS=$'\t' read -r w _; do [ -n "$w" ] && x+=(-not -path "./${w%/}/*"); done <<< "$WS_EXCLUDE"
+  find . -maxdepth "${2:-2}" -not -path './.git/*' -not -path '*/node_modules/*' -not -path './target/*' ${x[@]+"${x[@]}"} -name "$1" -print -quit 2>/dev/null
+}
 # Print detected languages, one per line; use docs when no language marker exists.
 detect_langs() {
   local out=()
@@ -362,11 +427,12 @@ lang_cmd() { # $1 lang, $2 verb  -> prints a shell command, or nothing (= N/A)
 # A deed override runs alone and its status is returned. Otherwise all available
 # language commands run; return the last failing status, or 0 if none failed.
 lang_run() { # $1 verb
-  local verb=$1 ran=0 rc=0 l cmd override
+  local verb=$1 ran=0 rc=0 l cmd override outcome=ran
   override=$(deed "$verb" "")
   if [ -n "$override" ]; then
     info "$verb (from provisioning_praxis.deed): $override"
-    bash -c "$override"; return $?
+    bash -c "$override"; rc=$?
+    provision_result "$verb" override; return $rc
   fi
   for l in "${LANGS[@]}"; do
     cmd=$(lang_cmd "$l" "$verb")
@@ -375,8 +441,13 @@ lang_run() { # $1 verb
     info "$verb [$l]: $cmd"
     bash -c "$cmd" || { rc=$?; printf '  %sFAIL%s  %s [%s] exited %s\n' "$R" "$Z" "$verb" "$l" "$rc" >&2; }
   done
-  [ $ran -eq 0 ] && info "$verb: N/A for ${LANGS[*]} (archetype: $ARCHETYPE) — nothing to run, and nothing was faked"
+  [ $ran -eq 0 ] && { outcome=na; info "$verb: N/A for ${LANGS[*]} (archetype: $ARCHETYPE) — nothing to run, and nothing was faked"; }
+  provision_result "$verb" "$outcome"
   return $rc
+}
+# The typed outcome of a contract verb, for policy to read instead of prose.
+provision_result() { # $1 verb, $2 outcome (ran|na|override)
+  printf 'PROVISION-RESULT verb=%s outcome=%s langs=%s archetype=%s\n' "$1" "$2" "$(IFS=,; echo "${LANGS[*]}")" "$ARCHETYPE" >&2
 }
 
 # ---------------------------------------------------------------------------
@@ -1042,7 +1113,9 @@ case "${1:-}" in
   opsm)               cmd_opsm ;;
   search)             shift; cmd_search "${1:-}" ;;
   lang-run)           shift; lang_run "${1:?verb}" ;;
-  version)            echo "provision-lib $PROVISION_LIB_VERSION" ;;
+  workspaces)         workspaces; exit $? ;;
+  deed-get)           shift; deed_get "${1:?usage: deed-get KEY}"; exit $? ;;
+  version)            echo "provision-lib $PROVISION_LIB_VERSION"; echo "result-protocol: 1" ;;
   guix-dir)           guix_dir ;;
   set-files)          set_files ;;
   guix-gaps)          guix_gaps ;;

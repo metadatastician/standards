@@ -1071,6 +1071,13 @@ locally. Either the estate chora gains it, or `extends-vocabulary` lands.
   (link:../mappings/scorecard-corpus-decision.adoc[prose] §6; the clause of a
   `praxis-deed` of `:profile rsr-scorecard`; ratified by the owner on
   2026-11-14 with `:assessor` and an RFC 3339 UTC `:assessed-at`)
+* The praxis deed: link:./abnf/clauses/praxis.abnf[`praxis.abnf`] v1.0.0, DRAFT
+  (the fields of a `praxis-deed`, the `:archetype` enum `app|library|tool|theory|docs`
+  and the `(workspaces (workspace :path … :archetype …))` clause; prose:
+  link:../../../3-practice/provisioning/PROVISIONING-STANDARD.adoc[the provisioning
+  standard]). A profile, not a new grammar. Its rule names are praxis-scoped
+  (`praxis-repo-field`, because `anchor.abnf` already defines `repo-field`), so it
+  compiles together with the other modules in `tools/deed-abnf-differential`.
 * Shared rules for the clause modules (A7 M3), borrowed rather than restated:
   link:./abnf/clauses/common.abnf[`common.abnf`] v1.0.0, DRAFT (dates, string
   lists, the v8 chora id, the affirmation members)
