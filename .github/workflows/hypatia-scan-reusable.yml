@@ -826,7 +826,11 @@ jobs:
           category: hypatia
 
       - name: Upload findings artifacts
-        if: ${{ always() }}
+        # Keep diagnostic output from failed scans when any evidence exists.
+        if: >-
+          !cancelled() &&
+          hashFiles('hypatia-findings.json', 'hypatia.sarif', 'hypatia.pre-scope.sarif',
+                    'panic-attack-findings.json', 'pons-findings.json') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hypatia-scan-findings
