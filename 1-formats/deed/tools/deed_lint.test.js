@@ -2047,3 +2047,43 @@ describe("validate opts.lineLength (for deed_fmt)", () => {
     expect(() => validate(`${H}(repo-deed :x "a")\n`, null, { lineLength: false })).toThrow(/schema-version/);
   });
 });
+
+// The praxis deed's (tooling (set :paths (...) :check "shell"|"js")) clause
+// (clauses/praxis.abnf). The gate is generic: it lints the shape and exposes the
+// clause through --ast-json. The typed refusals (unknown :check, empty :paths,
+// a set missing a member) are the grammar's, and are exercised by
+// tools/deed-abnf-differential. A SEMANTIC check (stale path, wrong extension)
+// is the engine's, not the gate's.
+describe("praxis-deed (tooling …) clause", () => {
+  const dir = mkdtempSync(join(tmpdir(), "deed-praxis-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const write = (name, body) => { const p = join(dir, name); writeFileSync(p, HDR + body); return p; };
+  const VALID = `(praxis-deed
+  :schema-version "1.0.0"
+  :archetype "docs"
+  (tooling
+    (set :paths ("scripts/*.sh" "tests/**/*.sh") :check "shell")
+    (set :paths ("tools/*.mjs") :check "js")))
+`;
+  test("a valid tooling clause lints and is exposed, lossless, by --ast-json", () => {
+    const p = write("valid_praxis.deed", VALID);
+    expect(cli(p).code).toBe(0);
+    const r = cli("--ast-json", p);
+    expect(r.code).toBe(0);
+    const ast = JSON.parse(r.out);
+    expect(ast.head).toBe("praxis-deed");
+    const tooling = ast.items.find((i) => i[0] === "clause" && i[1] === "tooling");
+    expect(tooling).toBeDefined();
+    const sets = tooling[2].filter((s) => s[0] === "clause" && s[1] === "set");
+    expect(sets.length).toBe(2);
+    const field = (s, n) => s[2].find((f) => f[0] === "field" && f[1] === n);
+    expect(field(sets[0], "check")[2]).toEqual(["string", "shell"]);
+    expect(field(sets[0], "paths")[2][1].map((x) => x[1])).toEqual(["scripts/*.sh", "tests/**/*.sh"]);
+    expect(field(sets[1], "check")[2]).toEqual(["string", "js"]);
+  });
+  test("a tooling clause with an unbalanced bracket fails closed", () => {
+    const p = write("broken_praxis.deed", VALID.replace('"js")))', '"js")'));
+    expect(cli(p).code).toBe(1);
+    expect(cli("--ast-json", p).code).toBe(1);
+  });
+});

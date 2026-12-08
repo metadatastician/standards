@@ -19,6 +19,9 @@
 # alone in `tests-heavy`. `tests` keeps the required context name `Repo self-tests` and
 # fails unless both shards pass, so a shard cannot be skipped or forgotten.
 # What belongs in which shard is HEAVY_TESTS in scripts/run-shell-test-suite.sh.
+# Tests that need a toolchain these shards lack (the Agda trusted-base test)
+# are in DEDICATED_TESTS there: neither shard runs them, and both fail if one
+# is missing or the workflow its entry names no longer runs it.
 
 name: Self Test
 

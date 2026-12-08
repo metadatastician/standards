@@ -87,7 +87,11 @@ plain-object quirk) is kept, because it was a refusal.
 
 `cargo test --locked` runs the unit tests. `scripts/tests/agda/agda-trusted-base-test.sh`
 is the self-test under the pinned prover (Agda 2.6.4.3), run by
-`.github/workflows/proof-receipt-tools.yml`.
+`.github/workflows/proof-receipt-tools.yml` on every pull request and every
+push to main (no path filter). The self-test shards do not install that
+prover, so `scripts/run-shell-test-suite.sh` lists it in `DEDICATED_TESTS`: the
+suite fails if the test or that workflow's `run:` of it disappears, and
+`just test` (shard `all`) runs it, failing where the prover is missing.
 
 == Verification status
 
