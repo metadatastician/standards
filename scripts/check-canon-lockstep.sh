@@ -36,6 +36,7 @@
 #   --spine DIR   path to a cloned rsr-template-repo
 #   --base REF    the ref to diff against for assertion 2 (default: origin/main)
 #   --strict      promote assertions 3/4/5 from SKIP to FAIL
+#   --qualify-release  require full publication checks on an already-stable revision
 #   --print-status  print the canon status for CI runtime selection and exit
 #
 # EXIT
@@ -55,6 +56,7 @@ SPINE=""
 BASE_REF="origin/main"
 STRICT=0
 PRINT_STATUS=0
+QUALIFY_RELEASE=0
 FAILED=0
 PASSED=0
 SKIPPED=0
@@ -66,6 +68,7 @@ while [ $# -gt 0 ]; do
     --spine)  SPINE="$2";    shift 2 ;;
     --base)   BASE_REF="$2"; shift 2 ;;
     --strict) STRICT=1;      shift ;;
+    --qualify-release) QUALIFY_RELEASE=1; shift ;;
     --print-status) PRINT_STATUS=1; shift ;;
     -h|--help) sed -n '2,40p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
@@ -207,8 +210,12 @@ hash_path() {
 
 CANON_VERSION="$(toml_get canon version)"
 PUBLICATION=0
+if [[ $QUALIFY_RELEASE == 1 && $(toml_get canon status) != stable ]]; then
+  echo "ERROR: release qualification requires a stable canon.lock" >&2
+  exit 2
+fi
 if [ "$(toml_get canon status)" = stable ] &&
-   ! git -C "$CANON" diff --quiet "$BASE_REF"...HEAD -- "$LOCK_REL"; then
+     { [[ $QUALIFY_RELEASE == 1 ]] || ! git -C "$CANON" diff --quiet "$BASE_REF"...HEAD -- "$LOCK_REL"; }; then
   PUBLICATION=1
   STRICT=1
   source_sha="$(toml_get canon commit)"
@@ -466,7 +473,7 @@ else
     evidence=()
     if [ "$PUBLICATION" = 1 ]; then
       revision="$(git -C "$canon_root" rev-parse --verify HEAD)" || exit 2
-      evidence=(--openssf-repository metadatastician/standards --source-commit "$revision")
+      evidence=(--standards-pages --openssf-repository metadatastician/standards --source-commit "$revision")
     fi
     if ( cd "$canon_root/../hypatia" && mix hypatia.rsr_score "$canon_root" \
            --ssot "$canon_root/$criteria_path" "${evidence[@]}" --fail-under gold ); then

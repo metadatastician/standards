@@ -49,6 +49,10 @@ on:
       - '.github/workflows/canon-spine-lockstep.yml'
   workflow_dispatch:
     inputs:
+      qualify_release:
+        description: 'Run all publication assertions on the selected stable revision, even when canon.lock is unchanged'
+        type: boolean
+        default: false
       strict:
         description: 'Promote lockstep assertions 3/4/5 to FAIL (always on for pull requests and pushes; two-phase lockstep)'
         type: boolean
@@ -93,8 +97,8 @@ jobs:
       - name: Determine base ref for the version-bump assertion
         id: base
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            echo "ref=origin/${{ github.base_ref }}" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            echo "ref=origin/$GITHUB_BASE_REF" >> "$GITHUB_OUTPUT"
           else
             echo "ref=HEAD~1" >> "$GITHUB_OUTPUT"
           fi
@@ -104,11 +108,15 @@ jobs:
         working-directory: canon
         env:
           BASE_REF: ${{ steps.base.outputs.ref }}
+          QUALIFY_RELEASE: ${{ inputs.qualify_release }}
         run: |
           set -euo pipefail
           git rev-parse --verify "$BASE_REF^{commit}" >/dev/null
           status=$(bash scripts/check-canon-lockstep.sh --print-status)
-          if ! git diff --quiet "$BASE_REF"...HEAD -- canon.lock && [[ "$status" == stable ]]; then
+          if [[ "$QUALIFY_RELEASE" == true ]]; then
+            [[ "$status" == stable ]] || { echo "::error::Release qualification requires a stable lock"; exit 1; }
+            echo 'stable=true' >> "$GITHUB_OUTPUT"
+          elif ! git diff --quiet "$BASE_REF"...HEAD -- canon.lock && [[ "$status" == stable ]]; then
             echo 'stable=true' >> "$GITHUB_OUTPUT"
           fi
 
@@ -124,7 +132,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: hyperpolymath/hypatia
-          ref: 131ae51821d00ed49587bc877538dbbbbed8f7b7
+          ref: 7d83e93c5bfd99d187bcf0870d7074082767d66f
           path: hypatia
           persist-credentials: false
 
@@ -144,12 +152,15 @@ jobs:
           # (1-formats/deed/vocabulary/canon.adoc) makes spine-first reachable,
           # so a canon.lock the spine has not adopted is a hard failure. Only a
           # manual dispatch may opt out.
+          BASE_REF: ${{ steps.base.outputs.ref }}
           EVENT: ${{ github.event_name }}
           STRICT_INPUT: ${{ inputs.strict }}
+          QUALIFY_RELEASE: ${{ inputs.qualify_release }}
         run: |
           set +e
-          args=( --canon canon --spine spine --base "${{ steps.base.outputs.ref }}" )
+          args=( --canon canon --spine spine --base "$BASE_REF" )
           if [ "$EVENT" != "workflow_dispatch" ] || [ "$STRICT_INPUT" = "true" ]; then args+=( --strict ); fi
+          if [[ "$QUALIFY_RELEASE" == true ]]; then args+=( --qualify-release ); fi
           bash canon/scripts/check-canon-lockstep.sh "${args[@]}" | tee "$RUNNER_TEMP/gate-a.txt"
           rc=${PIPESTATUS[0]}
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
