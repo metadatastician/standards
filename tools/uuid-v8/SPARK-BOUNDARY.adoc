@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= SPARK module boundary for estate-uuid-v8
+
+This design assesses one candidate for criterion 5.2.1. The implementation is in link:src/lib.rs[the Rust library]. The two pure byte operations admit a bounded Ada/SPARK component. Entropy, clocks, cryptographic hashing and DEED parsing stay in their existing implementations.
+
+[cols="2,3,3",options="header"]
+|===
+|Operation |Input and result |Obligations
+|Domain validation |A read-only byte sequence is valid exactly when it is nonempty and every byte is in 0x21..0x7e excluding 0x3a. |Show range-safe iteration, no mutation and totality, including the empty sequence. Map failure to the existing Rust error while keeping diagnostic allocation in Rust.
+|Version replacement |A caller-owned 16-byte array. Replace the high nibble of byte 6 (zero-based) with 8. |Prove the low nibble and all other bytes survive unchanged. Preserve the variant bits. A fixed array permits a static bounds proof.
+|===
+
+Define the outward ABI and length/ownership contract in Idris2 if the component is introduced. The Zig FFI adapter would check pointer, length and alignment before constructing views. Specify the empty-slice representation, use fixed-width octets, retain caller ownership, prohibit overlapping mutable borrows, and return a documented status for invalid buffers. No exception should cross the calling convention. A Rust wrapper can retain its present array and Result interfaces.
+
+For a prototype, express the Rust wrapper preconditions, postconditions and borrow preservation with Creusot and Pearlite. Use Verus for the bit-vector preservation lemma and GNATprove on the SPARK implementation for bounds, termination and postconditions. The correspondence between the Rust and SPARK functions, the Idris2 contract and compiled Zig adapter remains open. No proof tool has discharged those obligations in this assessment.
+
+Exercise all 256 possible values at index 6, the 15 unmodified positions, empty and disallowed domain bytes, and the existing independent profile-C vectors in the Rust tests. Record tool versions, ABI layout checks and results before introducing a foreign implementation. Other Rust components (including extraction, coordination, ingestion and CI utilities) require their own boundary assessments before a repository-wide verdict.
