@@ -1066,7 +1066,9 @@ locally. Either the estate chora gains it, or `extends-vocabulary` lands.
   link:./abnf/archive/deed.abnf_v0.1.0-draft[v0.1.0 DRAFT archive]
 * Clause profiles, each narrowing `clause` for one consumer without changing
   this grammar: link:./abnf/clauses/egress.abnf[`(egress …)`] v1.0.0
-  (link:./EGRESS-CLAUSE-SPEC.adoc[prose], ADR-009)
+  (link:./EGRESS-CLAUSE-SPEC.adoc[prose], ADR-009),
+  link:./abnf/clauses/proof-scope.abnf[`(proof-scope …)`] v1.0.0
+  (link:./PROOF-SCOPE-CLAUSE-SPEC.adoc[prose], PROOF-POLICY §3)
   and link:./abnf/clauses/rsr-scorecard.abnf[`(rsr-scorecard …)`] v0.2.0
   (link:../mappings/scorecard-corpus-decision.adoc[prose] §6; the clause of a
   `praxis-deed` of `:profile rsr-scorecard`; ratified by the owner on

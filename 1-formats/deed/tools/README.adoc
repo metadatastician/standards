@@ -208,6 +208,25 @@ Its fixtures live in `fixtures/egress/`, not `fixtures/invalid/`, because
 every invalid one is a grammatical deed: `deed_lint.test.js` asserts that
 each passes `deed_lint` and fails only the profile.
 
+== `deed_lint.js --proof-scope`: the `(proof-scope …)` clause profile
+
+Checks what `spec/abnf/clauses/proof-scope.abnf` adds to the grammar, on a
+file that `deed_lint.js` already accepts: `:corpora` exactly once and
+non-empty, `:reason` at most once and a string, no other field, each corpus
+path a repository-relative directory ending in `/` (no leading `/`, no
+segment starting with `.`), no path listed twice or inside another, and the
+clause at most once at the top level of a `repo-deed`. A deed with no
+`(proof-scope …)` clause passes and declares nothing. Prose:
+`spec/PROOF-SCOPE-CLAUSE-SPEC.adoc`; policy: PROOF-POLICY §3.
+
+    bun deed_lint.js --proof-scope FILE.deed...
+    bun deed_lint.js --proof-scope-fixtures fixtures/proof-scope/
+
+`checkProofScope(text, filename)` returns `{ corpora, reason }`, or `null`
+without the clause. A proof census (Mathesis) reads the corpora through it.
+As for egress, every invalid fixture in `fixtures/proof-scope/` is a
+grammatical deed, and `deed_lint.test.js` pins the reason each one fails.
+
 == `deed_lint.js --anchor` — the `(anchor …)` clause profile (DRAFT)
 
 Checks what `spec/abnf/clauses/anchor.abnf` adds to the grammar, on a file
