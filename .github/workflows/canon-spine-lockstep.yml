@@ -46,6 +46,7 @@ on:
       - '0-canon/constitution/**'
       - 'scripts/check-canon-lockstep.sh'
       - 'scripts/check-standards-map.sh'
+      - '.github/workflows/canon-spine-lockstep.yml'
   workflow_dispatch:
     inputs:
       strict:
@@ -78,13 +79,15 @@ jobs:
           # Assertion 2 diffs the canon against its base ref, and assertion 1
           # hashes directories with `git ls-files -s`, so history must be real.
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Checkout spine
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: hyperpolymath/rsr-template-repo
+          ref: main
           path: spine
-          fetch-depth: 1
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Determine base ref for the version-bump assertion
@@ -95,6 +98,40 @@ jobs:
           else
             echo "ref=HEAD~1" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Check whether the change proposes a stable release
+        id: publication
+        working-directory: canon
+        env:
+          BASE_REF: ${{ steps.base.outputs.ref }}
+        run: |
+          set -euo pipefail
+          git rev-parse --verify "$BASE_REF^{commit}" >/dev/null
+          status=$(bash scripts/check-canon-lockstep.sh --print-status)
+          if ! git diff --quiet "$BASE_REF"...HEAD -- canon.lock && [[ "$status" == stable ]]; then
+            echo 'stable=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up the release oracle runtime
+        if: steps.publication.outputs.stable == 'true'
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: '1.19.4'
+          otp-version: '27.3.4.19'
+
+      - name: Check out the oracle that reads the canon's deed profile
+        if: steps.publication.outputs.stable == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: hyperpolymath/hypatia
+          ref: 131ae51821d00ed49587bc877538dbbbbed8f7b7
+          path: hypatia
+          persist-credentials: false
+
+      - name: Build the release oracle
+        if: steps.publication.outputs.stable == 'true'
+        working-directory: hypatia
+        run: mix deps.get && mix compile
 
       - name: Run Gate A
         id: gate
