@@ -320,15 +320,20 @@ Copy these workflows to `.github/workflows/` in your repository:
 
 === Pre-commit Hook
 
-Install the pre-commit hook for local enforcement:
+Activate the repository's Git hooks from the repository root.
 
 [source,bash]
 ----
-cp hooks/pre-commit .git/hooks/pre-commit
-chmod +x .git/hooks/pre-commit
+bash .githooks/install.sh
 ----
 
-The hook checks for:
+The installer sets `core.hooksPath` to `.githooks`. Git then runs the full
+estate hook on each commit. Developers using the pre-commit framework can
+also run `pre-commit run estate-staged-secrets` manually after staging
+files. This invokes the read-only staged Gitleaks scan. Ledger pruning
+runs in the native Git hook, where it can inspect unstaged edits.
+
+The full hook checks for the following.
 
 * Banned file types (TypeScript, Go, Python, Java, Kotlin, Swift)
 * Makefiles
