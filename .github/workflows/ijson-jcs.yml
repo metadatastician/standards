@@ -27,8 +27,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Pinned to a commit: ijson-jcs has no releases yet.
-      - run: cargo install --git https://github.com/hyperpolymath/ijson-jcs --rev 0fdeea716fd558e9807362acf6f8202d56d8d88f --locked ijson-jcs
+      # Pinned to a commit: ijson-jcs has no releases yet. It must have `gate`
+      # (ijson-jcs#81), which scripts/check-ijson-jcs.sh runs.
+      - run: cargo install --git https://github.com/hyperpolymath/ijson-jcs --rev d8325c4c9650fffd248b7a97d532d5990c9ba86f --locked ijson-jcs
       - run: bash scripts/tests/check-ijson-jcs-test.sh
       - run: scripts/check-ijson-jcs.sh .
 
@@ -44,8 +45,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Pinned to a commit: ijson-jcs has no releases yet.
-      - run: cargo install --git https://github.com/hyperpolymath/ijson-jcs --rev 0fdeea716fd558e9807362acf6f8202d56d8d88f --locked ijson-jcs
+      # Pinned to a commit: ijson-jcs has no releases yet. It must have `gate`
+      # (ijson-jcs#81), which scripts/check-ijson-jcs.sh runs.
+      - run: cargo install --git https://github.com/hyperpolymath/ijson-jcs --rev d8325c4c9650fffd248b7a97d532d5990c9ba86f --locked ijson-jcs
       # .machine_readable/issue-evidence.jsonl is born canonical (J-2): the
       # issue-evidence bot also refuses a non-JCS row (scripts/issue-evidence.sh).
       # .machine_readable/departures.jsonl likewise (scripts/departures.sh).
