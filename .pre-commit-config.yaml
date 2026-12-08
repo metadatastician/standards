@@ -2,9 +2,9 @@
 repos:
   - repo: local
     hooks:
-      - id: estate-pre-commit
-        name: Validate staged files with the estate hook
-        entry: bash .githooks/pre-commit
+      - id: estate-staged-secrets
+        name: Scan staged files with Gitleaks
+        entry: bash .githooks/validate-gitleaks.sh
         language: system
         pass_filenames: false
         always_run: true
