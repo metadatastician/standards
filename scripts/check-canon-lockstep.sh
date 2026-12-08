@@ -463,8 +463,13 @@ else
     # a scorecard. Exit 0 = at or above the required tier.
     canon_root="$(cd "$CANON" && pwd -P)" || exit 2
     criteria_path="$(toml_path criteria)"
+    evidence=()
+    if [ "$PUBLICATION" = 1 ]; then
+      revision="$(git -C "$canon_root" rev-parse --verify HEAD)" || exit 2
+      evidence=(--openssf-repository metadatastician/standards --source-commit "$revision")
+    fi
     if ( cd "$canon_root/../hypatia" && mix hypatia.rsr_score "$canon_root" \
-           --ssot "$canon_root/$criteria_path" --fail-under gold ); then
+           --ssot "$canon_root/$criteria_path" "${evidence[@]}" --fail-under gold ); then
       pass "hypatia rsr-conformance: canon is at Gold"
     else
       fail "hypatia rsr-conformance: canon is BELOW Gold on its applicable set"
