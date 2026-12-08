@@ -91,6 +91,7 @@ htmlcov/
 
 # asdf version manager
 .tool-versions
+!/.tool-versions
 
 # Rust build artefacts (innervation tools)
 1-formats/sub-specs/inline-annotations/extractor/target/

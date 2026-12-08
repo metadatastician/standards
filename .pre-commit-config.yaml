@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MPL-2.0
+repos:
+  - repo: local
+    hooks:
+      - id: estate-pre-commit
+        name: Validate staged files with the estate hook
+        entry: bash .githooks/pre-commit
+        language: system
+        pass_filenames: false
+        always_run: true

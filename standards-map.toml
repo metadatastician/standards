@@ -1699,6 +1699,30 @@ gate        = "canon-spine-lockstep"
 note        = "Developer-container configuration and its Wolfi Containerfile, added in standards#1282. Mapped as a root-level developer-tooling entry so Gate D accounts for it bidirectionally."
 
 [[entry]]
+from        = ".tool-versions"
+target      = ".tool-versions"
+district    = "root"
+kind        = "machinery"
+files       = 1
+lifecycle   = "versioned"
+canonical   = false
+canon_slot  = ""
+canonical_doc = ".tool-versions"
+gate        = "RSR 1.2.4"
+
+[[entry]]
+from        = ".pre-commit-config.yaml"
+target      = ".pre-commit-config.yaml"
+district    = "root"
+kind        = "machinery"
+files       = 1
+lifecycle   = "versioned"
+canonical   = false
+canon_slot  = ""
+canonical_doc = ".githooks/pre-commit"
+gate        = "RSR 1.2.2"
+
+[[entry]]
 from        = ".editorconfig"
 target      = ".editorconfig"
 district    = "root"
