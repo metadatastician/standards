@@ -313,6 +313,19 @@ it is listed in `readers.name_foreign` and does not block. Not decided, so
 kept as blockers: a directory joined to a bare name at run time, a symbolic
 link reached by another name, and whether a template or example is ever run against this tree.
 
+*Foreign readers (an owner ruling).* The tool cannot tell, from the text, where
+a bare name, a run-time argument or a working directory points: those readers
+stay blockers (`readers.name_why` says so). The owner settles each by a
+`foreign-reader` row: `{"kind":"foreign-reader","key":K,"reader":RE,...}`, where
+`RE` is a regular expression on the reader's path and the row says the matching
+readers read other repositories' files. `match` (an A2ML path) and `family`
+scope it to some A2ML files; with neither it applies to every file. It clears a
+name-reader only: a reader that names the exact path (`reader:`) is never
+cleared. A cleared reader is listed in `readers.name_foreign` and in
+`readers.name_ruled` (reader to row id), and the row id joins the file's
+`rulings`. The tool never adds such a row: which readers are foreign is the
+owner's call, recorded where the ruling is written.
+
 *The rulings files.* `.machine_readable/a2ml-retire-rulings.jsonl` (JCS, one
 row per line) holds what the tree cannot show. Each row has `id`, `kind`,
 `date`, `recorded` (where the ruling is written), `summary`, and a scope:
@@ -320,7 +333,7 @@ row per line) holds what the tree cannot show. Each row has `id`, `kind`,
 optionally `repo`. Kinds: `dropped` (conditions 1 and 2 are settled by the
 ruling; `requires` names a precondition), `decision` (the family's decision
 document governs what is compared), `spec-gap`, `ruling-needed`, `pending`,
-`external-reader` (each with a `key`), and `kyx-family`. A `dropped` or
+`external-reader` and `foreign-reader` (each with a `key`), and `kyx-family`. A `dropped` or
 `decision` row may carry `record`, a file of the tree that must name the path
 exactly before the file can go. `--rulings FILE` may be given more than once;
 each file adds rows, and with none given the tool reads ROOT's own file. Rows
