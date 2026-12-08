@@ -95,9 +95,13 @@ anywhere outside Perimeter 1
 
 `9-archive/` is frozen in every perimeter.
 
-Today the owner is code owner of every path (`.github/CODEOWNERS`), so the
-owner reviews every change. The perimeters set how much review and evidence a
-change needs, and become separate reviewer sets as maintainers are added.
+The owner is code owner of a short list of paths only: `STANDING-RULES.adoc`,
+the K9 worker reach contract (`/coordination.k9`,
+`/.machine_readable/svc/k9/reach/`, `/2-protocols/k9-coordination/spec/abnf/`)
+and `.github/CODEOWNERS` itself. The organisation ruleset requires code-owner
+review, so a change to one of those paths needs the owner's review. Every other
+path gets the review its perimeter names in the table above. The perimeters
+become separate reviewer sets as maintainers are added.
 
 Moving between perimeters follows these criteria:
 
