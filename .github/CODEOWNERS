@@ -15,3 +15,7 @@ STANDING-RULES.adoc @hyperpolymath
 /coordination.k9 @hyperpolymath
 /.machine_readable/svc/k9/reach/ @hyperpolymath
 /2-protocols/k9-coordination/spec/abnf/ @hyperpolymath
+
+# This file itself, so no PR can remove the lines above without the owner's
+# review (owner ruling of 2026-12-07, from the Codex finding on #1747).
+/.github/CODEOWNERS @hyperpolymath
