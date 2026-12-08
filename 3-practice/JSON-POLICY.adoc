@@ -54,6 +54,14 @@ The tool is `hyperpolymath/ijson-jcs`:
 `ijson-jcs check-jsonl FILE` and `fix-jsonl FILE` for JSON Lines, and
 `ijson-jcs gate [--enforce] [PATH...]`, the gate of §3.
 
+*An integer beyond ±(2^53−1) is invalid* (owner ruling 2026-12-08). It cannot
+round-trip through binary64, so the gate classes it INVALID, and `fix` refuses
+it rather than round it: rounding changes the data. A value that needs such an
+integer carries it as a decimal string. Since ijson-jcs#60 the tool reads the
+number as binary64 and rounds it, so at the pinned commit the gate reports it
+NOT CANONICAL instead. `--enforce` fails it either way.
+hyperpolymath/ijson-jcs#83 tracks the change.
+
 *File extensions do not change.* There is no `.ijson` or `.ijsonl`; the rule is
 about content (D306).
 
@@ -197,4 +205,10 @@ would differ from another JCS implementation's.
   pinned at `d8325c4c`. #1777 had made the script call `check-jsonl`, which the
   old pin lacked, so every `.jsonl` read INVALID. §2 no longer describes the
   per-line `canon` loop.
+
+| 2026-12-08
+| Integers past 2^53
+| §1: an integer beyond ±(2^53−1) is INVALID and `fix` refuses it (owner
+  ruling 2026-12-08, by selector). ijson-jcs rounds it since #60;
+  hyperpolymath/ijson-jcs#83 tracks that.
 |===
