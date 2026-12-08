@@ -473,7 +473,7 @@ else
     evidence=()
     if [ "$PUBLICATION" = 1 ]; then
       revision="$(git -C "$canon_root" rev-parse --verify HEAD)" || exit 2
-      evidence=(--standards-pages --openssf-repository metadatastician/standards --source-commit "$revision")
+      evidence=(--standards-secret-scan --standards-pages --openssf-repository metadatastician/standards --source-commit "$revision")
     fi
     if ( cd "$canon_root/../hypatia" && mix hypatia.rsr_score "$canon_root" \
            --ssot "$canon_root/$criteria_path" "${evidence[@]}" --fail-under gold ); then
