@@ -198,6 +198,22 @@ hash_path() {
 }
 
 CANON_VERSION="$(toml_get canon version)"
+PUBLICATION=0
+if [ "$(toml_get canon status)" = stable ] &&
+   ! git -C "$CANON" diff --quiet "$BASE_REF"...HEAD -- "$LOCK_REL"; then
+  PUBLICATION=1
+  STRICT=1
+  source_sha="$(toml_get canon commit)"
+  spine_sha="$(toml_get canon spine_commit)"
+  [[ "$CANON_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ &&
+     "$(toml_get canon tag)" = "canon-v$CANON_VERSION" &&
+     "$(toml_get canon.lockstep order)" = spine-adopts-then-canon-releases ]] ||
+    fail "stable publication needs the versioned tag and spine-first release order"
+  if ! [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]] ||
+     ! git -C "$CANON" merge-base --is-ancestor "$source_sha" "$BASE_REF"; then
+    fail "stable publication needs an immutable artefact source on the base branch"
+  fi
+fi
 echo "canon.lock: version=$CANON_VERSION  lock=$(sha256sum "$LOCK" | cut -d' ' -f1 | cut -c1-12)…"
 echo
 
@@ -208,6 +224,10 @@ echo "[1] canon artefact hashes match the working tree"
 for slot in criteria gates applicability lifecycle constitution; do
   want="$(toml_hash "$slot")"
   path="$(toml_path "$slot")"
+  if [ "$PUBLICATION" = 1 ] &&
+     ! git -C "$CANON" diff --quiet "$source_sha" HEAD -- "$path"; then
+    fail "$slot differs from the release source"
+  fi
   if [ -z "$want" ] || [ -z "$path" ]; then softfail "$slot: declared in [canon.artifacts] with no path/hash, or absent"; continue; fi
   if [ ! -e "$CANON/$path" ]; then
     fail "$slot: declared path does not exist: $path"
@@ -310,6 +330,24 @@ has_canon_clause() {
 }
 
 echo "[3] spine declares the same canon pin"
+if [ "$PUBLICATION" = 1 ]; then
+  if [ -n "$SPINE" ] && [[ "$spine_sha" =~ ^[0-9a-f]{40}$ ]] &&
+     git -C "$SPINE" merge-base --is-ancestor "$spine_sha" HEAD; then
+    adopted="$(mktemp)" || exit 2
+    trap 'rm -f "$adopted"' EXIT
+    git -C "$SPINE" show "$spine_sha:rsr-template-repo_chora.deed" > "$adopted" || exit 2
+    pin_row version "$CANON_VERSION" "$(deed_canon version "$adopted")" '[0-9]+\.[0-9]+\.[0-9]+'
+    for slot in criteria gates; do
+      pin_row "$slot-sha256" "$(toml_hash "$slot")" "$(deed_canon "$slot-sha256" "$adopted")" '[0-9a-f]{64}'
+    done
+    result="$(gh run list --repo hyperpolymath/rsr-template-repo --workflow dogfood-gate.yml \
+      --branch main --event push --commit "$spine_sha" --limit 1 --json conclusion --jq '.[0].conclusion')" ||
+      fail "could not read the recorded spine push run"
+    [ "$result" = success ] || fail "recorded spine revision needs a successful main push Dogfood Gate"
+  else
+    fail "recorded spine adoption must precede publication and belong to spine main"
+  fi
+fi
 if [ -z "$SPINE" ] || [ ! -d "$SPINE" ]; then
   skip "no --spine DIR given (set --strict in CI release jobs)"
 else
@@ -415,7 +453,10 @@ else
   if command -v mix >/dev/null 2>&1 && [ -d "$CANON/../hypatia" ]; then
     # mix hypatia.rsr_score reads the applicable set from the profile and emits
     # a scorecard. Exit 0 = at or above the required tier.
-    if ( cd "$CANON/../hypatia" && mix hypatia.rsr_score "$CANON" --require gold ) >/dev/null 2>&1; then
+    canon_root="$(cd "$CANON" && pwd -P)" || exit 2
+    criteria_path="$(toml_path criteria)"
+    if ( cd "$canon_root/../hypatia" && mix hypatia.rsr_score "$canon_root" \
+           --ssot "$canon_root/$criteria_path" --fail-under gold ); then
       pass "hypatia rsr-conformance: canon is at Gold"
     else
       fail "hypatia rsr-conformance: canon is BELOW Gold on its applicable set"
@@ -432,6 +473,9 @@ printf 'passed %d   failed %d   skipped %d\n' "$PASSED" "$FAILED" "$SKIPPED"
 if [ -n "$NOT_VERIFIED" ]; then
   printf '\n\033[33mNOT VERIFIED\033[0m (these assertions did not run — a green result is NOT a full verification):'
   printf "$NOT_VERIFIED\n"
+fi
+if [ "$PUBLICATION" = 1 ] && [ "$SKIPPED" -gt 0 ]; then
+  fail "stable publication requires evidence for every Gate A assertion"
 fi
 if [ "$FAILED" -gt 0 ]; then
   echo
