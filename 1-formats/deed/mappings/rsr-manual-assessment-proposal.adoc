@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MPL-2.0
+= Proposal for signed human assessments of RSR criterion 7.1.1
+
+*Status.* Draft for owner review. Criterion 7.1.1 leaves licence classification
+to a human. This proposal describes how a verifier can authenticate that
+person's conclusion for one GitHub repository and revision. A reader can report
+the signed verdict during evaluation of the proposal. Production scoring needs
+a separate adoption decision and an independently administered reviewer policy.
+
+== Receipt
+
+Use a UTF-8 DEED of at most 32,768 bytes. The root is a single
+`praxis-deed` with string fields `:schema-version "1.0.0"` and
+`:canonical-name "rsr-manual-assessment"` and one `(assessment ...)` clause.
+Use the standard SPDX header and DEED grammar. Every field below occurs exactly
+once in the clause and has a string value. Reject extra fields, nested clauses,
+duplicate fields and unsupported versions. Field order is free.
+
+[cols="1,3",options="header"]
+|===
+|Field |Meaning and validation
+|repository |Lowercase GitHub owner/repository slug for the independently identified source.
+|source-commit |Full lowercase, nonzero 40-digit hexadecimal Git commit ID.
+|criterion-id |The literal `7.1.1`.
+|criteria-sha256 |Lowercase hexadecimal SHA-256 of the exact criterion catalogue bytes.
+|policy-sha256 |Lowercase hexadecimal SHA-256 of the exact classification policy bytes used by the reviewer.
+|evidence-sha256 |Lowercase hexadecimal SHA-256 of the evidence file the reviewer examined. An evidence manifest can identify multiple immutable files.
+|reviewer |Nonblank identifier assigned to the human by the release authority.
+|verdict |Either `pass` or `fail`.
+|reason |Nonblank human explanation identifying the licence and the basis for classification.
+|issued-at |ISO 8601 UTC timestamp ending in `Z`. Validity starts at this instant.
+|expires-at |ISO 8601 UTC timestamp ending in `Z`. Validity ends immediately before this instant.
+|===
+
+== Signing and verification
+
+The detached signature is exactly 64 raw bytes. Use plain Ed25519 over the
+ASCII bytes of `hyperpolymath:rsr-manual-assessment:v1`, one zero byte, then
+the complete receipt bytes in file order. Preserve comments, whitespace, line
+endings and any final newline. The public key is 32 raw bytes (64 hexadecimal
+digits when supplied on a command line). The signer keeps the private key.
+
+The release authority must appoint a human for this repository and criterion,
+authenticate the public key independently of the assessed source and record its
+activation, replacement and revocation. A verifier obtains the current authorized
+key and reviewer identity from that authority at verification time. A candidate
+PR, its workflow inputs and the receipt itself cannot confer authority. On
+rotation, resolve the current authorization again. A revoked key is ineligible
+even for an unexpired receipt.
+
+Resolve the source commit independently. Hash the actual catalogue, policy and
+evidence bytes from approved sources. Verify the signature, parse the strict
+profile, compare every binding and check `issued-at <= now < expires-at` using
+the verifier's clock. Report an authenticated negative verdict as a failure.
+Treat missing inputs, mismatches, unknown authority, invalid signatures and
+inactive receipts as unavailable evidence. An authenticated signature identifies
+the reviewer's statement. Independent review of the reasoning and evidence
+remains possible.
+
+== Decisions required before adoption
+
+. The owner approves the receipt format, the reviewer appointment procedure,
+  authority storage, independence rules and revocation process.
+. The release gate obtains policy, evidence, revision and currently authorized
+  key from trusted sources independent of the candidate under review.
+. A human examines the actual revision, records the reason and issues a receipt.
+. Gate integration demonstrates rejection on altered bytes, replay after a
+  change of repository, revision, catalogue, policy or evidence, expiry and key
+  revocation. It must preserve signed failures and the existing Gold threshold.
