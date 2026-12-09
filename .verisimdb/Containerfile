@@ -5,7 +5,7 @@
 # Build: podman build -f .verisimdb/Containerfile -t standards-verisimdb:latest .
 # Run:   podman-compose -f .verisimdb/compose.yml up -d
 
-FROM cgr.dev/chainguard/wolfi-base:latest AS base
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:cc7d4006ee760d035bbfb8475cabbed324d2ee400bfce8972742a318608d31fd AS base
 
 # VeriSimDB binary is built from the verisimdb repo (nextgen-databases/verisimdb)
 # For this container we expect the binary at /usr/local/bin/verisimdb.
