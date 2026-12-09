@@ -21,7 +21,7 @@ COPY .verisimdb/ECOSYSTEM-INGEST.adoc /app/docs/ECOSYSTEM-INGEST.adoc
 
 # Placeholder until a verisimdb binary is built and dropped in.
 # Real build stage will cargo install or copy from a verisimdb build layer.
-RUN printf '#!/bin/sh\necho "verisimdb stub — replace with real binary" >&2\nsleep infinity\n' \
+RUN mkdir -p /usr/local/bin && printf '#!/bin/sh\necho "verisimdb stub — replace with real binary" >&2\nsleep infinity\n' \
     > /usr/local/bin/verisimdb && chmod +x /usr/local/bin/verisimdb
 
 EXPOSE 8097
