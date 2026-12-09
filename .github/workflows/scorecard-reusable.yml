@@ -5,6 +5,11 @@ name: OSSF Scorecard Reusable Workflow
 
 on:
   workflow_call:
+    inputs:
+      publish_results:
+        description: 'Request publication from the Scorecard action on the default branch'
+        type: boolean
+        default: true
 
 # Callers must grant actions: read, contents: read, security-events: write and
 # id-token: write ON THE CALLING JOB. A job-level `permissions:` block REPLACES
@@ -42,7 +47,7 @@ jobs:
           # publish_results feeds the public OpenSSF API and the badge, and is
           # INDEPENDENT of results_format -- so emitting SARIF does not cost us
           # the badge. Both outputs are live with this shape.
-          publish_results: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+          publish_results: ${{ inputs.publish_results && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
 
       # RESTORED 2026-08-25. Commit 5a93d9d5 (PR #393, "Ci/gitleaks self hosted
       # fix", 2026-06-21) deleted this step and switched results_format to json
