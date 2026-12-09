@@ -266,6 +266,7 @@ jobs:
           fi
 
       - name: Run Hypatia scan
+        id: run_hypatia
         env:
           # The scanner reads a single env var, GITHUB_TOKEN, to pull Dependabot,
           # code-scanning and secret-scanning alerts (lib/rules/{dependabot,
@@ -826,7 +827,12 @@ jobs:
           category: hypatia
 
       - name: Upload findings artifacts
-        if: ${{ always() }}
+        # Raw reports remain useful after a scanner failure. A setup failure
+        # before the scanner starts has no findings to upload.
+        if: >-
+          !cancelled() &&
+          (steps.run_hypatia.outcome == 'success' || steps.run_hypatia.outcome == 'failure') &&
+          hashFiles('hypatia-findings.json', 'hypatia.sarif', 'hypatia.pre-scope.sarif', 'panic-attack-findings.json', 'pons-findings.json') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hypatia-scan-findings
