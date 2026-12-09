@@ -812,7 +812,7 @@ jobs:
 
       - name: Upload SARIF to code scanning
         # NOTE: this does NOT make under-permissioned callers "skip gracefully".
-        # This workflow declares `security-events: write` at the top, so a
+        # The scan job declares `security-events: write`, so a
         # caller granting only `read` is rejected at startup and NO step of
         # this job ever executes — `continue-on-error` cannot rescue a job
         # that was never created. Callers MUST grant `security-events: write`.
