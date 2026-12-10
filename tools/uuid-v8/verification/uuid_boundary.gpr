@@ -1,0 +1,8 @@
+-- SPDX-License-Identifier: MPL-2.0
+project UUID_Boundary is
+   for Source_Dirs use (".");
+   for Object_Dir use external ("UUID_PROOF_OBJECTS", "obj");
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022");
+   end Compiler;
+end UUID_Boundary;
