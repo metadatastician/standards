@@ -58,36 +58,37 @@ is_source_file() {
 # (secret-scanner-reusable.yml).
 is_exempt_path() {
   case "$1" in
-    1-formats/k9/tools/fixtures/invalid/*K9-E004*) return 0 ;;
+    *K9-E004*)
+      local dir path
+      dir=$(cd -P -- "$(dirname -- "$1")" && pwd -P) || return 1
+      path="$dir/${1##*/}"
+      case "$path" in
+        "$repo_root"/1-formats/k9/tools/fixtures/invalid/*K9-E004*) return 0 ;;
+      esac
+      ;;
   esac
   return 1
 }
 
-# If staged files provided, only check those
+# The existing pre-commit caller supplies one staged path per line. Full scans
+# can preserve arbitrary filenames from find and must report traversal errors.
+paths=$(mktemp)
+trap 'rm -f -- "$paths"' EXIT
 if [ -n "$STAGED_FILES" ]; then
-  FILES_TO_CHECK=$STAGED_FILES
+  scan_dir=.
+  while IFS= read -r file; do printf '%s\0' "$file"; done <<< "$STAGED_FILES" > "$paths"
 else
-  # Every candidate file; is_source_file below decides which ones count.
-  FILES_TO_CHECK=$(find "$SCAN_PATH" -path '*/.git/*' -prune -o -path '*/node_modules/*' -prune -o \
-    -type f -print 2>/dev/null || true)
+  scan_dir=$SCAN_PATH
+  [ -d "$scan_dir" ] || scan_dir=$(dirname -- "$scan_dir")
+  if ! find "$SCAN_PATH" -path '*/.git/*' -prune -o -path '*/node_modules/*' -prune -o \
+       -type f -print0 > "$paths"; then
+    echo "[validate-spdx] could not enumerate $SCAN_PATH" >&2
+    exit 2
+  fi
 fi
+repo_root=$(git -C "$scan_dir" rev-parse --show-toplevel 2>/dev/null || pwd -P)
 
-[ -z "$FILES_TO_CHECK" ] && exit 0
-
-# ⚠ NEWLINE-DELIMITED, NOT WORD-SPLIT. This was `for file in $FILES_TO_CHECK`,
-# which splits on $IFS — so a path containing a space became two paths, each
-# of which then failed `[ -f "$file" ]` and was skipped by the `continue`
-# below. Silently: no error, and the file never counted toward $CHECKED, so
-# the denominator under-reported too.
-#
-# That is not hypothetical here. The estate contains a literal-space directory
-# `_RSR _SET`, so EVERY source file beneath it passed this validator without
-# ever being read. A validator that skips what it cannot name is worse than no
-# validator, because it reports a pass.
-#
-# `<<<` keeps the loop in the CURRENT shell; a `... | while read` pipeline
-# would run it in a subshell and discard $ERRORS and $CHECKED.
-while IFS= read -r file; do
+while IFS= read -r -d '' file; do
   [ -n "$file" ] || continue
   [ -f "$file" ] || continue
   is_source_file "$file" || continue
@@ -120,7 +121,7 @@ while IFS= read -r file; do
     echo "[validate-spdx] ERROR: $file missing SPDX header" >&2
     ERRORS=$((ERRORS + 1))
   fi
-done <<< "$FILES_TO_CHECK"
+done < "$paths"
 
 # Always print the denominator: "0 errors" out of 0 files examined is a
 # vacuous pass, and it must not read the same as a real one.
