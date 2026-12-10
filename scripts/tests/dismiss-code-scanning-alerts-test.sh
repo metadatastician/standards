@@ -91,12 +91,12 @@ check "every entry carries a reasoned comment" -- \
 check "every recorded TokenPermissionsID line is still a write permission" -- \
   recorded_lines_grounded
 
-echo "== the real alert set matches exactly the eight token-permission + one SAST =="
+echo "== the real alert set matches exactly the five token-permission + one SAST =="
 M="$(plan "$FIXTURE")"
 # plan_is WANT FEED: the matches plan() prints for FEED equal WANT.
 plan_is() { [ "$(plan "$2")" = "$1" ]; }
-check "matches 101 102 103 104 105 106 107 108 109 (got: $M)" -- \
-  test "$M" = '101 102 103 104 105 106 107 108 109 '
+check "matches 104 105 106 107 108 109 (got: $M)" -- \
+  test "$M" = '104 105 106 107 108 109 '
 
 echo "== negatives: a near-miss must never be dismissed =="
 mk() { jq --argjson n "$1" --arg rule "$2" --arg path "$3" --argjson line "$4" \
@@ -134,6 +134,9 @@ check "a new binary-artifact alert is not auto-dismissed" -- \
 echo "== only OPEN alerts are considered =="
 check "dismissed and fixed alerts are not re-dismissed" -- \
   plan_is '' <(jq '{alerts: [ .alerts[] | select(.number==301 or .number==302) ]}' "$FIXTURE")
+
+check "both closed-alert fixtures would match at the same location if reopened" -- \
+  plan_is '301 302 ' <(jq '{alerts: [ .alerts[] | select(.number==301 or .number==302) | .state="open" ]}' "$FIXTURE")
 
 echo "== fail-closed behaviour =="
 # json_body N: a temp file holding just the N-alert array under test
