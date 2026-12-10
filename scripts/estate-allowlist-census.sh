@@ -59,7 +59,7 @@
 #                        point it at local repositories)
 #
 # OUTPUT (under --out, newline-delimited and diffable)
-#   repos.tsv     repo<TAB>fetched|unreadable|private
+#   repos.tsv     repo<TAB>fetched|empty|unreadable|private
 #   census.tsv    repo<TAB>caller|other<TAB>gaps<TAB>new-gaps
 #   gaps.tsv      repo<TAB>uses-ref<TAB>new|existing
 #   REPORT.md     the publishable summary
@@ -156,10 +156,19 @@ fetch_one() {
   for try in 1 2; do
     rm -rf "$dest"
     if git clone --quiet --depth 1 --filter=blob:none --no-checkout \
-         "${CENSUS_GIT_BASE:-https://github.com}/$repo" "$dest" 2>/dev/null &&
-       git -C "$dest" sparse-checkout set --no-cone '.github/workflows/' 2>/dev/null &&
-       git -C "$dest" checkout --quiet 2>/dev/null; then
-      printf '%s\tfetched\n' "$repo"; return 0
+         "${CENSUS_GIT_BASE:-https://github.com}/$repo" "$dest" 2>/dev/null; then
+      if git -C "$dest" sparse-checkout set --no-cone '.github/workflows/' 2>/dev/null &&
+         git -C "$dest" checkout --quiet 2>/dev/null; then
+        printf '%s\tfetched\n' "$repo"; return 0
+      fi
+      # An empty remote has no tree to check out. A successful connection
+      # with no advertised refs returns 2; a broken HEAD or transport error
+      # must still be retried and reported as unreadable.
+      local ref_status=0
+      git -C "$dest" ls-remote --exit-code origin >/dev/null 2>&1 || ref_status=$?
+      if [ "$ref_status" -eq 2 ]; then
+        printf '%s\tempty\n' "$repo"; return 0
+      fi
     fi
     [ "$try" -eq 2 ] || sleep 3
   done
@@ -218,6 +227,7 @@ done < "$OUT/repos.tsv"
 # ---- 4. publish ------------------------------------------------------------
 total="$(grep -c . "$OUT/repos.tsv" || true)"
 fetched="$(grep -c $'\tfetched$' "$OUT/repos.tsv" || true)"
+empty="$(grep -c $'\tempty$' "$OUT/repos.tsv" || true)"
 unreadable="$(grep -c $'\tunreadable$' "$OUT/repos.tsv" || true)"
 private="$(grep -c $'\tprivate$' "$OUT/repos.tsv" || true)"
 callers="$(awk -F'\t' '$2=="caller"' "$OUT/census.tsv" | grep -c . || true)"
@@ -236,9 +246,9 @@ fi
 {
   echo "## Estate allowlist census — $verdict"
   echo
-  echo "| repositories | fetched | governance callers | unreadable | private (not covered) | with gaps | with NEW gaps |"
-  echo "|---|---|---|---|---|---|---|"
-  echo "| $total | $fetched | $callers | $unreadable | $private | $red | $([ -n "$BASELINE" ] && echo "$newred" || echo "n/a (no baseline)") |"
+  echo "| repositories | fetched | empty | governance callers | unreadable | private (not covered) | with gaps | with NEW gaps |"
+  echo "|---|---|---|---|---|---|---|---|"
+  echo "| $total | $fetched | $empty | $callers | $unreadable | $private | $red | $([ -n "$BASELINE" ] && echo "$newred" || echo "n/a (no baseline)") |"
   echo
   if [ -n "$BASELINE" ]; then
     if [ "$newred" -gt 0 ]; then
