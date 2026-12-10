@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Standards continuity and succession mandate
+
+Draft v1 for appointment by the maintainer of record under link:../MAINTAINERS.adoc[the repository's delegation rules]. The owner retains the licence, scope and canon decisions reserved by link:../../0-canon/GOVERNANCE.adoc[governance]. This mandate covers operational continuity. Personal estates, inheritance and IP title follow the applicable law and instruments.
+
+== Appointment
+
+Owner [legal name, role, verified account, notices]. Primary custodian [same]. Alternate [same]. Independent activation witness [same]. Record each person's acceptance, two verified contact routes, start date, expiry, and links to the applicable repository rulesets. Keep recovery contacts and access inventory privately. Each person may resign by written notice. The owner may revoke a delegation at any time and must update forge roles, recovery records and the register.
+
+== Activation
+
+For planned absence the owner specifies a signed start, end and scope. For unexpected incapacity or loss of contact, the custodian and witness log attempts on both contact routes on three separate days over at least seven days. The witness independently verifies the trigger and both record the activation and review date. An urgent security report may be received and preserved before activation under the existing reporting process. On death or disputed authority, refer title, permanent control and appointments to the legally authorized representative. If no accepted delegate is available, freeze releases and preserve access and evidence pending lawful appointment.
+
+== Duties, access and return
+
+On activation, verify the last approved main commit, published tags, CI, backups and open security reports. Use individual accounts with MFA and the minimum roles approved in the access register. Recover access through the forge's supported process. The custodian may triage, preserve backups and prepare maintenance PRs within the recorded scope. Protected tags, release decisions, ruleset changes and licence changes require the separately recorded authority for each action. Ordinary independent review and CI apply.
+
+Keep a timestamped log of decisions and access changes. Notify maintainers through the recorded public channel, omitting sensitive details. Review activation weekly. On return, the owner and witness reconcile commits, tags, permissions, pending decisions and incidents, revoke temporary access, rotate affected recovery credentials and attest handback. Rehearse with a read-only restore and contact test every six months and after a role change, recording the outcome and next review.
+
+== Acceptance and law
+
+For undertakings accepted under this mandate, the substantive law of the Netherlands governs. The courts of Scotland have exclusive jurisdiction over disputes arising from those undertakings to the extent lawfully agreed, subject to mandatory rights and jurisdiction. This is a revocable operational appointment. Capacity, probate, employment and third-party platform controls may require separate authority.
+
+Owner signature and date [complete]. Primary acceptance and date [complete]. Alternate acceptance and date [complete]. Witness confirmation and date [complete]. Scope, contact register ID, expiry and rehearsal record [complete]. Record the effective delegation in repository rulesets when adopted.
