@@ -188,8 +188,10 @@ jobs:
           ref: ${{ github.sha }}
       - name: Detect mix.exs
         id: detect
+        env:
+          PROJECT_DIR: ${{ inputs.working_directory }}
         run: |
-          if [ -f "${{ inputs.working_directory }}/mix.exs" ]; then
+          if [ -f "$PROJECT_DIR/mix.exs" ]; then
             echo "has_mix=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_mix=false" >> "$GITHUB_OUTPUT"

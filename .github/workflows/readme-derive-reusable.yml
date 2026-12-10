@@ -240,10 +240,11 @@ jobs:
       - name: Vocabulary-preservation gate
         if: steps.decl.outputs.derive == 'true'
         env:
+          THRESHOLD: ${{ inputs.threshold }}
           CANONICAL: ${{ steps.decl.outputs.canonical }}
         run: |
           "$RUNNER_TEMP/standards/.github/scripts/readme-vocab-gate.sh" \
-            "$CANONICAL" "$RUNNER_TEMP/derived.md" "${{ inputs.threshold }}"
+            "$CANONICAL" "$RUNNER_TEMP/derived.md" "$THRESHOLD"
 
       - name: Freshness check (fail-and-tell)
         if: steps.decl.outputs.derive == 'true'
