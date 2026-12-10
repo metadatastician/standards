@@ -135,5 +135,18 @@ ck       "SPACE IN PATH: mixed list, one headerless, must FAIL"  1   "$(printf '
 ck_scan  "SPACE IN PATH: full-scan mode must see into a space dir" 1 "_RSR _SET"
 
 
+negative=1-formats/k9/tools/fixtures/invalid/L0-K9-E004-no-spdx.k9.ncl
+mkdir -p "$T/$(dirname "$negative")" "$T/copy/$(dirname "$negative")"
+printf '{}\n' > "$T/$negative"
+cp "$T/$negative" "$T/copy/$negative"
+ck "registered negative control in staged mode" 0 "$negative"
+ck_scan "registered negative control with leading dot" 0 "./$negative"
+ck_scan "registered negative control with absolute path" 0 "$T/$negative"
+ck_scan "same filename outside the registered directory is checked" 1 "copy/$negative"
+ck_scan "missing scan root reports an inspection error" 2 "does-not-exist"
+mkdir -p "$T/newline"
+printf 'echo headerless\n' > "$T/newline/"$'one\ntwo.sh'
+ck_scan "embedded newline stays part of the checked path" 1 "newline"
+
 printf '\n%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1

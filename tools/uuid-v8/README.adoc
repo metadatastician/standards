@@ -43,3 +43,5 @@ checks the profile T layout, order and timestamp, and the domain rules.
 oracle, compares it with `scripts/uuid-v8.js` when bun is installed, and
 passes the output through `check-uuid-v8.sh --strict`. Both run in
 `deed-conformance.yml`.
+
+See the link:SPARK-BOUNDARY.adoc[SPARK boundary assessment] for the domain and version-byte operations.

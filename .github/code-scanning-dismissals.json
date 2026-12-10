@@ -19,30 +19,6 @@
   "dismissals": [
     {
       "alert_number": null,
-      "comment": "security-events: write is the ONLY permission that can upload SARIF to code scanning; it cannot be expressed as read. The reusable this job calls declares the same permission, and GitHub rejects a run at startup when the caller grants less than the callee requests (startup_failure, zero jobs) - so downgrading this to read does not reduce privilege, it silently disables code scanning. See standards#451 and the in-file comment.",
-      "line": 26,
-      "path": ".github/workflows/hypatia-scan.yml",
-      "reason": "won't fix",
-      "rule_id": "TokenPermissionsID"
-    },
-    {
-      "alert_number": null,
-      "comment": "Same structural requirement as the caller above: the scan job uploads its own SARIF, so security-events: write is the minimum this reusable can declare. Workflow-level actions/contents stay read.",
-      "line": 139,
-      "path": ".github/workflows/hypatia-scan-reusable.yml",
-      "reason": "won't fix",
-      "rule_id": "TokenPermissionsID"
-    },
-    {
-      "alert_number": null,
-      "comment": "security-events: write is required for the CodeQL SARIF upload that branch protection's code-scanning rule depends on. A caller of a reusable workflow must grant at least what the callee declares (startup_failure otherwise), so there is no lower-privilege spelling of this workflow. actions/contents remain read.",
-      "line": 40,
-      "path": ".github/workflows/codeql.yml",
-      "reason": "won't fix",
-      "rule_id": "TokenPermissionsID"
-    },
-    {
-      "alert_number": null,
       "comment": "Job-scoped contents: write, needed to push propagated git hooks into target repositories; the workflow level is contents: read. pull-requests and actions were removed as dead grants. Scorecard reports every write permission without evaluating whether the job performs the matching operation.",
       "line": 193,
       "path": ".github/workflows/propagate-hooks.yml",
