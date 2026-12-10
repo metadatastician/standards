@@ -5,7 +5,7 @@
 # Base: Chainguard Wolfi (minimal, supply-chain-secure)
 # Build: podman build -t {{PROJECT_NAME}}-dev -f .devcontainer/Containerfile .
 
-FROM cgr.dev/chainguard/wolfi-base:latest
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:cc7d4006ee760d035bbfb8475cabbed324d2ee400bfce8972742a318608d31fd
 
 # Install common development tools
 RUN apk update && apk add --no-cache \
@@ -19,9 +19,8 @@ RUN apk update && apk add --no-cache \
     shadow \
     && rm -rf /var/cache/apk/*
 
-# Create non-root dev user (matches devcontainer.json remoteUser)
-RUN groupadd -g 1000 nonroot || true \
-    && useradd -m -u 1000 -g 1000 -s /bin/bash nonroot || true
+# The pinned Wolfi base supplies the nonroot account and home directory.
+RUN usermod --shell /bin/bash nonroot
 
 # Set workspace directory
 WORKDIR /workspaces/{{PROJECT_NAME}}
