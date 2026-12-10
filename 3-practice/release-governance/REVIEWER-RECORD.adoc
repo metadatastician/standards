@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Licence assessment and reviewer appointment
+
+Draft v1. Complete the appointment and the assessment as two distinct acts. The repository’s link:../LICENCE-POLICY.adoc[licence policy] and the link:../../1-formats/deed/mappings/rsr-manual-assessment-proposal.adoc[signed receipt specification] supply the categories and encoding.
+
+== Appointment and acceptance
+
+The maintainer of record designates [reviewer legal name and public identifier] to assess criterion 7.1.1 for `metadatastician/standards`, from [UTC start] to [UTC end]. The reviewer accepts responsibility for personally examining the evidence, declaring conflicts, reporting adverse findings, and promptly reporting a lost or compromised key. A conflicted reviewer refers the affected decision to the owner for independent reassignment. The appointment confers no power to relicense contributions, change repository rules, or publish releases.
+
+Record the Ed25519 public key, fingerprint algorithm and fingerprint, verification channel, witness, appointment ID, and location of the owner-controlled trust register outside the assessed checkout. The owner verifies key possession by a signed challenge and confirms identity via an independently established contact. Record activation, rotation, suspension and withdrawal with UTC times. Verify current authorization at use. Retain superseded records for audit. Only the human reviewer controls the private key.
+
+Owner [legal name, capacity, signature, date]. Reviewer [legal name, capacity, signature, date]. Notices [private contacts]. For the obligations accepted under this appointment, Dutch substantive law governs and the courts of Scotland have exclusive jurisdiction to the extent lawfully agreed, subject to mandatory rights and jurisdiction. The appointment is effective only after both parties accept it.
+
+== Working assessment for the human reviewer
+
+At standards revision `c46166e8fc4f83262b4a5df04f58177f9c4939fe`, the root licence is MPL-2.0. Rule 1 assigns MPL-2.0 to original code and CC-BY-SA-4.0 to original prose. Standards is absent from the Rule 2 PMPL register. The tree also distributes archived and third-party material and includes AGPL and PMPL licence texts. Presence of a licence text alone cannot classify the material that uses it.
+
+The link:LICENCE-FINDINGS.adoc[working file-level assessment] identifies specific matching declarations and a component requiring a rights decision. Inspect each mixed or exceptional component against the remaining policy rules. Record path, provenance, effective declaration, source of authority, category, discrepancies and disposition. In particular examine generated Axel output and its source, archived upstream notices, licence examples inside fixtures, and template tokens. Preserve third-party notices. Record proposed metadata corrections separately from changes that require rights-holder permission.
+
+Sign only after completing that evidence manifest. Bind the receipt to the actual candidate revision, exact catalogue, approved policy, evidence digests, reviewer ID and decision. Use the specification's domain-separated signature and UTC validity interval. The release authority independently retrieves the authorized key. A reviewer may sign a failure. A missing decision remains unverified.
+
+[cols="1,2"]
+|===
+|Assessment revision, repository, criterion |[complete]
+|Catalogue, policy and evidence SHA-256 |[complete individually]
+|Findings, exceptions and reasoning |[attach manifest]
+|Verdict, issue and expiry times |[reviewer completes]
+|Detached signature and independent trust record |[references]
+|===
+
+Record criterion 7.1.3 separately. For each flagged SPDX identifier, identify the declaring file and line, compare the actual licence text and applicable SPDX list version, and distinguish an identifier, a custom licence and a quoted example. A valid reference to custom terms requires the accompanying text and correct reference syntax. Refer uncertain rights or relicensing to the rights holder.

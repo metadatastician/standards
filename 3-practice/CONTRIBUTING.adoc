@@ -194,3 +194,5 @@ Code, configuration and scripts are MPL-2.0. Prose documentation is
 CC-BY-SA-4.0 (`3-practice/LICENCE-POLICY.adoc`). A new file carries the
 matching SPDX header from its first commit. Never change the licence or SPDX
 header of an existing file: licence changes are the owner's alone.
+
+See the link:release-governance/RECORDS.adoc[release governance forms and registers] for contribution coverage, reviewer appointments and operational succession.
