@@ -125,6 +125,13 @@ CENSUS_GIT_BASE="file://$T/git" bash "$CENSUS" --repos-file "$T/repos-ok.txt" \
 expect_rc "cloned census finds the new gap" 1 $?
 grep -qxF $'hp/caller\tfetched' "$T/clone/repos.tsv" && ok "clone path fetched a repository" || bad "clone repos.tsv: $(cat "$T/clone/repos.tsv")"
 grep -qxF "hp/slsa"$'\t'"$SLSA"$'\t'"new" "$T/clone/gaps.tsv" && ok "clone path judged the fetched workflows" || bad "clone gaps.tsv: $(cat "$T/clone/gaps.tsv")"
+git init --quiet --bare "$T/git/hp/empty"
+printf 'hp/empty\n' > "$T/repos-empty.txt"
+CENSUS_GIT_BASE="file://$T/git" bash "$CENSUS" --repos-file "$T/repos-empty.txt" \
+  --candidate "$FULL" --baseline "$FULL" --out "$T/empty-remote" > "$T/empty-remote.log" 2>&1
+expect_rc "confirmed empty remote has no workflows" 0 $?
+grep -qxF $'hp/empty\tempty' "$T/empty-remote/repos.tsv" &&
+  ok "report distinguishes empty from unreadable" || bad "expected an empty remote"
 printf 'hp/caller\nhp/does-not-exist\n' > "$T/repos-bad.txt"
 CENSUS_GIT_BASE="file://$T/git" bash "$CENSUS" --repos-file "$T/repos-bad.txt" \
   --candidate "$FULL" --baseline "$FULL" --out "$T/bad" --jobs 2 > "$T/bad.log" 2>&1
