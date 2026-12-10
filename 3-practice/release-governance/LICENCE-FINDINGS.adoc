@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Working licence assessment of standards
+
+Source revision: `c46166e8fc4f83262b4a5df04f58177f9c4939fe`.
+Decision pending independent reviewer signature. Scope includes the full tracked repository, including archives and fixtures. The policy is link:../LICENCE-POLICY.adoc[the estate licence policy]. The repository's root licence and Rule 1 support MPL-2.0 for original code and CC-BY-SA-4.0 for original prose subject to component-specific exceptions.
+
+[cols="2,3,3",options="header"]
+|===
+|Evidence |Observed declaration |Proposed reviewer disposition
+|`tools/uuid-v8/src/lib.rs` and its Cargo manifest |Both identify MPL-2.0. |Consistent with Rule 1 for this library.
+|`3-practice/LICENCE-POLICY.adoc` |Its own header identifies CC-BY-SA-4.0. |Consistent with Rule 1 for this document.
+|`2-protocols/k9-coordination/tools/k9-init/Cargo.toml` |The manifest declares PMPL-1.0-or-later. Standards is absent from the repository-level PMPL register. |Determine component origin and whether a prior grant or an approved exception governs it. Preserve the declaration pending that decision.
+|`9-archive/rhodium-standard-repositories/satellites/palimpsest-license/TOOLS/validation/haskell/app/Main.hs` |The archived source declares MIT. |Retain the original grant and notices and supply the missing MIT licence text.
+|`2-protocols/axel/src/AxelApp.res.js` |The first line identifies ReScript-generated output. REUSE reports no licence information for the path. |Trace generation inputs and provenance before declaring rights in the output.
+|===
+
+On the assessed checkout, `reuse lint --json` examined 3,646 files, found 2,227 with licensing information and 709 with copyright information. The tool reported one bad identifier (`PMPL-1.0-or-later`) and seven missing licence texts or unresolved tokens. These were `MIT`, `LicenseRef-Palimpsest-0.8`, `MPL-2.0-or-later`, `Palimpsest-0.4`, `Palimpsest-0.8`, `__DOC_LICENSE__` and `__LICENSE__`. A template substitution token needs a different remedy from an omitted third-party licence text. These totals measure REUSE coverage, which includes more file types than the source-header criterion.
+
+The reviewer should resolve the component-level exception, inspect other mixed or archived material and attach a manifest of file-level dispositions. Record any remaining exceptions explicitly in the link:REVIEWER-RECORD.adoc[assessment]. Record the assessed commit and digest of that completed evidence when issuing the decision. No repository-wide pass has been issued.
