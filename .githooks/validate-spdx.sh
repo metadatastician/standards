@@ -117,7 +117,8 @@ while IFS= read -r -d '' file; do
   # the applicable comment terminator (`*)`, `*/`) after it. Copyright
   # data belongs on its own SPDX-FileCopyrightText line. `;` is Scheme's
   # comment marker (*.scm).
-  if ! head -10 "$file" | grep -qE '^[[:space:]]*(#|//|--|;+|\(\*|/\*|\*)[[:space:]]*SPDX-License-Identifier:[[:space:]]*[A-Za-z0-9][A-Za-z0-9_.+:-]*([[:space:]]+(OR|AND|WITH)[[:space:]]+[A-Za-z0-9][A-Za-z0-9_.+:-]*)*[[:space:]]*(\*\)|\*/)?[[:space:]]*$'; then
+  # Read all ten lines so an early match cannot send head a SIGPIPE under pipefail.
+  if ! head -n 10 -- "$file" | grep -E '^[[:space:]]*(#|//|--|;+|\(\*|/\*|\*)[[:space:]]*SPDX-License-Identifier:[[:space:]]*[A-Za-z0-9][A-Za-z0-9_.+:-]*([[:space:]]+(OR|AND|WITH)[[:space:]]+[A-Za-z0-9][A-Za-z0-9_.+:-]*)*[[:space:]]*(\*\)|\*/)?[[:space:]]*$' >/dev/null; then
     echo "[validate-spdx] ERROR: $file missing SPDX header" >&2
     ERRORS=$((ERRORS + 1))
   fi
