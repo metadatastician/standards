@@ -38,8 +38,6 @@
 9-archive/rhodium-standard-repositories/rsr-audit.sh:2
 9-archive/rhodium-standard-repositories/satellites/palimpsest-license/.git-hooks/pre-commit:2
 9-archive/rhodium-standard-repositories/satellites/palimpsest-license/.git-hooks/pre-push:3
-9-archive/rhodium-standard-repositories/satellites/rsr-certifier/hooks/validate-sha-pins.sh:1
-9-archive/rhodium-standard-repositories/satellites/rsr-certifier/hooks/validate-spdx.sh:1
 9-archive/rhodium-standard-repositories/templates/setup.sh.template:4
 9-archive/rhodium-standard-repositories/ux-test-harness/run-ux-test.sh:4
 docs/UX-standards/e-grade-launcher-template.sh:1
