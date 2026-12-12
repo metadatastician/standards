@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Recovering the historical RSR tree
+
+The retained Git ref `preservation/rsr-493-f1bcd76` points to the original standards
+commit `f1bcd760600990128a4c517d92a986d06cd1b289`. At that commit,
+`9-archive/rhodium-standard-repositories` contains 1,116 regular files and
+6,107,651 bytes. The Git tree is `b810990cf4f05cd45657e5e4d39ba817f186129a`.
+This is a historical copy, including its contemporary licence files, examples,
+dependency findings, and the retired certifier.
+
+== Recovery
+
+Run these commands with Git and Julia in a directory with space for a new checkout.
+The second command reads the Git objects in the bare clone. Use the restoration
+script from a checkout of this repository.
+
+[source,sh]
+----
+git clone --bare --depth 1 --single-branch --branch preservation/rsr-493-f1bcd76 https://github.com/metadatastician/standards.git rsr-history.git
+julia --startup-file=no /path/to/standards/scripts/restore-rsr-archive.jl rsr-history.git restored-rsr
+----
+
+The script verifies the restored bytes before making the output directory available.
+In recursive Git tree order, the SHA-256 input for each file is its ASCII Git mode,
+a NUL byte, the original path, a NUL byte, and the 32-byte SHA-256 of the file.
+The whole-tree digest is `be219a47037a6e8930c7e8ec6931148662eea364d21aef0302fc4d992a94ab04`.
+Git archive downloads can omit paths marked `export-ignore` by the historical
+`examples/rhodium-minimal/.gitattributes`.
+
+[cols="1,1,3"]
+|===
+|Historical subtree |Files |Recovery location
+|`examples/` |89
+|The template repository holds a second copy with the same Git tree
+`19429c5d8e8c7ba9153bb9fb4b710638fbe5775a`.
+https://github.com/hyperpolymath/rsr-template-repo/tree/4e143ed83ddb425233d0794a4841e8f3f880d170/preserved/rsr-493[Browse the preserved examples and original licensing context].
+|`satellites/rsr-certifier/` |82
+|The complete retired workspace is in tree `b99beaf665b687e38da31f23e0737e68354c8115`.
+https://github.com/metadatastician/standards/tree/f1bcd760600990128a4c517d92a986d06cd1b289/9-archive/rhodium-standard-repositories/satellites/rsr-certifier[Browse the preserved certifier].
+|===
+
+The other 945 files are also covered by the whole-tree receipt.
+https://github.com/metadatastician/standards/issues/493[Migration record].
