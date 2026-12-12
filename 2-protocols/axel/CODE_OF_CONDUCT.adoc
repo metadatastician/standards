@@ -73,7 +73,7 @@ each other doesn’t get us anywhere. Instead, focus on helping to resolve
 issues and learning from mistakes.
 
 Original text courtesy of the
-http://web.archive.org/web/20141109123859/http://speakup.io/coc.html[Speak
+https://web.archive.org/web/20141109123859/http://speakup.io/coc.html[Speak
 Up! project].
 
 === Questions?
