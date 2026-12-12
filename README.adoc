@@ -440,6 +440,8 @@ standards/
 * link:docs/UX-standards/[docs/UX-standards] -- UX standards and E-Grade launcher specification
 * link:standards-update/[standards-update] -- Standards update tooling
 
+**Historical RSR examples and certifier:** link:docs/archive/RSR-PRESERVATION.adoc[Preservation locations and byte-verified recovery instructions].
+
 **Retired A2ML specifications:** the tree `1-formats/a2ml/` was removed on 2026-11-21 (W11). See link:9-archive/A2ML-REMOVED.adoc[9-archive/A2ML-REMOVED.adoc] for what each file held and <<Machine-Readable Metadata>> for the live forms.
 
 **RSR/Rhodium:**

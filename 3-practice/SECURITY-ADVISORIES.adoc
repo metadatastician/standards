@@ -18,7 +18,7 @@ link:../docs/UPSTREAM-DEPENDENCY-WATCH.adoc[the upstream dependency watch].
 === GHSA-xgp8-3hg3-c2mh + GHSA-965h-392x-2mh5 (rustls-webpki, low, 2026-04-18)
 
 `rustls-webpki` 0.103.10 → 0.103.12 in
-`9-archive/rhodium-standard-repositories/satellites/rsr-certifier/Cargo.lock`.
+https://github.com/metadatastician/standards/blob/f1bcd760600990128a4c517d92a986d06cd1b289/9-archive/rhodium-standard-repositories/satellites/rsr-certifier/Cargo.lock[Preserved rsr-certifier lockfile].
 Transitive dep, Cargo.lock-only bump. Both advisories closed by the
 same upstream patch level.
 
@@ -46,7 +46,7 @@ version: `rand` 0.9.3. Severity: low.
 |Build-time / template-render only. `k9-init` does not install a custom global logger.
 |`tera` 1.x still pins `rand` 0.8. Fix requires upstream `tera` 2.x migration (or a replacement template engine).
 
-|`9-archive/rhodium-standard-repositories/examples/enterprise-service/Cargo.lock`
+|https://github.com/metadatastician/standards/blob/f1bcd760600990128a4c517d92a986d06cd1b289/9-archive/rhodium-standard-repositories/examples/enterprise-service/Cargo.lock[Preserved enterprise-service lockfile]
 |Dev-dependency via `axum-test` → `rust-multipart-rfc7578_2`.
 |Test-time only. `enterprise-service` does not ship any binary that embeds `axum-test`.
 |`rust-multipart-rfc7578_2` still depends on `rand` 0.8. Fix requires upstream (or replacing `axum-test` in dev-deps).
