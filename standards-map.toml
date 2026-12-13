@@ -152,13 +152,13 @@ from        = "9-archive/rhodium-standard-repositories"
 target      = "9-archive/rhodium-standard-repositories/ (ARCHIVE, do not delete)"
 district    = "9-archive"
 kind        = "archive-vendored"
-files       = 1135
+files       = 945
 lifecycle   = "deprecated"
 canonical   = false
 canon_slot  = ""
 canonical_doc = ""
 gate        = "canon-spine-lockstep"
-note        = "ARCHIVE, NOT A DELETABLE DUPLICATE. Earlier revisions of this map called it a vendored copy to extract and DELETE, on the assumption that the upstream repos still existed. They do not: hyperpolymath/rhodium-standard-repositories 404s, and 8 of its 10 satellites (rsr-certifier, rsr-deployer, mustfile, robot-repo-automaton, META.scm, ECOSYSTEM.scm, state.scm, well-known-ecosystem) have no external home - this is the LAST COPY. The 2 that do exist (cccp, palimpsest-license) are stale snapshots, not mirrors. Carries its own .gitmodules naming satellites/rsr-template-repo. MOVED 2026-10-09 from the repo root to 9-archive/ as pure git renames with no content change; 1,135 of its 1,137 files came across. actions-allowlist/ did not, and keeps its own residual entry at the old path."
+note        = "945 files remain at this path. The complete 1,116-file snapshot is retained at standards commit f1bcd760600990128a4c517d92a986d06cd1b289 and verified by scripts/restore-rsr-archive.jl. The historical examples have a second copy in rsr-template-repo. The retired certifier is retained in the original snapshot. See docs/archive/RSR-PRESERVATION.adoc and #493. The original actions-allowlist/ keeps its separate live map entry."
 
 [[entry]]
 from        = "rhodium-standard-repositories"
