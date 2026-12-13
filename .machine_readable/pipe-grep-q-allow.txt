@@ -21,7 +21,6 @@
 .githooks/post-merge:1
 .githooks/validate-lint-format.sh:6
 .githooks/validate-spdx-workflows.sh:1
-.githooks/validate-spdx.sh:1
 .github/workflows/changelog-reusable.yml:2
 .github/workflows/ci-pipeline.yml:1
 .github/workflows/code-coverage.yml:1

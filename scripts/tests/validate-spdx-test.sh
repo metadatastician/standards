@@ -148,5 +148,14 @@ mkdir -p "$T/newline"
 printf 'echo headerless\n' > "$T/newline/"$'one\ntwo.sh'
 ck_scan "embedded newline stays part of the checked path" 1 "newline"
 
+# A valid header precedes a line larger than the pipe buffer.
+{
+  printf '# SPDX-License-Identifier: MPL-2.0\n'
+  head -c 1048576 /dev/zero | tr '\0' x
+  printf '\n'
+} > "$T/long-line.sh"
+ck "early header before a long line" 0 "long-line.sh"
+ck_scan "full scan of early header before a long line" 0 "long-line.sh"
+
 printf '\n%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1
