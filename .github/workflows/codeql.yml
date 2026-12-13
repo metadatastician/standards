@@ -29,6 +29,8 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
+  # Keep each pushed revision in the serial queue. PRs still replace a superseded pending head.
+  queue: ${{ github.event_name == 'push' && 'max' || 'single' }}
 
 # Each analysis job grants its reusable workflow the permissions to upload SARIF.
 permissions:
