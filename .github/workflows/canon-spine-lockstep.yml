@@ -132,7 +132,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: hyperpolymath/hypatia
-          ref: 2ac1b0f7dab269dd06d577804955616623b912de
+          ref: 2e4a5d3f6a69127390d9d9d8bc821835c408ea8f
           path: hypatia
           persist-credentials: false
 
