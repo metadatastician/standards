@@ -439,7 +439,19 @@ two is exactly the overclaim this paper exists to prevent.
 === A.1 Artefacts and check status
 
 * `zigzag-proof/ZigzagScaffold.agda` — *machine-checked* with Agda
-  2.9.0, `--safe --without-K`, no postulates, no standard library.
+  2.9.0, no postulates, no standard library, under both:
+  (1) file pragma `{-# OPTIONS --safe --without-K #-}` checked as
+  `agda --safe --without-K ZigzagScaffold.agda` — exit 0, no warnings;
+  (2) full Cubical: a copy with file pragma
+  `{-# OPTIONS --safe --cubical --without-K #-}` (pragma, not a
+  global CLI flag, so no standard-library modules are pulled into
+  Cubical mode; the scaffold imports none) checked as
+  `agda --safe --cubical --without-K ZigzagScaffold.agda` — exit 0,
+  with one warning: `UnsupportedIndexedMatch` on `gradeA-sound`
+  (line 156), whose clause relies on injectivity of the `gradeA`
+  constructor, not yet supported by Cubical Agda; that function
+  therefore will not compute when applied to transports. The lemma
+  still typechecks; no other warnings. Re-checked 14/12/2026.
   This is the evidence of record for every "proved" claim below.
 * `zigzag-proof/ZigzagScaffold.idr` — Idris 2 port, structurally
   identical, *unchecked*: no Idris 2 compiler was available in the

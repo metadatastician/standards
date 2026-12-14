@@ -1,6 +1,12 @@
 {-# OPTIONS --safe --without-K #-}
 -- Zigzag testing proof scaffold (machine-checked mirror).
--- Checked with Agda 2.9.0, --safe --without-K, no postulates, no stdlib.
+-- Checked with Agda 2.9.0, no postulates, no stdlib, under both
+-- (1) --safe --without-K (this file pragma): exit 0, no warnings; and
+-- (2) full Cubical --safe --cubical --without-K (copy with that file
+--     pragma, not a global CLI flag): exit 0, one warning --
+--     UnsupportedIndexedMatch on gradeA-sound (injectivity of gradeA
+--     not yet supported by Cubical Agda; will not compute under
+--     transports). Re-checked 14/12/2026. See paper Appendix A.1.
 -- The Idris 2 port (ZigzagScaffold.idr) is structurally identical but
 -- UNCHECKED in this environment (no Idris 2 compiler available).
 module ZigzagScaffold where
