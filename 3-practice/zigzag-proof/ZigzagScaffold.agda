@@ -1,0 +1,194 @@
+{-# OPTIONS --safe --without-K #-}
+-- Zigzag testing proof scaffold (machine-checked mirror).
+-- Checked with Agda 2.9.0, --safe --without-K, no postulates, no stdlib.
+-- The Idris 2 port (ZigzagScaffold.idr) is structurally identical but
+-- UNCHECKED in this environment (no Idris 2 compiler available).
+module ZigzagScaffold where
+
+data ⊥ : Set where
+⊥-elim : {A : Set} → ⊥ → A
+⊥-elim ()
+
+data _≡_ {A : Set} (x : A) : A → Set where
+  refl : x ≡ x
+
+data Bool : Set where true false : Bool
+infixr 20 _∧b_
+_∧b_ : Bool → Bool → Bool
+true ∧b b = b
+false ∧b _ = false
+
+data Nat : Set where zero : Nat; suc : Nat → Nat
+
+record Σ (A : Set) (B : A → Set) : Set where
+  constructor _,_
+  field fst : A; snd : B fst
+open Σ public
+
+----------------------------------------------------------------------
+-- 1. Formal model: aspects, states, events, steps, invariants
+----------------------------------------------------------------------
+-- A zigzag system is parameterised by its aspect inventory, state and
+-- event types, a step relation, the aspects each event touches, and
+-- the invariant each aspect owns.  Nothing here assumes the executor
+-- agrees with the model: correspondence is a separate assumption (§6).
+
+module Model
+  (Aspect State Event : Set)
+  (Step    : State → Event → State → Set)     -- model transition relation
+  (Touched : Event → Aspect → Set)            -- aspects an event exercises
+  (Inv     : Aspect → State → Set)            -- invariant owned by aspect
+  where
+
+  -- Global invariant: every aspect's invariant holds.
+  AllInv : State → Set
+  AllInv s = (a : Aspect) → Inv a s
+
+  -- A route is a finite, model-valid sequence of steps (inductive, so
+  -- an unlisted transition is unrepresentable, cf. paper §5.1).
+  data Route : State → State → Set where
+    done : {s : State} → Route s s
+    cons : {s s' s'' : State} {e : Event}
+         → Step s e s' → Route s' s'' → Route s s''
+
+  -- Per-step assertion discipline: invariants hold at every
+  -- intermediate state of the route, not only at the end (paper §4.2).
+  data Checked : {s t : State} → Route s t → Set where
+    done  : {s : State} → AllInv s → Checked (done {s})
+    cons  : {s s' t : State} {e : Event} {st : Step s e s'} {r : Route s' t}
+          → AllInv s → Checked r → Checked (cons st r)
+
+  --------------------------------------------------------------------
+  -- 2. Soundness lemma (conditional): a checked route ends in a
+  --    state satisfying every aspect invariant, and every
+  --    intermediate state did too.  This is soundness of the
+  --    *assertion discipline*, not of the system: it assumes the
+  --    per-step assertions were actually evaluated on the real
+  --    executor states (correspondence, §6).
+  --------------------------------------------------------------------
+  sound-end : {s t : State} {r : Route s t} → Checked r → AllInv t
+  sound-end (done h)     = h
+  sound-end (cons _ c)   = sound-end c
+
+  sound-start : {s t : State} {r : Route s t} → Checked r → AllInv s
+  sound-start (done h)   = h
+  sound-start (cons h _) = h
+
+  -- Intersection exercised by a route: an ordered pair (a,b), a≠b in
+  -- intent, such that some event on the route touches a and a later
+  -- (or same) event touches b.  Coverage denominators are over the
+  -- declared inventory only (paper §4.5); an undeclared aspect has
+  -- no pair and therefore no coverage claim -- by construction.
+  data Crosses : {s t : State} → Route s t → Aspect → Aspect → Set where
+    here  : {s s' t : State} {e : Event} {st : Step s e s'} {r : Route s' t}
+            {a b : Aspect}
+          → Touched e a → Touched e b → Crosses (cons st r) a b
+    later : {s s' t : State} {e : Event} {st : Step s e s'} {r : Route s' t}
+            {a b : Aspect}
+          → Touched e a → Crosses r a b → Crosses (cons st r) a b
+    skip  : {s s' t : State} {e : Event} {st : Step s e s'} {r : Route s' t}
+            {a b : Aspect}
+          → Crosses r a b → Crosses (cons st r) a b
+
+  --------------------------------------------------------------------
+  -- 3. Negative controls (paper §4.4): a control for aspect a is a
+  --    state violating Inv a that the harness's assertion rejects.
+  --    Lemma: if the assertion is exactly Inv a (correspondence of
+  --    oracle), a caught control really is a violation -- the harness
+  --    can fail.  Oracle strength itself is assumed, not proved.
+  --------------------------------------------------------------------
+  record NegControl (a : Aspect) : Set where
+    field
+      broken   : State
+      violates : Inv a broken → ⊥
+  open NegControl public
+
+  control-sound : {a : Aspect} (c : NegControl a)
+                → (Inv a (broken c) → ⊥)   -- harness rejects it
+                → Inv a (broken c) → ⊥
+  control-sound c rejects = rejects
+
+----------------------------------------------------------------------
+-- 4. Receipts and derived grade (paper §6.2-6.3)
+--    Grade is a *function* of receipt evidence fields, computed by
+--    the catalogue, never a field the repository sets.  Lemma:
+--    top grade implies every evidence field was present.
+----------------------------------------------------------------------
+record Receipt : Set where
+  field
+    revisionsPinned    : Bool  -- exact system/model/harness commits
+    inventoryDeclared  : Bool  -- aspects + owned invariants + owners
+    seedReplayable     : Bool  -- generator, seed, replay artefact
+    coverageStated     : Bool  -- vs inventory, gaps named
+    faultsDeclared     : Bool  -- injection points + recovery asserts
+    negControlsCaught  : Bool  -- >=1 broken invariant/aspect, caught
+    correspondence     : Bool  -- model-executor evidence + gaps
+    ondBoundaryStated  : Bool  -- observation model + residue channels
+    unknownsNamed      : Bool  -- explicit unknowns, no silent pass
+open Receipt public
+
+data Grade : Set where
+  gradeA gradePartial gradeNone : Grade
+
+deriveGrade : Receipt → Grade
+deriveGrade r with revisionsPinned r ∧b inventoryDeclared r ∧b
+                   seedReplayable r ∧b coverageStated r ∧b
+                   faultsDeclared r ∧b negControlsCaught r ∧b
+                   correspondence r ∧b ondBoundaryStated r ∧b
+                   unknownsNamed r
+... | true  = gradeA
+... | false = gradePartial
+
+-- Soundness of grade derivation: gradeA is unreachable unless the
+-- conjunction of all evidence fields is true.  (No self-assignment:
+-- Grade has no constructor taking a repository-supplied claim.)
+gradeA-sound : (r : Receipt) → deriveGrade r ≡ gradeA
+             → (revisionsPinned r ∧b inventoryDeclared r ∧b
+                seedReplayable r ∧b coverageStated r ∧b
+                faultsDeclared r ∧b negControlsCaught r ∧b
+                correspondence r ∧b ondBoundaryStated r ∧b
+                unknownsNamed r) ≡ true
+gradeA-sound r eq with revisionsPinned r ∧b inventoryDeclared r ∧b
+                       seedReplayable r ∧b coverageStated r ∧b
+                       faultsDeclared r ∧b negControlsCaught r ∧b
+                       correspondence r ∧b ondBoundaryStated r ∧b
+                       unknownsNamed r
+gradeA-sound r refl | true = refl
+
+----------------------------------------------------------------------
+-- 5. OND observation boundary (paper §6.4): observable trace constant
+--    over the secret, relative to a declared observation model.
+----------------------------------------------------------------------
+module OND (Secret Obs : Set) (observe : Secret → Obs) where
+  Noninterfering : Set
+  Noninterfering = (x y : Secret) → observe x ≡ observe y
+
+  -- Residue: any function of the observation (timing, size, error
+  -- shape...) inherits constancy -- residue channels cannot leak
+  -- more than the declared observation, IF they factor through it.
+  -- That factorisation is an assumption to discharge per channel.
+  residue-safe : Noninterfering
+               → {Residue : Set} (f : Obs → Residue)
+               → (x y : Secret) → f (observe x) ≡ f (observe y)
+  cong : {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+  cong f refl = refl
+  residue-safe ni f x y = cong f (ni x y)
+
+----------------------------------------------------------------------
+-- 6. Correspondence assumptions (NOT proved here; receipt fields):
+--    (a) executor states/events correspond to model Step;
+--    (b) per-step assertions evaluate Inv on real executor state;
+--    (c) seed replay reproduces the route (determinism controlled);
+--    (d) fault injection induces the declared failure, no more;
+--    (e) residue channels factor through the declared observation.
+--    Each is evidence to supply, with named gaps (paper §7.4).
+--
+-- 7. Completeness limit (paper §9): sampling is not exhaustion.
+--    Formally: from Checked r for finitely many sampled routes,
+--    ∀ routes Checked does not follow.  Countermodel shape: a system
+--    with one additional transition to an invariant-violating state
+--    that no sampled route takes; all sampled receipts are unchanged,
+--    the universal claim is false.  Hence zigzag evidence supports
+--    only the sampled claim; exhaustiveness needs proof obligations
+--    (Idris/Creusot/Agda) with their own receipts and grades.
+----------------------------------------------------------------------

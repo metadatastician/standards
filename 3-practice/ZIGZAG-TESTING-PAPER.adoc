@@ -427,6 +427,114 @@ correctness, replace proof obligations, or excuse red main. A zigzag
 claim is exactly as strong as its receipt, and this paper's purpose is
 to make that strength checkable.
 
+== Appendix A. Proof scaffold: formal model, lemmas, assumptions
+
+This appendix answers: how complicated is a complete proof scaffold
+around zigzag, and what would it actually prove? Short answer: the
+scaffold itself is small and now exists machine-checked; the hard
+part is never the scaffold lemmas, it is discharging the
+correspondence assumptions against a real executor. Conflating those
+two is exactly the overclaim this paper exists to prevent.
+
+=== A.1 Artefacts and check status
+
+* `zigzag-proof/ZigzagScaffold.agda` — *machine-checked* with Agda
+  2.9.0, `--safe --without-K`, no postulates, no standard library.
+  This is the evidence of record for every "proved" claim below.
+* `zigzag-proof/ZigzagScaffold.idr` — Idris 2 port, structurally
+  identical, *unchecked*: no Idris 2 compiler was available in the
+  authoring environment. It must not be cited as checked until CI
+  typechecks it. (Estate preference is Idris 2, §5.1; honesty about
+  which artefact was actually checked outranks preference.)
+
+=== A.2 Formal model
+
+A zigzag system is parameterised by: an aspect inventory `Aspect`,
+`State` and `Event` types, a model step relation
+`Step : State -> Event -> State -> Type`, `Touched : Event -> Aspect
+-> Type` (aspects an event exercises), and `Inv : Aspect -> State ->
+Type` (the invariant each aspect owns). `AllInv s` is every aspect's
+invariant at `s`. A `Route` is an inductive family of model-valid
+step sequences — an unlisted transition is unrepresentable, not
+merely untested. `Checked r` packages the per-step assertion
+discipline: `AllInv` at every intermediate state, not only route end.
+`Crosses r a b` is the intersection relation: some event on `r`
+touches `a` and that or a later event touches `b`; coverage
+denominators range over the declared inventory only, so an undeclared
+aspect has no pair and no coverage claim, by construction. A
+`NegControl a` is a state violating `Inv a`. A `Receipt` record
+carries the nine §6.2 evidence fields as booleans; `deriveGrade` is a
+function from receipt to grade. OND noninterference is constancy of
+`observe : Secret -> Obs` over the secret, relative to the declared
+observation model.
+
+=== A.3 Lemmas proved (checked, no postulates)
+
+. *Assertion-discipline soundness*: `Checked r -> AllInv t` and
+  `Checked r -> AllInv s` — a checked route starts and ends
+  satisfying every aspect invariant, having asserted each
+  intermediate state. This proves the discipline is coherent; it
+  does not prove the executor's states were the model's states.
+. *Grade-derivation soundness*: `deriveGrade r = gradeA` implies the
+  conjunction of all nine evidence fields is true. Grade has no
+  constructor accepting a repository-supplied claim, so
+  self-assignment is unrepresentable in the scaffold, not just
+  discouraged in prose.
+. *OND residue safety*: if `observe` is noninterfering, any residue
+  channel factoring through `observe` (timing, size, error shape as
+  functions of the declared observation) is likewise constant over
+  the secret. The factorisation per channel remains an assumption
+  (A.4e); the lemma shows what factorisation buys.
+. *Negative-control soundness* is definitional: a control is a
+  violating state, so a harness whose assertion is exactly `Inv a`
+  rejecting it demonstrates the harness can fail. Oracle strength —
+  that the assertion really is `Inv a` and `Inv a` is worth asserting
+  — is assumed, not proved.
+
+=== A.4 Correspondence assumptions (assumed, never proved here)
+
+Each is a receipt field to evidence with named gaps (§7.4), not a
+theorem: (a) executor states/events correspond to model `Step`;
+(b) per-step assertions evaluate `Inv` on real executor state;
+(c) seed replay reproduces the route (time/ordering/concurrency
+controlled, or trace recording substituted and stated);
+(d) fault injection induces the declared failure and no more;
+(e) residue channels factor through the declared observation.
+A scaffold that postulated these would prove everything and mean
+nothing; they are therefore stated, priced, and left open.
+
+=== A.5 Completeness limit
+
+Sampling is not exhaustion, formally: from `Checked r` for finitely
+many sampled routes, `Checked` for all routes does not follow.
+Countermodel shape: adjoin one transition to an invariant-violating
+state that no sampled route takes; every sampled receipt is
+unchanged and the universal claim is false. Zigzag evidence therefore
+supports exactly the sampled claim — these intersections, invariants,
+seeds, no failure observed, harness shown able to fail. Exhaustiveness
+requires separate proof obligations (Idris 2/Creusot/Agda) with their
+own receipts and derived grades; the scaffold's role is to make the
+boundary between sampled evidence and proof a type, not a vibe.
+
+=== A.6 Complexity ladder: what "complete" costs
+
+[cols="1,3,3",options="header"]
+|===
+| Rung | Content | Difficulty / status
+| 0 | Definitions + receipt/grade/OND records | Trivial; done, checked
+| 1 | Soundness, grade, residue lemmas (A.3) | Easy; done, checked, no postulates
+| 2 | Idris 2 port typechecked in CI | Easy once toolchain pinned; currently unchecked, must not be cited as checked
+| 3 | Concrete instantiation: IDApTIK six aspects, real `Step`/`Inv` | Medium: modelling work, invariants must be stated sharply enough to fail (§9 oracle strength)
+| 4 | Correspondence evidence: model-generated routes consumed by executor, trace conformance, Elixir/Burble side | Hard: cross-repository, concurrency/determinism cost (§9); currently partial, gap named in §7.4
+| 5 | Exhaustiveness over a bounded fragment (finite-state model checking / proof) | Hard to infeasible in general; only for deliberately bounded fragments, separate grade
+|===
+
+The scaffold (rungs 0–1) took hours, not weeks, because the
+definitions in §2 were already sharp. Rung 3 is where most real
+systems will spend their effort, and rung 4 is where honest receipts
+earn their keep. Anyone claiming rung 5 from sampled routes is
+selling something.
+
 == References
 
 * `ZIGZAG-TESTING.adoc` — normative policy, including §5 Evidence:
