@@ -442,16 +442,24 @@ two is exactly the overclaim this paper exists to prevent.
   2.9.0, no postulates, no standard library, under both:
   (1) file pragma `{-# OPTIONS --safe --without-K #-}` checked as
   `agda --safe --without-K ZigzagScaffold.agda` — exit 0, no warnings;
-  (2) full Cubical: a copy with file pragma
-  `{-# OPTIONS --safe --cubical --without-K #-}` (pragma, not a
-  global CLI flag, so no standard-library modules are pulled into
-  Cubical mode; the scaffold imports none) checked as
-  `agda --safe --cubical --without-K ZigzagScaffold.agda` — exit 0,
-  with one warning: `UnsupportedIndexedMatch` on `gradeA-sound`
-  (line 156), whose clause relies on injectivity of the `gradeA`
-  constructor, not yet supported by Cubical Agda; that function
-  therefore will not compute when applied to transports. The lemma
-  still typechecks; no other warnings. Re-checked 14/12/2026.
+  (2) full Cubical, checked two ways, both exit 0 with no warnings:
+  a copy with file pragma `{-# OPTIONS --safe --cubical
+  --without-K #-}`, and this file as-is under the global CLI flag
+  `agda --safe --cubical --without-K ZigzagScaffold.agda`. The
+  global flag is safe for the scaffold alone only because it imports
+  nothing — no standard library is pulled into Cubical mode.
+  Applied repo-wide, a global `--cubical` flag would force
+  standard-library modules into Cubical mode, which is known to fail
+  (`Data.Fin.Permutation`, exit 42, MetaManifold check 13/12/2026);
+  in a repository the per-file pragma is the route, and the global
+  flag must not be added to build configuration. (An earlier `gradeA-sound` proof drew
+  `UnsupportedIndexedMatch` under Cubical because it matched on the
+  equality proof, relying on injectivity of the `gradeA`
+  constructor; it was refactored to case on the evidence boolean and
+  distinguish constructors via an explicit `gradeCode : Grade ->
+  Bool`, so neither indexed matching nor constructor injectivity is
+  needed and the lemma computes under transports.) Re-checked
+  14/12/2026.
   This is the evidence of record for every "proved" claim below.
 * `zigzag-proof/ZigzagScaffold.idr` — Idris 2 port, structurally
   identical, *unchecked*: no Idris 2 compiler was available in the

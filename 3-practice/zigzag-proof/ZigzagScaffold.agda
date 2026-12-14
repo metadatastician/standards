@@ -2,11 +2,18 @@
 -- Zigzag testing proof scaffold (machine-checked mirror).
 -- Checked with Agda 2.9.0, no postulates, no stdlib, under both
 -- (1) --safe --without-K (this file pragma): exit 0, no warnings; and
--- (2) full Cubical --safe --cubical --without-K (copy with that file
---     pragma, not a global CLI flag): exit 0, one warning --
---     UnsupportedIndexedMatch on gradeA-sound (injectivity of gradeA
---     not yet supported by Cubical Agda; will not compute under
---     transports). Re-checked 14/12/2026. See paper Appendix A.1.
+-- (2) full Cubical --safe --cubical --without-K, both as a file
+--     pragma on a copy and as a global CLI flag on this file as-is:
+--     exit 0, no warnings either way.  The global flag is safe here
+--     only because this scaffold imports nothing (no stdlib); applied
+--     repo-wide it would pull standard-library modules into Cubical
+--     mode, which is known to fail (Data.Fin.Permutation, exit 42,
+--     MetaManifold check 13/12/2026) -- per-file pragma is the route
+--     in a repository, global flag only for this standalone file.
+-- gradeA-sound is proved via an explicit Bool code for Grade, avoiding
+-- indexed matching on / injectivity of the gradeA constructor (the
+-- previous proof drew UnsupportedIndexedMatch under Cubical).
+-- Re-checked 14/12/2026. See paper Appendix A.1.
 -- The Idris 2 port (ZigzagScaffold.idr) is structurally identical but
 -- UNCHECKED in this environment (no Idris 2 compiler available).
 module ZigzagScaffold where
@@ -18,7 +25,27 @@ data ⊥ : Set where
 data _≡_ {A : Set} (x : A) : A → Set where
   refl : x ≡ x
 
+cong : {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+sym : {A : Set} {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
+
 data Bool : Set where true false : Bool
+
+-- Bool discriminator, for constructor-distinctness without indexed
+-- matching: transport along an equality of Bools.
+data ⊤ : Set where tt : ⊤
+IsTrue : Bool → Set
+IsTrue true  = ⊤
+IsTrue false = ⊥
+
+transport-IsTrue : {b c : Bool} → b ≡ c → IsTrue b → IsTrue c
+transport-IsTrue refl x = x
+
+false≢true : false ≡ true → ⊥
+false≢true eq = transport-IsTrue (sym eq) tt
+
 infixr 20 _∧b_
 _∧b_ : Bool → Bool → Bool
 true ∧b b = b
@@ -136,30 +163,42 @@ open Receipt public
 data Grade : Set where
   gradeA gradePartial gradeNone : Grade
 
+allEvidence : Receipt → Bool
+allEvidence r = revisionsPinned r ∧b inventoryDeclared r ∧b
+                seedReplayable r ∧b coverageStated r ∧b
+                faultsDeclared r ∧b negControlsCaught r ∧b
+                correspondence r ∧b ondBoundaryStated r ∧b
+                unknownsNamed r
+
+gradeOf : Bool → Grade
+gradeOf true  = gradeA
+gradeOf false = gradePartial
+
 deriveGrade : Receipt → Grade
-deriveGrade r with revisionsPinned r ∧b inventoryDeclared r ∧b
-                   seedReplayable r ∧b coverageStated r ∧b
-                   faultsDeclared r ∧b negControlsCaught r ∧b
-                   correspondence r ∧b ondBoundaryStated r ∧b
-                   unknownsNamed r
-... | true  = gradeA
-... | false = gradePartial
+deriveGrade r = gradeOf (allEvidence r)
+
+-- Explicit code for Grade: distinguishes gradeA from the other
+-- constructors by computation, so the soundness proof below needs
+-- neither indexed matching on an equality proof nor injectivity of
+-- the gradeA constructor (unsupported under Cubical Agda).
+gradeCode : Grade → Bool
+gradeCode gradeA       = true
+gradeCode gradePartial = false
+gradeCode gradeNone    = false
 
 -- Soundness of grade derivation: gradeA is unreachable unless the
 -- conjunction of all evidence fields is true.  (No self-assignment:
 -- Grade has no constructor taking a repository-supplied claim.)
+-- Proof: apply gradeCode to the hypothesis; case on the evidence
+-- Bool (an ordinary, non-indexed match).  The false case is closed
+-- by Bool discrimination, not by matching on the equality.
+gradeOf-A-sound : (b : Bool) → gradeOf b ≡ gradeA → b ≡ true
+gradeOf-A-sound true  _  = refl
+gradeOf-A-sound false eq = ⊥-elim (false≢true (cong gradeCode eq))
+
 gradeA-sound : (r : Receipt) → deriveGrade r ≡ gradeA
-             → (revisionsPinned r ∧b inventoryDeclared r ∧b
-                seedReplayable r ∧b coverageStated r ∧b
-                faultsDeclared r ∧b negControlsCaught r ∧b
-                correspondence r ∧b ondBoundaryStated r ∧b
-                unknownsNamed r) ≡ true
-gradeA-sound r eq with revisionsPinned r ∧b inventoryDeclared r ∧b
-                       seedReplayable r ∧b coverageStated r ∧b
-                       faultsDeclared r ∧b negControlsCaught r ∧b
-                       correspondence r ∧b ondBoundaryStated r ∧b
-                       unknownsNamed r
-gradeA-sound r refl | true = refl
+             → allEvidence r ≡ true
+gradeA-sound r eq = gradeOf-A-sound (allEvidence r) eq
 
 ----------------------------------------------------------------------
 -- 5. OND observation boundary (paper §6.4): observable trace constant
@@ -176,8 +215,6 @@ module OND (Secret Obs : Set) (observe : Secret → Obs) where
   residue-safe : Noninterfering
                → {Residue : Set} (f : Obs → Residue)
                → (x y : Secret) → f (observe x) ≡ f (observe y)
-  cong : {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
-  cong f refl = refl
   residue-safe ni f x y = cong f (ni x y)
 
 ----------------------------------------------------------------------

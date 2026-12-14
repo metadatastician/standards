@@ -52,12 +52,25 @@ record Receipt where
 
 data Grade = GradeA | GradePartial | GradeNone
 
+allEvidence : Receipt -> Bool
+allEvidence r =
+  revisionsPinned r && inventoryDeclared r && seedReplayable r &&
+  coverageStated r && faultsDeclared r && negControlsCaught r &&
+  correspondence r && ondBoundaryStated r && unknownsNamed r
+
+gradeOf : Bool -> Grade
+gradeOf True  = GradeA
+gradeOf False = GradePartial
+
 deriveGrade : Receipt -> Grade
-deriveGrade r =
-  if revisionsPinned r && inventoryDeclared r && seedReplayable r &&
-     coverageStated r && faultsDeclared r && negControlsCaught r &&
-     correspondence r && ondBoundaryStated r && unknownsNamed r
-    then GradeA else GradePartial
+deriveGrade r = gradeOf (allEvidence r)
+
+||| Explicit code distinguishing GradeA, mirroring the Agda proof
+||| route (no constructor-injectivity / indexed-match reliance).
+gradeCode : Grade -> Bool
+gradeCode GradeA       = True
+gradeCode GradePartial = False
+gradeCode GradeNone    = False
 
 ||| OND: observable trace constant over the secret (paper S6.4).
 Noninterfering : (Secret, Obs : Type) -> (observe : Secret -> Obs) -> Type
