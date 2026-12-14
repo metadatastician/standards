@@ -128,3 +128,11 @@ This section governs evidence for zigzag claims. It does not make
 Mathesis the owner of test policy (standards owns this document), nor
 does a zigzag receipt prove theorem truth, protocol conformance, or
 production readiness beyond the routes, aspects and invariants it names.
+
+=== 6. Full paper
+
+The full methodology paper — Mathesis check, proven-evidence approach,
+IDApTIK application, receipts, coverage, negative controls, OND boundary
+and honest limits — is `ZIGZAG-TESTING-PAPER.adoc` in this directory.
+This document remains the normative policy; the paper is its rationale
+and worked example.
