@@ -251,6 +251,8 @@ overlay_mode() { # report-only when the class overlay says so
 # EXEMPT_KEYS holds the honoured keys for the current repository.
 EXEMPT_KEYS='[]'
 days_between() { echo $(( ( $(date -u -d "$2" +%s) - $(date -u -d "$1" +%s) ) / 86400 )); }
+# calendar_date D -> 0 when D is a real YYYY-MM-DD date (2026-02-31 is not).
+calendar_date() { local d; d="$(date -u -d "$1" +%F 2>/dev/null)" && [ "$d" = "$1" ]; }
 # read_exceptions REPO -> 0 ok (EXEMPT_KEYS set, rows printed), 1 deed invalid.
 read_exceptions() {
   local r="$1" code ast ex n i k reason exp age
@@ -281,8 +283,12 @@ read_exceptions() {
       return 1
     fi
     k="$(jq -r ".[$i].setting" <<<"$ex")"; reason="$(jq -r ".[$i].reason" <<<"$ex")"; exp="$(jq -r ".[$i].expires" <<<"$ex")"
+    # A date-shaped string that is not a date would make the age unreadable;
+    # that holds the repository, never enforces the excepted key.
+    calendar_date "$exp" || { row HOLD "$r" "$DEED_PATH" "a calendar date in :expires" "exception $((i + 1)) expires $exp"; return 1; }
     if [[ "$TODAY" > "$exp" ]]; then
-      age="$(days_between "$exp" "$TODAY")"
+      age="$(days_between "$exp" "$TODAY" 2>/dev/null)" || age=""
+      [[ "$age" =~ ^[0-9]+$ ]] || { row HOLD "$r" "$DEED_PATH" "a readable expiry" "could not age exception $((i + 1)) ($exp to $TODAY)"; return 1; }
       if [ "$age" -le "$EXPIRY_GRACE_DAYS" ]; then
         row EXPIRED-HELD "$r" "$k" "exception expired $exp" "still honoured for this cycle; enforced from the next: $reason"
         EXEMPT_KEYS="$(jq -c --arg k "$k" '. + [$k]' <<<"$EXEMPT_KEYS")"

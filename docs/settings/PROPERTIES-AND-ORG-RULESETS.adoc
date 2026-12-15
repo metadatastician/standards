@@ -100,7 +100,14 @@ on O8 and O-10.
   scheme, so no ruleset changes under it. A *new* org ruleset excludes it (it
   never starts applying); an *existing* one keeps its live coverage (adding the
   exclusion would remove protection those repositories already have).
-  `report_only_classes` in `org-rulesets.json` names the classes.
+  `report_only_classes` in `org-rulesets.json` names the classes. Live coverage
+  is read per class from the live conditions. A class the live ruleset covers
+  is added to a class-list include, such as Require-Signed-Commits. An added
+  condition on another property cannot keep it, because include conditions are
+  ANDed: Require-Linear-History's `linear_history_ready=true` would drop it. So
+  that ruleset is reported `HELD-COVERAGE` and no body is rendered until the
+  owner decides. Live coverage that cannot be read by class (repository names
+  or ids, or another property) is also `HELD-COVERAGE`, never guessed.
 
 === 4.2 What the update does to coverage
 
@@ -161,6 +168,9 @@ start by accident.
 * `tests/test_plan_org_rulesets.sh`: exclusions; no narrowing of an existing
   ruleset (mutant killed); live bypass held; bypassable canon refused; user
   account refused; `gate-change-approved` refused; no `gh` call.
+  Report-only coverage: kept in a class-list include, `HELD-COVERAGE` where an
+  added property condition would drop it or live coverage is not readable by
+  class (two mutants killed).
 * `tests/test_settings_stage_select.sh`: every stage walks only repositories in
   the class map; a canary entry the registry lacks is reported
   `NOT-IN-REGISTRY` and skipped (mutant killed); owner names match literally.

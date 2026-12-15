@@ -339,6 +339,7 @@ cat > "$lay/map.json" <<'EOF'
   "me/l-stale":   {"class": "sole-mpl", "areas": [], "ring": "all"},
   "me/l-badlint": {"class": "sole-mpl", "areas": [], "ring": "all"},
   "me/l-noreason":{"class": "sole-mpl", "areas": [], "ring": "all"},
+  "me/l-baddate": {"class": "sole-mpl", "areas": [], "ring": "all"},
   "me/l-extra":   {"class": "sole-mpl", "areas": [], "ring": "all"},
   "me/l-parent":  {"class": "sole-mpl", "areas": [], "ring": "all"},
   "me/l-posture": {"class": "palimpsest", "areas": [], "ring": "all"},
@@ -401,6 +402,14 @@ jq --arg d "$(deed '(exception :setting "allow_auto_merge" :affirmed "2026-12-01
 : > "$STUB_LOG"; run --apply --repo me/l-badlint --repo me/l-noreason "${L[@]}"
 [ "$(writes)" -eq 0 ] && pass "no write to a repo with an invalid deed" || bad "wrote: $(grep -E '^api -X|^pr merge' "$STUB_LOG")"
 [ -n "$(rows HOLD me/l-badlint)" ] && [ -n "$(rows HOLD me/l-noreason)" ] && pass "both HOLD" || bad "invalid deed not held"
+
+echo "18b. an expiry that is not a calendar date holds the repository"
+mk me/l-baddate "$drifted"
+jq --arg d "$(deed "$(exc allow_auto_merge 2026-02-31)")" '.deed = $d' "$state/me__l-baddate.json" > "$state/x" && mv "$state/x" "$state/me__l-baddate.json"
+: > "$STUB_LOG"; run --apply --repo me/l-baddate "${L[@]}"
+[ "$(writes)" -eq 0 ] && pass "no write when an expiry is 2026-02-31" || bad "wrote despite a bad date: $(grep -E '^api -X|^pr merge' "$STUB_LOG")"
+[ -n "$(rows HOLD me/l-baddate)" ] && pass "bad date: HOLD" || bad "bad date not held: $out"
+[ -z "$(rows EXPIRED me/l-baddate)" ] && pass "bad date is never EXPIRED" || bad "bad date treated as EXPIRED"
 
 echo "19. kill switch"
 mk me/l-drift "$drifted"

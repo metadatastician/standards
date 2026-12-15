@@ -118,6 +118,45 @@ for i in $(seq 0 $((n - 1))); do
                              + (if $new then ($plan.report_only_classes // []) else [] end) | unique),
            source: "custom"},
         (if (.exclude_areas // []) | length > 0 then {name: "estate_area", property_values: .exclude_areas, source: "custom"} else empty end) ]' <<<"$entry")"
+  # An EXISTING ruleset keeps its live coverage of report-only classes. Read
+  # that coverage from the live conditions per class: yes, no, or unknown
+  # (selected by repository name or id, or by another property). Unknown is
+  # held, never guessed. A covered class is added to a class-list include; an
+  # include on another property (linear_history_ready) cannot keep it, since
+  # include conditions are ANDed, so that ruleset is held for the owner.
+  if [ "$(jq -r '.existing_org_ruleset // empty' <<<"$entry")" != "" ]; then
+    cov="$(jq -c --argjson ro "$(jq -c '.report_only_classes // []' "$PLAN")" '
+      .conditions as $k
+      | def cov($c):
+          if $k.repository_id then "unknown"
+          elif $k.repository_name then
+            (if ($k.repository_name.include == ["~ALL"]) and (($k.repository_name.exclude // []) | length == 0)
+             then "yes" else "unknown" end)
+          elif $k.repository_property then
+            ($k.repository_property.include // []) as $i | ($k.repository_property.exclude // []) as $e
+            | if any($e[]; .name == "estate_class" and any(.property_values[]; . == $c)) then "no"
+              elif any($i[]; .name != "estate_class") then "unknown"
+              elif any($i[]; .name == "estate_class") then
+                (if any($i[]; .name == "estate_class" and any(.property_values[]; . == $c)) then "yes" else "no" end)
+              else "yes" end
+          else "yes" end;
+        [$ro[] | {class: ., cov: cov(.)}]' "$LIVE/$name.json")" || die "$name: could not read live coverage"
+    unknown="$(jq -r '[.[] | select(.cov == "unknown") | .class] | join(",")' <<<"$cov")"
+    kept="$(jq -c '[.[] | select(.cov == "yes") | .class]' <<<"$cov")"
+    held=""
+    if [ -n "$unknown" ]; then
+      held="live coverage of report-only class(es) $unknown cannot be read by class (repository names, ids or another property); no body rendered"
+    elif [ "$(jq 'length' <<<"$kept")" -gt 0 ] && jq -e 'any(.[]; .name != "estate_class")' <<<"$include" >/dev/null; then
+      held="live ruleset covers report-only $(jq -r 'join(",")' <<<"$kept"); the added $(jq -r '[.[] | select(.name != "estate_class") | .name] | join(",")' <<<"$include") condition would drop them (owner decision); no body rendered"
+    else
+      include="$(jq -c --argjson k "$kept" 'map(if .name == "estate_class" then .property_values = (.property_values + $k | unique) else . end)' <<<"$include")"
+    fi
+    if [ -n "$held" ]; then
+      printf '%s\t%s\t%s\t%s\n' HELD-COVERAGE "$OWNER" "$name" "$held"
+      rm -f "$OUT/$OWNER/$name.json"
+      continue
+    fi
+  fi
   body="$(jq -c --argjson inc "$include" --argjson exc "$exclude" '
       .conditions = {ref_name: (.conditions.ref_name // {include: ["~ALL"], exclude: []}),
                      repository_property: {include: $inc, exclude: $exc}}' <<<"$body")"

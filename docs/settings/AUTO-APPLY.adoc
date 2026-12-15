@@ -56,7 +56,9 @@ In `.machine_readable/descriptiles/AGENTIC.deed`:
   `vulnerability_alerts`, …). A prefix on a dot boundary covers its children;
   `actions` holds the whole Actions policy step.
 * All five members are required. An incomplete exception, or a deed that fails
-  `deed_lint`, holds the *whole* repository.
+  `deed_lint`, holds the *whole* repository. So does an `:expires` that is
+  date-shaped but not a calendar date (`2026-02-31`): it is never read as
+  expired.
 * An exception only stops a write. It never supplies a value.
 * Expired: honoured one more cycle (`EXPIRED-HELD`), then enforced (`EXPIRED`).
 * O-9 ruled (a) on 2026-12-15. The grammar and `deed_lint --agentic` support

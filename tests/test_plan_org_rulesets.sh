@@ -13,7 +13,11 @@
 #   4. a canon with bypass actors and no live object is refused;
 #   5. the user account (per-repo arm) is refused;
 #   6. gate-change-approved anywhere in a ruleset is refused;
-#   7. it makes no gh call at all.
+#   7. it makes no gh call at all;
+#   8. an existing ruleset keeps its live coverage of report-only classes: a
+#      class-list include gains them, an added property condition that would
+#      drop them is HELD-COVERAGE, and live coverage that cannot be read by
+#      class (repository names or ids) is HELD-COVERAGE, never guessed.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 script="$here/scripts/plan-org-rulesets.sh"
@@ -83,4 +87,26 @@ PLAN="$tmp/plan-g.json" run --owner metadatastician --out "$tmp/g"; [ "$rc" -eq 
 
 echo "7. no GitHub call"
 [ ! -s "$tmp/gh.log" ] && pass "gh never called" || bad "gh called: $(cat "$tmp/gh.log")"
+echo "8. an existing ruleset keeps its live coverage of report-only classes"
+# live0 objects have no repository selector: they cover the whole organisation.
+rm -rf "$tmp/o"; run --owner metadatastician --out "$tmp/o" --stage canary --live "$tmp/live0"
+rsc="$tmp/o/metadatastician/Require-Signed-Commits.json"
+jq -e '.conditions.repository_property.include | any(.name=="estate_class" and (.property_values|index("shared-joshua")))' "$rsc" >/dev/null \
+  && pass "class-list include keeps shared-joshua, which the live ruleset covers" || bad "Require-Signed-Commits drops shared-joshua: $(jq -c .conditions "$rsc")"
+grep -q $'^HELD-COVERAGE\tmetadatastician\tRequire-Linear-History' "$tmp/out" && [ ! -e "$tmp/o/metadatastician/Require-Linear-History.json" ] \
+  && pass "an added property condition that would drop a covered report-only class is held, no body" || bad "Require-Linear-History rendered though it drops shared-joshua"
+# A live ruleset that already leaves the class out: nothing to keep.
+mkdir -p "$tmp/live8"; cp "$tmp/live0"/*.json "$tmp/live8/"
+jq '.conditions.repository_property = {include: [{name: "estate_class", property_values: ["sole-mpl","palimpsest"], source: "custom"}], exclude: []}' \
+  "$tmp/live0/Require-Signed-Commits.json" > "$tmp/live8/Require-Signed-Commits.json"
+run --owner metadatastician --out "$tmp/o8" --stage canary --live "$tmp/live8"
+jq -e '.conditions.repository_property.include | any(.name=="estate_class" and (.property_values|index("shared-joshua"))) | not' "$tmp/o8/metadatastician/Require-Signed-Commits.json" >/dev/null \
+  && pass "a class the live ruleset leaves out is not added" || bad "report-only class added where the live ruleset never covered it"
+# Live coverage that cannot be read by class is refused, never guessed.
+jq '.conditions.repository_name = {include: ["alpha","beta"], exclude: []}' "$tmp/live0/Tag-Floor.json" > "$tmp/live8/Tag-Floor.json"
+run --owner metadatastician --out "$tmp/o9" --stage canary --live "$tmp/live8"
+grep -q $'^HELD-COVERAGE\tmetadatastician\tTag-Floor' "$tmp/out" && [ ! -e "$tmp/o9/metadatastician/Tag-Floor.json" ] \
+  && pass "live coverage by repository name: held, no body" || bad "name-selected live ruleset rendered: $(cat "$tmp/out")"
+
+
 [ "$fail" -eq 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }
