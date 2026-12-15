@@ -144,4 +144,13 @@ grep -q $'^HELD-COVERAGE\tmetadatastician\tBranch-Floor' "$tmp/out" && [ ! -e "$
   && pass "an added area exclusion over covered report-only repos: held, no body" || bad "Branch-Floor rendered with a new vault exclusion over shared-joshua"
 
 
+# A ref selector the render changes (live ~ALL, canon ~DEFAULT_BRANCH) would
+# take the rule off other branches of covered report-only repos: held.
+cp "$tmp/live0"/*.json "$tmp/live10/"
+jq '.conditions.ref_name = {include: ["~ALL"], exclude: []}' "$tmp/live0/Require-Signed-Commits.json" > "$tmp/live10/Require-Signed-Commits.json"
+run --owner metadatastician --out "$tmp/o14" --stage canary --live "$tmp/live10"
+grep -q $'^HELD-COVERAGE\tmetadatastician\tRequire-Signed-Commits' "$tmp/out" && [ ! -e "$tmp/o14/metadatastician/Require-Signed-Commits.json" ] \
+  && pass "a changed ref selector over covered report-only repos: held, no body" || bad "Require-Signed-Commits rendered with ~DEFAULT_BRANCH over a live ~ALL"
+
+
 [ "$fail" -eq 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }

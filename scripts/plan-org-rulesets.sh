@@ -155,11 +155,21 @@ for i in $(seq 0 $((n - 1))); do
          | ($x.property_values - ([$le[] | select(.name == $x.name) | .property_values[]])) as $new
          | select($new | length > 0) | "\($x.name)=\($new | join(","))"] | join(" ")' <<<"$exclude")" \
       || die "$name: could not compare exclusions with the live ruleset"
+    # A ref selector the render changes (the canon's against the live one)
+    # changes which branches or tags the rule reaches, in every covered repo.
+    ref_changed="$(jq -r --slurpfile l "$LIVE/$name.json" '
+      def norm: {include: ((.include // []) | sort), exclude: ((.exclude // []) | sort)};
+      (.conditions.ref_name // {include: ["~ALL"], exclude: []}) as $mine
+      | if ($mine | norm) == ($l[0].conditions.ref_name // {} | norm) then ""
+        else "\($l[0].conditions.ref_name.include // [] | join(",")) -> \($mine.include // [] | join(","))" end' <<<"$body")" \
+      || die "$name: could not compare the ref selector with the live ruleset"
     held=""
     if [ -n "$unknown" ]; then
       held="live coverage of report-only class(es) $unknown cannot be read by class (repository names, ids or another property); no body rendered"
     elif [ "$(jq 'length' <<<"$kept")" -gt 0 ] && jq -e 'any(.[]; .name != "estate_class")' <<<"$include" >/dev/null; then
       held="live ruleset covers report-only $(jq -r 'join(",")' <<<"$kept"); the added $(jq -r '[.[] | select(.name != "estate_class") | .name] | join(",")' <<<"$include") condition would drop them (owner decision); no body rendered"
+    elif [ "$(jq 'length' <<<"$kept")" -gt 0 ] && [ -n "$ref_changed" ]; then
+      held="live ruleset covers report-only $(jq -r 'join(",")' <<<"$kept"); the ref selector would change ($ref_changed) (owner decision); no body rendered"
     elif [ "$(jq 'length' <<<"$kept")" -gt 0 ] && [ -n "$added_exc" ]; then
       # An exclusion the live ruleset lacks would take the floor from the
       # report-only repositories that carry it.
