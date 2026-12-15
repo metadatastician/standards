@@ -224,6 +224,9 @@ if [ "$(toml_get canon status)" = stable ] &&
      "$(toml_get canon tag)" = "canon-v$CANON_VERSION" &&
      "$(toml_get canon.lockstep order)" = spine-adopts-then-canon-releases ]] ||
     fail "stable publication needs the versioned tag and spine-first release order"
+  tt="$(toml_get canon tag_target)"
+  [[ "$tt" =~ ^([0-9a-f]{40}|publication)$ ]] ||
+    fail "stable publication needs one explicit [canon].tag_target (40-hex commit or 'publication'); found '${tt:-nothing}'"
   if ! [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]] ||
      ! git -C "$CANON" merge-base --is-ancestor "$source_sha" "$BASE_REF"; then
     fail "stable publication needs an immutable artefact source on the base branch"

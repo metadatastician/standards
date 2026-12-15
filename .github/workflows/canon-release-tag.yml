@@ -16,11 +16,10 @@
 #   1. secrets.CANON_TAG_SIGNING_KEY   an ed25519 SSH private key whose public half is
 #      registered as a Signing key on the account behind vars.CANON_TAG_SIGNING_EMAIL.
 #   2. vars.CANON_TAG_SIGNING_EMAIL    the tagger email (and optional vars.CANON_TAG_SIGNING_NAME).
-#   3. vars.CANON_RELEASE_APP_ID + secrets.CANON_RELEASE_APP_PRIVATE_KEY   a GitHub App
-#      installed on this repository with contents:write that is a BYPASS ACTOR of the
-#      immutable-tags ruleset (config/rulesets/immutable-tags.json: `creation` is blocked
-#      for everyone else). OikosBot (Integration 2538504) already is one; reusing it is the
-#      owner's call, because R-14 keeps the ruleset-applier App separate from it.
+#   3. vars.OIKOSBOT_APP_ID + secrets.OIKOSBOT_APP_PRIVATE_KEY   OikosBot (Integration 2538504),
+#      the App that is a BYPASS ACTOR of the immutable-tags ruleset (config/rulesets/immutable-tags.json:
+#      `creation` is blocked for everyone else); owner ruling 2026-12-15: reuse it. standards holds no
+#      credential for OikosBot yet, so these two names are NEW. It needs contents:write here.
 name: Canon release tag
 
 on:
@@ -53,11 +52,11 @@ jobs:
           persist-credentials: false
       - name: Mint the release App token (bypass actor for the tag ruleset)
         id: tok
-        if: vars.CANON_RELEASE_APP_ID != ''
+        if: vars.OIKOSBOT_APP_ID != ''
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
-          app-id: ${{ vars.CANON_RELEASE_APP_ID }}
-          private-key: ${{ secrets.CANON_RELEASE_APP_PRIVATE_KEY }}
+          app-id: ${{ vars.OIKOSBOT_APP_ID }}
+          private-key: ${{ secrets.OIKOSBOT_APP_PRIVATE_KEY }}
           permission-contents: write
       - name: Cut the signed tag the lock names
         env:

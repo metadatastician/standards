@@ -9,11 +9,14 @@
 #   1. Reads [canon] version/tag/commit; requires tag == canon-v<version>.
 #   2. Requires the lock's `commit` (the artefact source) to be on main AND
 #      carry a verified signature (GitHub's verification verdict).
-#   3. Derives the PUBLISHING commit: the earliest first-parent commit on main
-#      from which canon.lock has been continuously stable under this tag. That
-#      is the commit the lock comments say the tag identifies ("the release tag
-#      identifies the subsequent main commit publishing this stable lock").
-#      It must be signed too.
+#   3. Resolves the tag target from the lock's ONE explicit field [canon].tag_target:
+#        "<40-hex>"     exactly that commit (on main, verified signed, with the
+#                       artefact source as its ancestor or itself);
+#        "publication"  the earliest first-parent commit on main from which the lock
+#                       is continuously stable under this tag (a lock cannot contain
+#                       its own publication commit's hash, so this is the only way
+#                       to name it). It must be signed too.
+#      Missing, duplicated or any other value FAILS CLOSED (exit 1).
 #   4. If the tag already exists on the remote: same commit => idempotent
 #      success (no write); different commit => FAIL LOUDLY (exit 1). Never move,
 #      delete or re-create a tag.
@@ -83,17 +86,28 @@ signed() { # sha -> 0 if GitHub says verified
 }
 signed "$src" || die "canon.commit $src is not a verified-signed commit"
 
-# Publishing commit: walk canon.lock's first-parent history on main, newest first,
-# while the lock is stable under this very tag; the last one walked is the first.
+# tag_target: exactly one key in [canon], either 40-hex or the word `publication`.
+count="$(awk '/^[[:space:]]*\[/{c=$0; gsub(/[[:space:]]/,"",c); next} c=="[canon]"{l=$0; sub(/#.*/,"",l); if (l ~ /^[[:space:]]*tag_target[[:space:]]*=/) n++} END{print n+0}' "$LOCK")"
+[ "$count" = 1 ] || die "canon.lock must carry exactly one [canon].tag_target (found $count); the owner names the tag target explicitly. Failing closed."
+tag_target="$(toml_get_stdin canon tag_target <"$LOCK")"
 target=""
-while read -r c; do
-  t="$(lock_at "$c" | toml_get_stdin canon tag)"; s="$(lock_at "$c" | toml_get_stdin canon status)"
-  if [ "$s" = stable ] && [ "$t" = "$tag" ]; then target="$c"; else break; fi
-done < <(git log --first-parent --format=%H "$MAIN_REF" -- "$LOCK_REL")
-[ -n "$target" ] || die "no commit on $MAIN_REF publishes a stable $LOCK_REL for $tag (is the lock merged to main?)"
-git merge-base --is-ancestor "$src" "$target" || die "source $src is not an ancestor of the publishing commit $target"
-signed "$target" || die "publishing commit $target is not a verified-signed commit"
-echo "release $tag: source=$src publishing=$target"
+if [[ "$tag_target" =~ ^[0-9a-f]{40}$ && "$tag_target" != 0000000000000000000000000000000000000000 ]]; then
+  git cat-file -e "$tag_target^{commit}" 2>/dev/null || die "tag_target $tag_target is not in this clone"
+  git merge-base --is-ancestor "$tag_target" "$MAIN_REF" || die "tag_target $tag_target is not on $MAIN_REF"
+  target="$tag_target"
+elif [ "$tag_target" = publication ]; then
+  # earliest first-parent commit on main from which canon.lock is continuously stable under this tag
+  while read -r c; do
+    t="$(lock_at "$c" | toml_get_stdin canon tag)"; s="$(lock_at "$c" | toml_get_stdin canon status)"
+    if [ "$s" = stable ] && [ "$t" = "$tag" ]; then target="$c"; else break; fi
+  done < <(git log --first-parent --format=%H "$MAIN_REF" -- "$LOCK_REL")
+  [ -n "$target" ] || die "tag_target=publication but no commit on $MAIN_REF publishes a stable $LOCK_REL for $tag (is the lock merged to main?)"
+else
+  die "tag_target '$tag_target' is neither a 40-hex commit nor the word 'publication'. Failing closed."
+fi
+git merge-base --is-ancestor "$src" "$target" || die "artefact source $src is not an ancestor of tag_target $target"
+signed "$target" || die "tag target $target is not a verified-signed commit"
+echo "release $tag: source=$src tag_target=$tag_target -> $target"
 
 remote_tag="$(git ls-remote --tags "$REMOTE" "refs/tags/$tag" "refs/tags/$tag^{}")" || die "cannot list tags on $REMOTE"
 if [ -n "$remote_tag" ]; then

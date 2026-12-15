@@ -23,8 +23,9 @@ case " ${UNSIGNED:-} " in *" $sha "*) echo false;; *) echo true;; esac
 STUB
 chmod +x "$W/gh"
 
-lock() { # status tag version commit
-  printf '[canon]\nversion = "%s"\nstatus = "%s"   # x\nreleased = "2026-12-08"\ncommit = "%s"\ntag = "%s"\n' "$3" "$1" "$4" "$2"
+lock() { # status tag version commit [tag_target-line-or-empty]
+  printf '[canon]\nversion = "%s"\nstatus = "%s"   # x\nreleased = "2026-12-08"\ncommit = "%s"\ntag = "%s"\n%s' "$3" "$1" "$4" "$2" "${5-tag_target = \"publication\"
+}"
 }
 # mkrepo NAME -> builds $W/NAME (work) + $W/NAME.git (remote); sets SRC (artefact) PUB (publishing commit)
 mkrepo() {
@@ -81,5 +82,26 @@ mkrepo d; sed -i 's/^status = "stable"/status = "draft"/' canon.lock
 rc="$(run)"; [ "$rc" = 0 ] && [ -z "$(remote_tag)" ] && ok "draft lock: no-op" || bad "draft rc=$rc"
 # 10 dry run creates nothing
 mkrepo y; rc="$(DRY_RUN=1 run)"; [ "$rc" = 0 ] && [ -z "$(remote_tag)" ] && ok "dry run writes nothing" || bad "dry rc=$rc"
+
+# --- tag_target (owner ruling 2026-12-15): one explicit field, fail closed ---
+setlock() { # NEW_TAG_TARGET_LINES : rewrite the lock on main with the given tag_target text (may be empty or multi-line)
+  lock stable canon-v2.1.5 2.1.5 "$SRC" "$1" >canon.lock; git commit -qam "lock edit"; git push -q origin main; git fetch -q origin; }
+mkrepo tm; setlock ""
+rc="$(run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && grep -q "exactly one" "$W/err" && ok "tag_target missing: fails closed, no tag" || bad "missing tag_target rc=$rc"
+mkrepo td; setlock $'tag_target = "publication"\ntag_target = "'"$SRC"$'"\n'
+rc="$(run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && grep -q "exactly one" "$W/err" && ok "tag_target duplicated (ambiguous): fails closed" || bad "dup tag_target rc=$rc"
+mkrepo tg; setlock $'tag_target = "latest"\n'
+rc="$(run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && grep -q "neither a 40-hex" "$W/err" && ok "tag_target garbage value: fails closed" || bad "garbage tag_target rc=$rc"
+mkrepo th; setlock "tag_target = \"$SRC\"
+"
+rc="$(run)"; [ "$rc" = 0 ] && [ "$(remote_tag)" = "$SRC" ] && ok "tag_target hex: tag cut at exactly that commit" || bad "hex tag_target rc=$rc tag=$(remote_tag)"
+mkrepo ti; first="$(git rev-list --max-parents=0 HEAD)"; setlock "tag_target = \"$first\"
+"
+rc="$(run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && grep -q "not an ancestor of tag_target" "$W/err" && ok "tag_target before the artefact source: refused" || bad "pre-source tag_target rc=$rc"
+mkrepo tj; git checkout -q -b side2 "$SRC"; echo q >q; git add q; git commit -qm side; off="$(git rev-parse HEAD)"; git checkout -q main; setlock "tag_target = \"$off\"
+"
+rc="$(run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && ok "tag_target not on main: refused" || bad "off-main tag_target rc=$rc"
+mkrepo tk; setlock "tag_target = \"$SRC\"
+"; rc="$(UNSIGNED="$SRC" run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && ok "tag_target unsigned: refused" || bad "unsigned tag_target rc=$rc"
 
 echo "passed=$pass failed=$fail"; [ "$fail" -eq 0 ]
