@@ -40,6 +40,7 @@
 #
 # USAGE
 #   scripts/sync-class-properties.sh --seed PATH [--emit-map FILE] [--owners a,b] [--apply]
+#   scripts/sync-class-properties.sh --seed PATH --emit-map FILE --map-only   # no GitHub call
 #
 # EXIT  0 report printed or every write read back; 1 a write failed; 2 refused.
 set -uo pipefail
@@ -57,13 +58,14 @@ WRITE_PAUSE="${WRITE_PAUSE:-1}"
 
 die() { echo "sync-class-properties: $*" >&2; exit 2; }
 
-SEED="" MAP="" OWNERS="" APPLY=0
+SEED="" MAP="" OWNERS="" APPLY=0 MAP_ONLY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --seed) SEED="${2:-}"; shift 2 ;;
     --emit-map) MAP="${2:-}"; shift 2 ;;
     --owners) OWNERS="${2:-}"; shift 2 ;;
     --apply) APPLY=1; shift ;;
+    --map-only) MAP_ONLY=1; shift ;;
     -h|--help) sed -n '3,/^set -uo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
@@ -123,6 +125,12 @@ if [ -n "$MAP" ]; then
 fi
 
 # ── Native arm: compare (and with --apply write) org properties ───────────
+# --map-only stops here: the class map, and no GitHub call at all.
+if [ "$MAP_ONLY" -eq 1 ]; then
+  [ "$APPLY" -eq 0 ] || die "--map-only and --apply exclude each other"
+  [ -n "$MAP" ] || die "--map-only needs --emit-map"
+  exit 0
+fi
 row() { printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "${4:-}" "${5:-}"; }
 printf 'state\trepo\tproperty\texpected\tactual\n'
 [ -n "$OWNERS" ] || OWNERS="$(jq -r '.owners | to_entries[] | select(.value.arm=="native") | .key' "$OWNERS_CFG" | paste -sd, -)"

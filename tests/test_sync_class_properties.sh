@@ -136,4 +136,11 @@ SEED="$tmp/c_praxis.deed" run; [ "$rc" -eq 2 ] && pass "unknown category refused
 printf '(praxis-deed :schema-version "1.0.0"\n' > "$tmp/d_praxis.deed"
 SEED="$tmp/d_praxis.deed" run; [ "$rc" -eq 2 ] && pass "seed failing lint refused" || bad "bad seed accepted ($rc)"
 
+echo "7. map only"
+reset; run --emit-map "$tmp/map.json"; reset
+run --emit-map "$tmp/map2.json" --map-only
+[ "$rc" -eq 0 ] && [ ! -s "$tmp/gh.log" ] && cmp -s "$tmp/map.json" "$tmp/map2.json" \
+  && pass "--map-only: same map, no GitHub call" || bad "--map-only rc=$rc calls=$(wc -l < "$tmp/gh.log")"
+run --map-only --apply; [ "$rc" -eq 2 ] && pass "--map-only with --apply refused" || bad "--map-only --apply accepted ($rc)"
+
 [ "$fail" -eq 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }
