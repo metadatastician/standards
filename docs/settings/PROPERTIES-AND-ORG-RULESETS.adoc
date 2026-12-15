@@ -102,7 +102,9 @@ on O8 and O-10.
   exclusion would remove protection those repositories already have).
   `report_only_classes` in `org-rulesets.json` names the classes. Live coverage
   is read per class from the live conditions. A class the live ruleset covers
-  is added to a class-list include, such as Require-Signed-Commits. An added
+  is added to a class-list include, such as Require-Signed-Commits. A class it
+  leaves out, by exclusion or by an include that omits it, stays out: it is
+  added to the rendered exclusion and removed from any class-list include. An added
   condition on another property cannot keep it, because include conditions are
   ANDed: Require-Linear-History's `linear_history_ready=true` would drop it. So
   that ruleset is reported `HELD-COVERAGE` and no body is rendered until the

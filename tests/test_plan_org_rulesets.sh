@@ -17,7 +17,8 @@
 #   8. an existing ruleset keeps its live coverage of report-only classes: a
 #      class-list include gains them, an added property condition that would
 #      drop them is HELD-COVERAGE, and live coverage that cannot be read by
-#      class (repository names or ids) is HELD-COVERAGE, never guessed.
+#      class (repository names or ids) is HELD-COVERAGE, never guessed; a
+#      class the live ruleset excludes stays excluded.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 script="$here/scripts/plan-org-rulesets.sh"
@@ -107,6 +108,15 @@ jq '.conditions.repository_name = {include: ["alpha","beta"], exclude: []}' "$tm
 run --owner metadatastician --out "$tmp/o9" --stage canary --live "$tmp/live8"
 grep -q $'^HELD-COVERAGE\tmetadatastician\tTag-Floor' "$tmp/out" && [ ! -e "$tmp/o9/metadatastician/Tag-Floor.json" ] \
   && pass "live coverage by repository name: held, no body" || bad "name-selected live ruleset rendered: $(cat "$tmp/out")"
+
+
+# A live ruleset that explicitly excludes the class keeps that exclusion.
+mkdir -p "$tmp/live10"; cp "$tmp/live0"/*.json "$tmp/live10/"
+jq '.conditions.repository_property = {include: [], exclude: [{name: "estate_class", property_values: ["shared-joshua"], source: "custom"}]}' \
+  "$tmp/live0/Tag-Floor.json" > "$tmp/live10/Tag-Floor.json"
+run --owner metadatastician --out "$tmp/o10" --stage canary --live "$tmp/live10"
+jq -e '.conditions.repository_property.exclude | any(.name=="estate_class" and any(.property_values[]; . == "shared-joshua"))' "$tmp/o10/metadatastician/Tag-Floor.json" >/dev/null \
+  && pass "a live exclusion of a report-only class is kept" || bad "Tag-Floor would start covering shared-joshua: $(jq -c .conditions "$tmp/o10/metadatastician/Tag-Floor.json")"
 
 
 [ "$fail" -eq 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }

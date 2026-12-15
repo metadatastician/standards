@@ -150,6 +150,11 @@ for i in $(seq 0 $((n - 1))); do
       held="live ruleset covers report-only $(jq -r 'join(",")' <<<"$kept"); the added $(jq -r '[.[] | select(.name != "estate_class") | .name] | join(",")' <<<"$include") condition would drop them (owner decision); no body rendered"
     else
       include="$(jq -c --argjson k "$kept" 'map(if .name == "estate_class" then .property_values = (.property_values + $k | unique) else . end)' <<<"$include")"
+      # A class the live ruleset leaves out stays out: excluded, and never in a
+      # class-list include, so the update never starts covering it.
+      gone="$(jq -c '[.[] | select(.cov == "no") | .class]' <<<"$cov")"
+      include="$(jq -c --argjson g "$gone" 'map(if .name == "estate_class" then .property_values -= $g else . end)' <<<"$include")"
+      exclude="$(jq -c --argjson g "$gone" 'map(if .name == "estate_class" then .property_values = (.property_values + $g | unique) else . end)' <<<"$exclude")"
     fi
     if [ -n "$held" ]; then
       printf '%s\t%s\t%s\t%s\n' HELD-COVERAGE "$OWNER" "$name" "$held"
