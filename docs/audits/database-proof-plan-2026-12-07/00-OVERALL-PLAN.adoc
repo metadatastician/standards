@@ -185,3 +185,8 @@ Reported, not acted on.
 * Full cubical is adopted for quandledb only. The reviewed proof profile must be written in `standards` before any cubical file is counted. The other three pairs stay on the canonical flags.
 * Trope fidelity is worst case: losses add along a path, and a fuse takes the maximum over its inputs (`MaxPlusTop` in `resource-algebra`).
 * The external master list `PROOF-REQUIREMENTS-MASTER.adoc` is not yet reconciled; the owner will fix folder sharing.
+
+== 11. Owner ruling and correction, 2026-12-15
+
+* Overflow of a finite loss saturates to infinity, as trope-checker main does, not to top.
+* Correction to section 10: trope fidelity is not literally `MaxPlusTop`. Its carrier has two upper elements, infinity and top; `MaxPlusTop` has one. The shared-core claim (SH-1) therefore still needs either a new instance or a morphism for the trope grade. Experiment E1's lemma holds for any dioid with annihilation and is unaffected.
