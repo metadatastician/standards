@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Settings auto-apply: runbook and owner prerequisites
+:toc: macro
+:status: DRAFT v0.1 (2026-12-15). Implements the APPLY and EXCEPTIONS rulings of 2026-12-15. Nothing here has written a live setting.
+
+toc::[]
+
+== 1. Pieces
+
+[cols="2,4",options="header"]
+|===
+| Piece | Role
+| `scripts/apply-settings-canon.sh --class-map` | The layered applier: baseline ⊕ class ⊕ areas, minus deed exceptions (header of the script; BASELINE-REVIEW section 2).
+| `scripts/sync-class-properties.sh` | Registry → class map (and, in organisations, → custom properties).
+| `scripts/plan-org-rulesets.sh` | Org ruleset bodies, dry-run only.
+| `.github/workflows/settings-auto-apply.yml` | Nightly, staged, one owner at a time, one apply log per owner.
+| `.github/workflows/settings-drift-detect.yml` | Weekly, report-only, independent of the applier.
+| `config/settings/overlays/` | Class and area overlays.
+| `config/settings/canary.txt` | The canary ring.
+|===
+
+== 2. Rollout
+
+[cols="1,3,3",options="header"]
+|===
+| Stage (`SETTINGS_APPLY_STAGE`) | What it writes | Move on when
+| `dry-run` (default) | nothing; a full report per owner | two nightly reports agree with expectations, and every `HOLD` has an owner answer
+| `canary` | `config/settings/canary.txt` only | a canary run is `FIXED` throughout and the next night writes nothing (idempotent)
+| `class:sole-mpl` | the default class | one clean week
+| `class:palimpsest`, `class:collaborative` | those classes | one clean week each
+| `all` | everything the class map reaches | —
+|===
+
+`shared-joshua` is report-only through its overlay at every stage. `third-party`
+and `out-of-scope` are never written at any stage. A manual dispatch can only
+choose `dry-run` or repeat the stage the variable allows; it cannot widen.
+
+*Stop everything:* set the repository variable `SETTINGS_APPLY_KILL=1`, or
+commit `config/settings/APPLY-KILL`. Reports keep running.
+
+== 3. Exceptions in a repository
+
+In `.machine_readable/descriptiles/AGENTIC.deed`:
+
+[source,lisp]
+----
+(repo-settings
+  (exception :setting "allow_merge_commit"
+             :reason "default branch has local merge commits (D216)"
+             :affirmed "2026-12-15" :affirmed-by owner :expires "2027-06-15"))
+----
+
+* `:setting` is the key column of the applier's report (`allow_merge_commit`,
+  `security_and_analysis.secret_scanning`, `actions_workflow.default_workflow_permissions`,
+  `vulnerability_alerts`, …). A prefix on a dot boundary covers its children;
+  `actions` holds the whole Actions policy step.
+* All five members are required. An incomplete exception, or a deed that fails
+  `deed_lint`, holds the *whole* repository.
+* An exception only stops a write. It never supplies a value.
+* Expired: honoured one more cycle (`EXPIRED-HELD`), then enforced (`EXPIRED`).
+* The clause is a proposal (O-9). `deed_lint --agentic` refuses it today, so
+  the `agentic` profile must gain it before any repository's CI lints
+  `AGENTIC.deed` strictly. The applier reads it through the generic
+  `deed_lint --ast-json`, which accepts it.
+
+== 4. Owner prerequisites (deliverable 5)
+
+Nothing in this list is done by this work. Each item is for the owner.
+
+[cols="1,4,2",options="header"]
+|===
+| # | Prerequisite | Where
+| P1 | *A GitHub App for settings*, installed on `hyperpolymath`, `metadatastician`, `catachresis-colloquium` and `stuff-of-awe`, with repository permissions *Administration: read and write*, *Contents: read*, *Pull requests: read and write* (to disarm auto-merge), *Actions: read*, and organisation permission *Custom properties: read and write* (orgs only). It is never added as a ruleset bypass actor. Either grant these to the existing App (`APP_ID`) or create a separate one and set `SETTINGS_APP_ID` / `SETTINGS_APP_PRIVATE_KEY` (the workflow prefers those). A separate App keeps the blast radius of the admin permission apart from the pin-bumping App. | GitHub → Settings → Developer settings
+| P2 | *Repository variables on `metadatastician/standards`*: `SETTINGS_APPLY_STAGE=dry-run`, `SETTINGS_APPLY_KILL=0`, `CHORA_REGISTRY_REF=<40-hex commit of chora-registry>`. The workflow refuses to run without a full SHA. | standards → Settings → Variables
+| P3 | *Custom properties* in each organisation: create the five properties of `config/settings/properties/schema.json` (`PATCH /orgs/{org}/properties/schema`, or the org settings page). `metadatastician` already has the feature (three properties exist); `catachresis-colloquium` and `stuff-of-awe` are unverified from here. | each org → Settings → Custom properties
+| P4 | *The `settings-class` scheme in chora-registry* (O-13), with one placement per repository. Until it lands, every repository is held and nothing is written. | `hyperpolymath/chora-registry` seed
+| P5 | *The `repo-settings` clause* in the `agentic` deed profile (O-9). | standards `1-formats/deed`
+| P6 | *Rulings*: O8 (merge methods), O-10 (admin bypass on floors), O-11 (standards' own drift), O-12 (user account vs org). | BASELINE-REVIEW section 9
+| P7 | *Plan limits to confirm by probe* on each owner: org rulesets on private repositories (Team and up), secret scanning on private repositories (paid), `evaluate` mode (Enterprise). | first dry-run report
+| P8 | *The canary*: confirm or replace `metadatastician/standards` in `config/settings/canary.txt`. A smaller, low-traffic repository is the safer first write. Measured 2026-12-15 (report-only, this session): standards has 7 open PRs with auto-merge armed and drifts on `allow_merge_commit`, `allow_rebase_merge` and `allow_auto_merge`, so a canary write there would disarm those PRs and *switch merge commits off*. O8 must be ruled before the canary stage. | this repository
+|===
+
+== 5. When the rollout gets repetitive
+
+Once the canary is clean, widening class by class is mechanical: flip a
+variable, read a report, answer `HOLD` rows. That loop suits a Sonnet thread
+(estate rule 16), with this runbook as its brief and the owner answering only
+the `HOLD` rows and the expired exceptions.

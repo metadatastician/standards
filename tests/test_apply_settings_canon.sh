@@ -44,6 +44,9 @@ bad() { echo "  FAIL: $1"; fail=1; }
 
 state="$tmp/state"; mkdir -p "$state" "$tmp/bin"
 export STUB_STATE="$state" STUB_LOG="$tmp/gh.log"
+# Pacing off in the stub: the rate-limit and pause paths are covered by
+# tests/test_apply_settings_layers.sh.
+export RATE_FLOOR=0 WRITE_PAUSE=0
 
 # ── Fixtures, derived from the canon ─────────────────────────────────────
 flat=$(jq -c '.repo | with_entries(select((.value|type) != "object"))' "$canon")
@@ -121,6 +124,9 @@ for kv in "${fields[@]}"; do k=${kv%%=*} v=${kv#*=}
     *) body=$(jq -c --arg k "$k" --arg v "$v" '.[$k]=$v' <<<"$body") ;; esac; done
 case "$method $path" in
   "GET user") echo '{"login":"me"}' | out ;;
+  "GET rate_limit")
+    [ "${STUB_RATE:-5000}" = fail ] && { echo "gh: Server Error (HTTP 502)" >&2; exit 1; }
+    jq -n --argjson n "${STUB_RATE:-5000}" '{resources: {core: {remaining: $n}}}' | out ;;
   "GET user/memberships/orgs")
     echo '[{"state":"active","role":"admin","organization":{"login":"org1"}},{"state":"active","role":"member","organization":{"login":"other"}}]' | out ;;
   "GET user/repos?"*|"GET orgs/"*"/repos?"*)
@@ -168,6 +174,11 @@ case "$method $path" in
           upd "$r" "(.sel.patterns_allowed += [\"$late\"]) | .late_pattern = null"
         fi ;;
       "PUT actions/permissions/selected-actions") upd "$r" ".sel = $body" ;;
+      "GET contents/.machine_readable/descriptiles/AGENTIC.deed")
+        d=$(jq -r '.deed // empty' "$file")
+        if [ -z "$d" ]; then printf 'HTTP/2.0 404 Not Found\n'; echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi
+        printf 'HTTP/2.0 200 OK\nContent-Type: application/json\n\n'
+        jq -nc --arg c "$(printf '%s' "$d" | base64 -w0)" '{content: $c, encoding: "base64"}' ;;
       *) echo "stub: unhandled $method $path" >&2; exit 97 ;;
     esac ;;
 esac
@@ -289,5 +300,134 @@ mk me/racy '.sel.patterns_allowed = (.sel.patterns_allowed[1:]) | .late_pattern 
 pats=$(live me/racy '.sel.patterns_allowed')
 jq -e 'index("late/added@*")' <<<"$pats" >/dev/null && pass "the pattern added after the planning read survives the write" || bad "the late pattern was overwritten by a stale payload"
 jq -e --arg p "$first_pattern" 'index($p)' <<<"$pats" >/dev/null && pass "the missing canon pattern was still added" || bad "canon pattern not added"
+
+# ── Layered mode (--class-map): classes, overlays, deed exceptions ─────────
+# 13. positive: a classified drifted repo is written and reads back;
+# 14. negative: an UNCLASSIFIED repo and a class the schema lacks are HOLD,
+#     with no write; a registry/property disagreement is HOLD;
+# 15. a report-only class (shared-joshua) writes nothing;
+# 16. a deed exception is honoured: EXEMPT, not written, armed PRs not disarmed,
+#     while the repo's other drift is still written;
+# 17. an exception expired within the grace is EXPIRED-HELD (still honoured);
+#     beyond it, EXPIRED and the key is enforced;
+# 18. a deed that fails deed_lint, or an exception without :reason, is HOLD for
+#     the whole repo;
+# 19. the kill switch (file or variable) stops every write, exit 0;
+# 20. unmodelled keys are untouched, and an overlay naming one is refused;
+# 21. a low or unreadable rate budget stops the writes;
+# 22. third-party and out-of-scope classes are skipped.
+lay="$tmp/layers"; mkdir -p "$lay/ov/class" "$lay/ov/area"
+cp "$here/config/settings/overlays/class/shared-joshua.json" "$lay/ov/class/"
+export OVERLAYS="$lay/ov" KILL_FILE="$lay/KILL" TODAY=2026-12-15 EXPIRY_GRACE_DAYS=1
+deed() { # deed EXCEPTION-FORMS -> an AGENTIC.deed text
+  printf ';; SPDX-License-Identifier: MPL-2.0\n(descriptile-deed\n  :schema-version "1.0.0"\n  :canonical-name "x"\n  :of-chora #uuid"00000000-0000-8000-8000-0000000000a1"\n  :affirmed "2026-12-01" :affirmed-by owner\n  (repo-settings %s))\n' "$1"
+}
+exc() { # exc SETTING EXPIRES [REASON]
+  printf '(exception :setting "%s" :reason "%s" :affirmed "2026-12-01" :affirmed-by owner :expires "%s")' "$1" "${3:-a reason}" "$2"
+}
+cat > "$lay/map.json" <<'EOF'
+{"version": 1, "repos": {
+  "me/l-drift":   {"class": "sole-mpl", "areas": [], "ring": "canary"},
+  "me/l-clean":   {"class": "sole-mpl", "areas": [], "ring": "all"},
+  "me/l-joshua":  {"class": "shared-joshua", "areas": [], "ring": "all"},
+  "me/l-odd":     {"class": "kinda", "areas": [], "ring": "all"},
+  "me/l-fork3p":  {"class": "third-party", "areas": [], "ring": "all"},
+  "me/l-clash":   {"class": "sole-mpl", "areas": [], "ring": "all"},
+  "me/l-exc":     {"class": "sole-mpl", "areas": [], "ring": "all"},
+  "me/l-grace":   {"class": "sole-mpl", "areas": [], "ring": "all"},
+  "me/l-stale":   {"class": "sole-mpl", "areas": [], "ring": "all"},
+  "me/l-badlint": {"class": "sole-mpl", "areas": [], "ring": "all"},
+  "me/l-noreason":{"class": "sole-mpl", "areas": [], "ring": "all"},
+  "me/l-extra":   {"class": "sole-mpl", "areas": [], "ring": "all"}
+}}
+EOF
+L=(--class-map "$lay/map.json")
+drifted='.live.delete_branch_on_merge = false | .live.allow_auto_merge = true
+  | .prs = [{number: 4, autoMergeRequest: {mergeMethod: "SQUASH"}}]'
+
+echo "13. layered positive"
+mk me/l-drift "$drifted"
+: > "$STUB_LOG"; run --apply --repo me/l-drift "${L[@]}"
+[ "$rc" -eq 0 ] && pass "exit 0" || bad "exit $rc: $(cat "$tmp/err") $(rows FAIL me/l-drift | tr '\t' ' ')"
+[ "$(live me/l-drift '.live.delete_branch_on_merge')" = true ] && pass "classified drift written" || bad "classified drift not written"
+
+echo "14. layered negative"
+mk me/l-clean '.'; mk me/l-none "$drifted"; mk me/l-odd "$drifted"
+mk me/l-clash "$drifted | .live.custom_properties = {estate_class: \"collaborative\"}"
+: > "$STUB_LOG"; run --apply --repo me/l-clean --repo me/l-none --repo me/l-odd --repo me/l-clash "${L[@]}"
+[ "$(writes)" -eq 0 ] && pass "no write for clean, unclassified, unknown-class or clashing repos" || bad "wrote: $(grep -E '^api -X|^pr merge' "$STUB_LOG")"
+rows HOLD me/l-none | grep -q UNCLASSIFIED && pass "UNCLASSIFIED is HOLD" || bad "no UNCLASSIFIED HOLD"
+[ -n "$(rows HOLD me/l-odd)" ] && pass "unknown class is HOLD" || bad "unknown class not held"
+rows HOLD me/l-clash | grep -q disagree && pass "registry/property clash is HOLD" || bad "clash not held"
+grep -q 'repos/me/l-none/contents' "$STUB_LOG" && bad "deed read for an unclassified repo" || pass "nothing further read once held"
+
+echo "15. report-only class"
+mk me/l-joshua "$drifted"
+: > "$STUB_LOG"; run --apply --repo me/l-joshua "${L[@]}"
+[ "$(writes)" -eq 0 ] && pass "shared-joshua: nothing written" || bad "shared-joshua written"
+[ -n "$(rows DRIFT me/l-joshua)" ] && pass "its drift is still reported" || bad "its drift was not reported"
+
+echo "16. exception honoured"
+mk me/l-exc "$drifted"
+jq --arg d "$(deed "$(exc allow_auto_merge 2027-06-01)")" '.deed = $d' "$state/me__l-exc.json" > "$state/x" && mv "$state/x" "$state/me__l-exc.json"
+: > "$STUB_LOG"; run --apply --repo me/l-exc "${L[@]}"
+[ -n "$(rows EXEMPT me/l-exc)" ] && pass "EXEMPT reported" || bad "no EXEMPT row: $out"
+[ "$(live me/l-exc '.live.allow_auto_merge')" = true ] && pass "exempt key not written" || bad "exempt key written"
+grep -q '^pr merge 4' "$STUB_LOG" && bad "armed PR disarmed despite the exception" || pass "armed PR left alone"
+[ "$(live me/l-exc '.live.delete_branch_on_merge')" = true ] && pass "other drift still written" || bad "other drift not written"
+
+echo "17. expiry"
+mk me/l-grace "$drifted"; mk me/l-stale "$drifted"
+jq --arg d "$(deed "$(exc allow_auto_merge 2026-12-14)")" '.deed = $d' "$state/me__l-grace.json" > "$state/x" && mv "$state/x" "$state/me__l-grace.json"
+jq --arg d "$(deed "$(exc allow_auto_merge 2026-11-01)")" '.deed = $d' "$state/me__l-stale.json" > "$state/x" && mv "$state/x" "$state/me__l-stale.json"
+: > "$STUB_LOG"; run --apply --repo me/l-grace --repo me/l-stale "${L[@]}"
+[ -n "$(rows EXPIRED-HELD me/l-grace)" ] && [ "$(live me/l-grace '.live.allow_auto_merge')" = true ] \
+  && pass "expired yesterday: EXPIRED-HELD, still honoured" || bad "grace not honoured"
+[ -n "$(rows EXPIRED me/l-stale)" ] && [ "$(live me/l-stale '.live.allow_auto_merge')" = "$canon_am" ] \
+  && pass "expired long ago: EXPIRED, key enforced" || bad "stale exception still honoured"
+
+echo "18. invalid deed"
+mk me/l-badlint "$drifted | .deed = \"(descriptile-deed :schema-version\""
+mk me/l-noreason "$drifted"
+jq --arg d "$(deed '(exception :setting "allow_auto_merge" :affirmed "2026-12-01" :affirmed-by owner :expires "2027-01-01")')" '.deed = $d' \
+  "$state/me__l-noreason.json" > "$state/x" && mv "$state/x" "$state/me__l-noreason.json"
+: > "$STUB_LOG"; run --apply --repo me/l-badlint --repo me/l-noreason "${L[@]}"
+[ "$(writes)" -eq 0 ] && pass "no write to a repo with an invalid deed" || bad "wrote: $(grep -E '^api -X|^pr merge' "$STUB_LOG")"
+[ -n "$(rows HOLD me/l-badlint)" ] && [ -n "$(rows HOLD me/l-noreason)" ] && pass "both HOLD" || bad "invalid deed not held"
+
+echo "19. kill switch"
+mk me/l-drift "$drifted"
+touch "$lay/KILL"; : > "$STUB_LOG"; run --apply --repo me/l-drift "${L[@]}"; rm -f "$lay/KILL"
+[ "$rc" -eq 0 ] && [ "$(writes)" -eq 0 ] && pass "file kill switch: exit 0, nothing written" || bad "rc=$rc writes=$(writes)"
+printf '%s\n' "$out" | grep -q '^KILLED' && pass "KILLED reported" || bad "no KILLED row"
+: > "$STUB_LOG"; SETTINGS_APPLY_KILL=1 run --apply --repo me/l-drift "${L[@]}"
+[ "$(writes)" -eq 0 ] && pass "variable kill switch: nothing written" || bad "variable kill switch ignored"
+: > "$STUB_LOG"; SETTINGS_APPLY_KILL=1 run --repo me/l-drift "${L[@]}"
+[ -n "$(rows DRIFT me/l-drift)" ] && pass "report still runs under the kill switch" || bad "report suppressed"
+
+echo "20. unmodelled keys"
+mk me/l-extra "$drifted | .live.has_wiki = false | .live.mystery_setting = \"keep-me\" | .live.homepage = \"https://example.org\""
+: > "$STUB_LOG"; run --apply --repo me/l-extra "${L[@]}"
+[ "$(live me/l-extra '.live.has_wiki')" = false ] && [ "$(live me/l-extra '.live.mystery_setting')" = keep-me ] \
+  && [ "$(live me/l-extra '.live.homepage')" = https://example.org ] && pass "unmodelled keys unchanged" || bad "an unmodelled key changed"
+grep -E '^api -X PATCH repos/me/l-extra' "$STUB_LOG" >/dev/null && pass "a PATCH was sent (control)" || bad "no PATCH at all"
+printf '{"repo": {"has_wiki": false}}\n' > "$lay/ov/class/sole-mpl.json"
+: > "$STUB_LOG"; run --apply --repo me/l-drift "${L[@]}"; rm -f "$lay/ov/class/sole-mpl.json"
+[ "$rc" -eq 2 ] && [ "$(writes)" -eq 0 ] && pass "overlay naming an unmodelled key refused before any write" || bad "rc=$rc writes=$(writes)"
+
+echo "21. rate limit"
+mk me/l-drift "$drifted"
+: > "$STUB_LOG"; RATE_FLOOR=100 STUB_RATE=5 run --apply --repo me/l-drift "${L[@]}"
+[ "$rc" -eq 1 ] && [ "$(writes)" -eq 0 ] && printf '%s\n' "$out" | grep -q '^RATE-LIMITED' && pass "low budget: RATE-LIMITED, nothing written" || bad "rc=$rc writes=$(writes)"
+: > "$STUB_LOG"; RATE_FLOOR=100 STUB_RATE=fail run --apply --repo me/l-drift "${L[@]}"
+[ "$rc" -eq 1 ] && [ "$(writes)" -eq 0 ] && printf '%s\n' "$out" | grep -q '^RATE-UNKNOWN' && pass "unreadable budget: RATE-UNKNOWN, nothing written" || bad "rc=$rc writes=$(writes)"
+: > "$STUB_LOG"; RATE_FLOOR=100 STUB_RATE=5000 run --apply --repo me/l-drift "${L[@]}"
+[ "$rc" -eq 0 ] && [ "$(live me/l-drift '.live.delete_branch_on_merge')" = true ] && pass "ample budget: written (control)" || bad "rc=$rc"
+
+echo "22. third-party skipped"
+mk me/l-fork3p "$drifted"
+: > "$STUB_LOG"; run --apply --repo me/l-fork3p "${L[@]}"
+[ "$(writes)" -eq 0 ] && pass "third-party class not written" || bad "third-party written"
+grep -q 'repos/me/l-fork3p/' "$STUB_LOG" && bad "third-party read beyond the repo object" || pass "third-party not read further"
 
 exit "$fail"
