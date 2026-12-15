@@ -487,8 +487,8 @@ Settings pages: *Actions → General*, *Actions → Runners*, *Environments*,
 | org runner groups
 
 | Environments `…/environments/{name}` [P]
-| `production`: `deployment_branch_policy.protected_branches: true`; `prevent_self_review: false` (single maintainer); no wait timer
-| Deploys only from the protected default branch.
+| `production`: `deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}` with one branch policy naming the default branch; `prevent_self_review: false` (single maintainer); no wait timer
+| Deploys only from the default branch. `protected_branches: true` is not enough: with no classic branch protection (this baseline uses rulesets) it permits every branch, and with several protected branches it does not pick the default one [D: GitHub environments docs; review on standards#1823].
 | not modelled
 | `product`: required; others: none
 | — (per repo)
@@ -609,7 +609,7 @@ Pages; custom repository roles; merge queue on user-owned repos.
 | Id | Question | Most elegant option (marked) and alternatives
 | O8 | Squash-only, or keep merge commits? | *Squash-only + linear history where possible, merge commits kept per D216 as a property-driven exception (elegant).* Alt: merge commits everywhere. Alt: squash-only everywhere, rewriting history of repos with local merges (not recommended).
 | O-9 | Where do settings exceptions live in the deed? The J19 `(settings …)` clause in `AGENTIC.deed` is the *affirmation-relaxation journal*; it has no reason, expiry or setting-name members, and J33 moved `(agentic …)` out of the chora deed. | *A sibling clause `(repo-settings (exception :setting :reason :affirmed :affirmed-by :expires))` in `AGENTIC.deed`, reusing common.abnf's affirmation members (elegant).* Alt: extend J19's `(settings …)` with `(exception …)` (conflates two journals). Alt: a standards-side `config/settings/exceptions/<repo>.json` (central, but not where the owner asked).
-| O-10 | The admin `always` bypass on every metadatastician floor, and the rule-less `App Permissions` / `Automations` bypass rulesets. | *Keep admin bypass only as a documented break-glass on a separate rule-less ruleset, remove it from the floors (elegant, matches D106).* Alt: keep as is and amend D106. Alt: remove all.
+| O-10 | The admin `always` bypass on every metadatastician floor, and the rule-less `App Permissions` / `Automations` bypass rulesets. | *Remove the admin bypass from the floors (D106), and make emergency access a written procedure: an org owner sets the one floor ruleset to `enforcement: disabled`, acts, re-enables it and records why (elegant, matches D106).* A bypass actor on a separate rule-less ruleset is *not* a break-glass: a bypass covers only its own ruleset's rules (section 4.2). Alt: keep the admin bypass on the floors and amend D106. Alt: remove all bypass with no written procedure.
 | O-11 | `metadatastician/standards` has `allow_auto_merge: true` and `allow_rebase_merge: true` against canon. | *Let the first canary run converge it (elegant).* Alt: record a deed exception.
 | O-12 | `hyperpolymath` is a user account, so the native arm cannot reach it. | *Keep the two-arm design: properties+org rulesets in orgs, registry-driven per-repo apply on the user account (elegant for now).* Alt: create an org and transfer repos (one migration, native everywhere; ids unchanged under U1). Alt: stay applier-only everywhere.
 | O-13 | Registry scheme for settings class. | *A `strict` scheme `settings-class` (single membership) in the chora-registry seed, with `estate_area` derived (elegant).* Alt: a `judgement` scheme. Alt: keep class in standards config (forks the source of truth).
