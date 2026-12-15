@@ -47,7 +47,8 @@ on:
       - 'scripts/check-canon-lockstep.sh'
       - 'scripts/check-standards-map.sh'
       - '.github/workflows/canon-spine-lockstep.yml'
-  # merge_group cannot carry a paths: filter, so this runs on every queued commit.
+  # merge_group cannot carry a paths: filter; the `scope` job below re-applies the
+  # pull_request paths: list to the queue commit.
   merge_group:
     types: [checks_requested]
   workflow_dispatch:
@@ -71,11 +72,54 @@ permissions:
   contents: read
 
 jobs:
+  # merge_group cannot carry a paths: filter. Without this, all three jobs below would
+  # run on EVERY queued commit, and `lockstep` compares this canon with the spine
+  # repository's current main, so an unrelated merge would go red whenever the spine
+  # drifts (it was red on main when this was written). This job re-applies the
+  # pull_request paths: list to the queue commit; pull_request, push and
+  # workflow_dispatch are unchanged (relevant=true). It uses no `uses:`, so
+  # actions.lock is unaffected.
+  # KEEP the pattern in step with the `pull_request: paths:` list above.
+  scope:
+    name: Scope (merge_group path filter)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      relevant: ${{ steps.scope.outputs.relevant }}
+    steps:
+      - name: Decide whether this run is in scope
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != merge_group ]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Fail closed: no base means no way to tell, and a guess either way is wrong.
+          : "${BASE_SHA:?no merge_group base_sha}"
+          git init -q .
+          git remote add origin "https://github.com/${REPO}.git"
+          git fetch -q --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"
+          changed="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
+          if printf '%s\n' "$changed" | grep -Eq '^(canon\.lock|standards-map\.toml|0-canon/TEMPLATE-APPLICABILITY-POLICY\.adoc|scripts/check-canon-lockstep\.sh|scripts/check-standards-map\.sh|\.github/workflows/canon-spine-lockstep\.yml)$|^(0-canon/rsr/|\.machine_readable/|0-canon/constitution/)'; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::no canon or spine-lockstep file changed in this queue commit; lockstep not needed"
+          fi
+
   # ---------------------------------------------------------------------------
   # Gate A — the canon and the spine are on the same law.
   # ---------------------------------------------------------------------------
   lockstep:
     name: Canon / spine lockstep
+    needs: scope
+    if: needs.scope.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -204,6 +248,8 @@ jobs:
   # ---------------------------------------------------------------------------
   map:
     name: Standards map integrity
+    needs: scope
+    if: needs.scope.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -232,6 +278,8 @@ jobs:
   # ---------------------------------------------------------------------------
   self-conformance:
     name: Canon self-conformance
+    needs: scope
+    if: needs.scope.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
