@@ -5,8 +5,8 @@
 toc::[]
 
 This directory is the *canonical home* for estate "New" templates:
-what a person gets when they press New issue, New discussion, New wiki
-page or New project in any estate repository. Repositories are reference
+what a person gets when they press New issue, New pull request,
+New discussion, New wiki page or New project in any estate repository. Repositories are reference
 implementations linking here; they do not fork the standard silently.
 Reference implementation: https://github.com/hyperpolymath/kategoria
 (see its `docs/TEMPLATES-SHOWCASE.adoc`).
@@ -26,9 +26,21 @@ Local templates shadow the default entirely (GitHub does not merge), so
 generic local sets are removed and genuinely bespoke sets (standards,
 palimpsest-license, proven-tests) align naming/emoji/config with this set.
 
-NOTE: forms 02–05 still need refetching into this directory (a GitHub 429
-interrupted staging on 15/12/2026); until then `hyperpolymath/.github`
-is the byte-level source and this document is the normative list.
+link:issue/[issue/] holds the byte-level canonical copies (11 forms plus
+`config.yml`), refetched complete on 15/12/2026. Contact links in
+`config.yml` are static URLs and are adapted per owner when propagated.
+
+== Pull requests
+
+link:pull-request/PULL_REQUEST_TEMPLATE.md[pull-request/PULL_REQUEST_TEMPLATE.md]
+is the canonical PR template: summary, linked issue, type of change,
+verification evidence (command run and output, not a status claim), and a
+checklist covering signed commits, local checks, SPDX headers, docs and
+soundness. Delivery is by owner `.github` default inheritance
+(`PULL_REQUEST_TEMPLATE.md` at the `.github` repository root, or
+`.github/pull_request_template.md`); a repository-local template shadows
+the default, so generic local copies are removed and bespoke ones align
+with this structure.
 
 == Discussions
 
