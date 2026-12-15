@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: MPL-2.0
+= Estate templates — canonical home
+:toc: macro
+
+toc::[]
+
+This directory is the *canonical home* for estate "New" templates:
+what a person gets when they press New issue, New discussion, New wiki
+page or New project in any estate repository. Repositories are reference
+implementations linking here; they do not fork the standard silently.
+Reference implementation: https://github.com/hyperpolymath/kategoria
+(see its `docs/TEMPLATES-SHOWCASE.adoc`).
+
+== Issues
+
+Canonical form set (11): 🐛 Bug report, ✨ Feature request,
+📖 Documentation, ❓ Question, 🕳️ Soundness hole, 🛡️ Dependency/advisory,
+🪞 Affirmation/claim drift, 🔧 Build/CI/tooling, ⚡ Performance,
+🧹 Refactor/tech debt, 📋 Task/other, plus `config.yml` with
+`blank_issues_enabled: false` and contact links.
+
+Delivery mechanism is inheritance, not copying: the forms live in each
+owner's `.github` default repository and GitHub serves them to every
+repository of that owner with no local `.github/ISSUE_TEMPLATE/`.
+Local templates shadow the default entirely (GitHub does not merge), so
+generic local sets are removed and genuinely bespoke sets (standards,
+palimpsest-license, proven-tests) align naming/emoji/config with this set.
+
+NOTE: forms 02–05 still need refetching into this directory (a GitHub 429
+interrupted staging on 15/12/2026); until then `hyperpolymath/.github`
+is the byte-level source and this document is the normative list.
+
+== Discussions
+
+link:discussion/[discussion/] holds one form per category slug:
+announcements, general, ideas, q-a, show-and-tell. Copy into a
+repository's `.github/DISCUSSION_TEMPLATE/`; filename must match the
+category slug. Labels named in forms must exist in that repository or
+GitHub silently drops them.
+
+== Wiki pages
+
+link:wiki/[wiki/] holds BerryWiki copy-to-start page templates
+(concept, family-region, route, decision, stumble). Every page addresses
+users, platform maintainers, developers and theorists, and names its
+evidence. GitHub Wiki has no template inheritance; in-repo BerryWiki
+templates are the standard.
+
+== Projects
+
+link:project/project-template.adoc[project/project-template.adoc]
+specifies the estate board (Status/Gate/Priority/Owner/Plane/Concern,
+Table/Board/Roadmap, auto-add/status workflows). GitHub project templates
+are organisation-level UI objects with no file inheritance; the spec is
+copied there so every estate board is identical.
+
+== Verification
+
+File presence does not prove rendering. Verify each repository signed-in
+by opening its New choosers (issues, discussions) and comparing with the
+expected rendering in the reference implementation's showcase. Discussion
+forms render only from the default branch.
+
+== BerryWiki sync: pin, receipt, drift check
+
+BerryWiki carries the advanced wiki templates, synced from this canonical
+source — never edited downstream first.
+
+* *Pin:* each consuming repository records the standards commit SHA and
+  the SHA-256 of every template file it carries, in
+  `wiki/templates/SYNC.deed` (deed, not A2ML).
+* *Receipt:* a sync PR states source pin, per-file hashes, and a diff
+  summary; the receipt is the PR itself plus the updated `SYNC.deed`.
+* *Drift check:* CI (or Hypatia) recomputes hashes against the pin;
+  any mismatch is drift — fail closed, report, do not auto-overwrite
+  local edits. Local improvements go upstream to standards first, then
+  sync back down.
+* *Successor-proof:* templates carry SPDX headers and this document is
+  the normative source, so a successor tool (BerryWiki or otherwise)
+  re-syncs from standards by pin, not by scraping a repository.
