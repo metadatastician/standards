@@ -56,3 +56,19 @@ Is:: The gnpl narration kernel proves withdrawal on the code that runs. The jour
 == Applications
 
 bofig is the driver. Its code today breaks the four properties above (read): unmerge leaves edges unrestored, retraction sets metadata only, deletes are hard, as-of queries are impossible. Experiment E6 checks the reversibility statement against it. glyphbase's `SPEC.adoc` gives the same requirements from the table-view side.
+
+== Update, 2026-12-15
+
+LG-P0-1 to LG-P0-4 are fixed on lithoglyph main by pull request 80 (merged 2026-12-08).
+The table above describes the 2026-12-07 checkout.
+
+Rebuilt in this audit's session on main `153298b` with Lean 4.15: `lake build` and `lake exe tests` both return 0.
+`FDHolds` now depends on the relation, the lossy split of R(A,B) is refuted by a theorem, and `verifyProofPure` rejects all five sample proofs.
+The Idris hole in `BofigEntities.idr` is gone; that was read, not run.
+
+Still open in lithoglyph:
+
+* Losslessness of `synthesize3NF` and `decomposeToBCNF` (LG-N2).
+* Five documents still call the normaliser verified, and two say "52 proofs" where there are 9 theorems.
+* Ten template proof stubs; the owner has ruled they are to be replaced with real proofs.
+* A real proof checker (phase 5).
