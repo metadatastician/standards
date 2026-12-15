@@ -216,8 +216,8 @@ Confirmed by the owner 2026-08-26, verified against each repo's root
 |`688-attack-hub` |already AGPL |idle/strategy toy
 |`IDApTIK` |already AGPL |also Rule 3
 |`airborne-submarine-squadron` |already AGPL |also Rule 3
-|`f117a-stealth-glider` |already AGPL |Conway's-Life stealth puzzle
-|`f19-stealth-glider` |already AGPL |Conway's-Life stealth puzzle
+|`f117a-stealth-glider` |MPL-2.0, sole-owner (owner ruling 2026-12-15; not AGPL) |Conway's-Life stealth puzzle
+|`f19-stealth-glider` |MPL-2.0, sole-owner (owner ruling 2026-12-15; not AGPL) |Conway's-Life stealth puzzle
 |`the-nash-equilibrium` |already AGPL |6X strategy board game
 |`paint-type` |Rule 3 names it AGPL |root `LICENSE` not machine-readable — verify
 |`sr71-blackglider` |**MPL, to flip** |formally-verified Conway's-Life engine
