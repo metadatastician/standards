@@ -112,6 +112,8 @@ if [ "$(jq '.scheme != null' "$WORK/flat.json")" = true ]; then
     || die "could not check settings-class categories"
   [ -z "$bad" ] || die "settings-class category not an allowed estate_class value: $bad"
 fi
+dup="$(jq -r '[.repos[].repo] | group_by(.) | map(select(length > 1) | .[0]) | .[]' "$WORK/flat.json")" || die "could not check for duplicate records"
+[ -z "$dup" ] || die "repository recorded more than once in the seed: $(tr '\n' ' ' <<<"$dup")"
 multi="$(jq -r '.repos[] | select((.classes | length) > 1) | .repo' "$WORK/flat.json")" || die "could not check placements"
 [ -z "$multi" ] || die "repository with more than one settings-class placement (strict single): $(tr '\n' ' ' <<<"$multi")"
 undeclared="$(jq -r '. as $d | .repos[] | select((.classes | length) == 1) | .classes[0] as $c | select(($d.categories | index($c)) == null) | .repo' "$WORK/flat.json")" \
@@ -171,10 +173,17 @@ for o in "${owner_list[@]}"; do
       row DRIFT "$r" estate_class "$cls" "$(cur estate_class)"
       jq -nc --arg o "$o" --arg r "$name" --arg v "$cls" '{owner:$o, repo:$r, property:"estate_class", value:$v}' >> "$PLAN"
     fi
-    areas="$(jq -r '.areas | sort | join(",")' <<<"$rec")"
-    if [ -n "$areas" ] && [ "$(cur estate_area)" != "$areas" ]; then
+    # This script owns only the registry-derived areas (proof, gcrypt-vault).
+    # Every other live value (product, template-source, org-meta, mirror) is
+    # sourced elsewhere and is carried over untouched.
+    live_areas="$(jq -c '(map(select(.property_name=="estate_area"))[0].value) // [] | if type=="array" then . else [.] end' <<<"$vals")"
+    want_areas="$(jq -c --argjson l "$live_areas" '([$l[] | select(. != "proof" and . != "gcrypt-vault")] + .areas) | unique' <<<"$rec")"
+    areas="$(jq -r 'join(",")' <<<"$want_areas")"
+    if [ "$(jq -c 'sort' <<<"$live_areas")" != "$want_areas" ]; then
       row DRIFT "$r" estate_area "$areas" "$(cur estate_area)"
-      jq -nc --arg o "$o" --arg r "$name" --argjson v "$(jq -c '.areas | sort' <<<"$rec")" '{owner:$o, repo:$r, property:"estate_area", value:$v}' >> "$PLAN"
+      # An empty set is cleared with null, never sent as [].
+      jq -nc --arg o "$o" --arg r "$name" --argjson v "$want_areas" \
+        '{owner:$o, repo:$r, property:"estate_area", value:(if $v == [] then null else $v end)}' >> "$PLAN"
     fi
     for p in ring chora_id; do
       prop="$p"; [ "$p" = ring ] && prop=settings_ring
