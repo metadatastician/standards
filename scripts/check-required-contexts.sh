@@ -60,7 +60,7 @@
 #
 # USAGE
 #   scripts/check-required-contexts.sh [REPO_ROOT] [--json FILE] [--print-commands]
-#                                      [--no-network] [--self-test]
+#                                      [--no-network] [--merge-queue] [--self-test]
 #
 # ENV
 #   GITHUB_REPOSITORY         owner/repo (default: `gh repo view`)
@@ -70,6 +70,12 @@
 #                             (used by the fixture test, and for offline audits)
 #   REUSABLE_CACHE_DIR        where fetched reusable files are cached; also the
 #                             test seam that makes reusable resolution hermetic
+#   REQUIRED_CONTEXTS_MERGE_QUEUE
+#                             1 = same as --merge-queue: also require that each
+#                             producible context reports on a merge_group run
+#                             (verdicts MQ-UNPRODUCIBLE and MQ-SKIPPED; see the
+#                             "merge queue" section). Default 0, so callers that
+#                             have no queue are unchanged.
 #   REQUIRED_CONTEXTS_STRICT  1 = exit 1 on an unsatisfiable required context.
 #                             Default 0 = ::warning, per the estate rule that a
 #                             check which reds nobody yet is a warning, not a red.
@@ -85,6 +91,7 @@ ROOT="."
 JSON_OUT=""
 PRINT_COMMANDS=0
 OFFLINE=0
+MERGE_QUEUE="${REQUIRED_CONTEXTS_MERGE_QUEUE:-0}"
 SELF_TEST=0
 # A while-loop with real shifting: `shift` inside `for a in "$@"` cannot consume
 # the *next* argument, which silently mis-binds an option value to the following
@@ -94,6 +101,7 @@ while [ $# -gt 0 ]; do
     --json)           JSON_OUT="${2:-}"; shift 2 ;;
     --print-commands) PRINT_COMMANDS=1; shift ;;
     --no-network)     OFFLINE=1; shift ;;
+    --merge-queue)    MERGE_QUEUE=1; shift ;;
     --self-test)      SELF_TEST=1; shift ;;
     -h|--help)        sed -n '2,50p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*)               printf 'unknown option: %s\n' "$1" >&2; exit 2 ;;
@@ -273,6 +281,159 @@ runs_on_pr() { # FILE -> 0 if an available publisher can run before merge
   return 1
 }
 
+# ----------------------------------------------------------- merge queue -----
+# A THIRD dimension, opt-in (--merge-queue). A required context must be
+# published on the event that gates a merge. With a merge queue that event is
+# `merge_group`: GitHub builds a temporary gh-readonly-queue/... commit, runs
+# workflows triggered by `merge_group` on it, and merges only if every required
+# context reports success on THAT commit.
+#
+# Two ways a required context fails there, and they fail differently:
+#   * MQ-UNPRODUCIBLE: its workflow has no `merge_group` trigger, so nothing ever
+#     reports. The queue entry waits and is dropped. A STALL: loud, but slow.
+#   * MQ-SKIPPED: the workflow has the trigger, but the job that publishes the
+#     context has an `if:` that is false on merge_group. A job skipped by `if:`
+#     reports as a PASS, and a required check accepts a pass. FAIL-OPEN: the
+#     queue merges a commit on which the check never ran. This is the one that
+#     matters most, and it is invisible in the checks list.
+#
+# WHAT IS AND IS NOT EVALUATED
+#   * Job-level `if:` only, on the job that publishes the context and on the
+#     inner job of a reusable it calls (local or fetched). Step-level `if:` and
+#     `needs:` chains are not followed: a job that `needs:` a skipped job is
+#     skipped too, and this does not see that.
+#   * An `if:` is not evaluated, it is classified. One that mentions the event
+#     (github.event_name, github.event.pull_request, github.event.number,
+#     github.head_ref, github.base_ref) and never the word merge_group is
+#     treated as skipping, because those are exactly the expressions that go
+#     false or null on a queue commit. Fail closed: the repair is to add an
+#     explicit merge_group alternative, which also documents the intent.
+#     `github.event_name != 'x'` clauses are true on merge_group and are ignored.
+#   * `merge_group: types:` must include checks_requested (the default).
+#   * A context bound to a third-party app is the app's to publish and is not
+#     checked here (it keeps the verdict app-owned).
+#
+# merge_group_fires FILE -> 0 when the workflow runs on the merge_group event
+# with the checks_requested activity (GitHub's default when `types` is absent).
+merge_group_fires() {
+  local ev
+  ev="$(events_of "$1")" || return 1
+  grep -qx 'merge_group' <<<"$ev" || return 1
+  awk '
+    function activities(v, n,a,i) {
+      gsub(/[\[\]{},"\047]/," ",v)
+      n=split(v,a,/[[:space:]]+/)
+      for(i=1;i<=n;i++) if(a[i]=="checks_requested") has_cr=1
+    }
+    {
+      sub(/[[:space:]]*#.*$/,"")
+      if ($0 ~ /^"?on"?[[:space:]]*:[[:space:]]*$/) { inon=1; next }
+      if ($0 ~ /^[^[:space:]#]/) inon=0
+      if (!inon) next
+      if ($0 ~ /^  merge_group[[:space:]]*:/) {
+        inmg=1; v=$0; sub(/^[^:]*:[[:space:]]*/,"",v)
+      } else if (inmg && $0 ~ /^[[:space:]]*$/) next
+      else if (inmg && $0 ~ /^    /) v=$0
+      else { inmg=0; next }
+
+      if (v ~ /(^|[,{[:space:]])types[[:space:]]*:/) {
+        has_types=1; intypes=1
+        sub(/^.*types[[:space:]]*:[[:space:]]*/,"",v)
+        sub(/\].*$/,"]",v); activities(v)
+      } else if (intypes && v ~ /^[[:space:]]*-/) {
+        sub(/^[[:space:]]*-[[:space:]]*/,"",v); activities(v)
+      } else intypes=0
+    }
+    END { exit(has_types && !has_cr ? 1 : 0) }
+  ' "$1"
+}
+
+# job_ifs_of FILE -> "job id <TAB> expression" for each job-level `if:`. The
+# expression is joined onto one line; block scalars (| >) and plain multi-line
+# values are followed while they stay indented deeper than the key.
+job_ifs_of() {
+  awk '
+    function flush() {
+      if (job != "" && have) {
+        gsub(/[[:space:]]+/, " ", expr); sub(/^ /, "", expr); sub(/ $/, "", expr)
+        printf "%s\t%s\n", job, expr
+      }
+      have = 0; expr = ""
+    }
+    /^jobs:[[:space:]]*$/ { injobs=1; next }
+    /^[^[:space:]#]/      { if (injobs) flush(); injobs=0; inif=0; next }
+    !injobs { next }
+    /^  [A-Za-z0-9_.-]+:[[:space:]]*$/ { flush(); inif=0; job=$1; sub(/:$/,"",job); next }
+    /^    if:[[:space:]]*/ {
+      flush(); inif=1; have=1
+      v=$0; sub(/^    if:[[:space:]]*/,"",v); sub(/[[:space:]]+#[[:space:]].*$/,"",v)
+      if (v ~ /^[|>][-+]?[[:space:]]*$/) v=""
+      expr=v; next
+    }
+    inif && /^[[:space:]]*$/ { next }
+    inif && /^     / { v=$0; sub(/[[:space:]]+#[[:space:]].*$/,"",v); expr=expr " " v; next }
+    /^    [^[:space:]]/ || /^  [^[:space:]]/ { inif=0; next }
+    END { flush() }
+  ' "$1"
+}
+
+# if_expr_skips_merge_group EXPR -> 0 when the expression can be false on a
+# merge_group run (see the classification rules above), 1 when it cannot.
+if_expr_skips_merge_group() {
+  local e="$1"
+  [ -n "$e" ] || return 1
+  case "$e" in *merge_group*) return 1 ;; esac
+  # `github.event_name != '<other>'` is TRUE on merge_group: drop it before asking
+  # whether any event reference remains.
+  e="$(printf '%s' "$e" | sed -E "s/github\.event_name[[:space:]]*!=[[:space:]]*['\"][A-Za-z_]*['\"]//g")"
+  printf '%s' "$e" | grep -Eq 'github\.event_name|github\.event\.pull_request|github\.event\.number|github\.head_ref|github\.base_ref'
+}
+
+# mq_classify CONTEXT -> sets MQ_VERDICT (ok | MQ-UNPRODUCIBLE | MQ-SKIPPED) and
+# MQ_WHY (one line, names the workflow and job). A context is queue-ready when at
+# least ONE pull-request publisher has the trigger and no event-gated `if:` on its
+# path; otherwise the verdict is the most specific failure found.
+MQ_VERDICT=""; MQ_WHY=""
+mq_classify() {
+  local ctx="$1" wf rows jobid ifile ijob e why="" any_ok=0 any_skip=0 clean found=0 b
+  MQ_VERDICT=""; MQ_WHY=""
+  for wf in "$ROOT"/.github/workflows/*.yml "$ROOT"/.github/workflows/*.yaml; do
+    [ -f "$wf" ] || continue
+    runs_on_pr "$wf" || continue
+    rows="$(publisher_detail_from "$wf" 2>/dev/null | awk -F'\t' -v c="$ctx" '
+      { if ($1 == c) { print; next }
+        n=$1; gsub(/\*/,".*",n)
+        if (n ~ /\*/ && n != ".*" && c ~ ("^" n "$")) print }')"
+    [ -n "$rows" ] || continue
+    found=1; b="$(basename "$wf")"
+    if ! merge_group_fires "$wf"; then
+      why="${why}${b} does not run on merge_group; "
+      continue
+    fi
+    while IFS=$'\t' read -r _n jobid ifile ijob; do
+      [ -n "$jobid" ] || continue
+      clean=1
+      e="$(job_ifs_of "$wf" | awk -F'\t' -v j="$jobid" '$1 == j { print $2; exit }')"
+      if if_expr_skips_merge_group "$e"; then
+        clean=0; why="${why}${b} job '${jobid}' has if: ${e} (skipped on merge_group, which reports as a pass); "
+      fi
+      if [ "$ifile" != "-" ] && [ -f "$ifile" ]; then
+        e="$(job_ifs_of "$ifile" | awk -F'\t' -v j="$ijob" '$1 == j { print $2; exit }')"
+        if if_expr_skips_merge_group "$e"; then
+          clean=0; why="${why}$(basename "$ifile") job '${ijob}' has if: ${e} (skipped on merge_group, which reports as a pass); "
+        fi
+      fi
+      if [ "$clean" = 1 ]; then any_ok=1; else any_skip=1; fi
+    done <<<"$rows"
+  done
+  MQ_WHY="${why%; }"
+  if [ "$any_ok" = 1 ]; then MQ_VERDICT=ok
+  elif [ "$any_skip" = 1 ]; then MQ_VERDICT=MQ-SKIPPED
+  elif [ "$found" = 1 ]; then MQ_VERDICT=MQ-UNPRODUCIBLE
+  else MQ_VERDICT=ok   # no pull-request publisher: PR-UNPRODUCIBLE/UNSATISFIABLE already say so
+  fi
+}
+
 # Names ONE workflow file can publish. Split out of publishable_names so the
 # PR-UNPRODUCIBLE report can ask the same question about a specific file ("which
 # workflow publishes this name, and on what events?") without a second, subtly
@@ -281,7 +442,14 @@ runs_on_pr() { # FILE -> 0 if an available publisher can run before merge
 # and cached unless OFFLINE=1; missing or unfetchable reusables emit caller / *
 # candidates. Matrix jobs also emit wildcard candidates. Returns 0 even when
 # no names are derived; derivation errors are not propagated.
-publishable_names_from() { # FILE -> one name per line
+#
+# publisher_detail_from is the ONE traversal. It emits, per publishable name,
+#     name <TAB> caller job id <TAB> inner workflow file or "-" <TAB> inner job id or "-"
+# so the merge-queue check can ask "which job publishes this name, and in which
+# file?" without a second, subtly different walk of the YAML (the failure the
+# paragraph above warns about). publishable_names_from is its first column and
+# nothing else, so the two can never disagree about a name.
+publisher_detail_from() { # FILE -> name TAB caller-job TAB inner-file TAB inner-job
   local f="$1" id name uses mat stub iid iname local_path
   while IFS=$'\t' read -r id name uses mat; do
     [ -n "$id" ] || continue
@@ -295,34 +463,39 @@ publishable_names_from() { # FILE -> one name per line
           while IFS=$'\t' read -r iid iname _u _m; do
             [ -n "$iid" ] || continue
             [ "$iname" = "-" ] && iname=""
-            printf '%s / %s\n' "$id" "${iname:-$iid}"
-            [ -n "$name" ] && printf '%s / %s\n' "$name" "${iname:-$iid}"
+            printf '%s / %s\t%s\t%s\t%s\n' "$id" "${iname:-$iid}" "$id" "$local_path" "$iid"
+            [ -n "$name" ] && printf '%s / %s\t%s\t%s\t%s\n' "$name" "${iname:-$iid}" "$id" "$local_path" "$iid"
           done < <(jobs_of "$local_path")
         else
-          printf '%s / *\n' "$id"
-          [ -n "$name" ] && printf '%s / *\n' "$name"
+          printf '%s / *\t%s\t-\t-\n' "$id" "$id"
+          [ -n "$name" ] && printf '%s / *\t%s\t-\t-\n' "$name" "$id"
         fi ;;
       *".github/workflows/"*"@"*)
         if stub="$(fetch_reusable "$uses")" && [ -s "$stub" ]; then
           while IFS=$'\t' read -r iid iname _u _m; do
             [ -n "$iid" ] || continue
             [ "$iname" = "-" ] && iname=""
-            printf '%s / %s\n' "$id" "${iname:-$iid}"
-            [ -n "$name" ] && printf '%s / %s\n' "$name" "${iname:-$iid}"
+            printf '%s / %s\t%s\t%s\t%s\n' "$id" "${iname:-$iid}" "$id" "$stub" "$iid"
+            [ -n "$name" ] && printf '%s / %s\t%s\t%s\t%s\n' "$name" "${iname:-$iid}" "$id" "$stub" "$iid"
           done < <(jobs_of "$stub")
         else
-          printf '%s / *\n' "$id"
-          [ -n "$name" ] && printf '%s / *\n' "$name"
+          printf '%s / *\t%s\t-\t-\n' "$id" "$id"
+          [ -n "$name" ] && printf '%s / *\t%s\t-\t-\n' "$name" "$id"
         fi ;;
       *)
-        printf '%s\n' "${name:-$id}"
+        printf '%s\t%s\t-\t-\n' "${name:-$id}" "$id"
         if [ "$mat" = yes ]; then
-          printf '%s (*)\n' "$id"
-          [ -n "$name" ] && printf '%s\n' "$(printf '%s' "$name" | sed 's/\${{ *[^}]* *}}/*/g')"
+          printf '%s (*)\t%s\t-\t-\n' "$id" "$id"
+          [ -n "$name" ] && printf '%s\t%s\t-\t-\n' "$(printf '%s' "$name" | sed 's/\${{ *[^}]* *}}/*/g')" "$id"
         fi ;;
     esac
   done < <(jobs_of "$f")
   return 0   # see above: never let a false last-command status hide the output
+}
+
+publishable_names_from() { # FILE -> one name per line
+  publisher_detail_from "$1" | cut -f1
+  return 0
 }
 
 publishable_names() { # [pr] -> one name per line; `pr` restricts to PR-capable workflows
@@ -707,6 +880,7 @@ run_audit() {
     ctx="$(printf '%s' "$line" | jq -r '.context')"
     app="$(printf '%s' "$line" | jq -r '.app_id')"
     local src; src="$(printf '%s' "$line" | jq -r '.source')"
+    local msg=""
     if [ "$app" != 0 ] && [ "$app" != "$GH_ACTIONS_APP" ]; then
       verdict=app-owned
     elif awk -v c="$ctx" '
@@ -729,8 +903,35 @@ run_audit() {
     else
       verdict=UNSATISFIABLE
     fi
+    # Third dimension, opt-in: a context that a pull request can satisfy must also
+    # be satisfiable on the merge queue's temporary commit (see "merge queue").
+    if [ "$MERGE_QUEUE" = 1 ] && [ "$verdict" = producible ]; then
+      mq_classify "$ctx"
+      case "$MQ_VERDICT" in MQ-UNPRODUCIBLE|MQ-SKIPPED) verdict="$MQ_VERDICT" ;; esac
+    fi
     printf '%s\t%s\t%s\n' "$ctx" "$app" "$verdict" >>"$ROWS"
     case "$verdict" in
+      MQ-UNPRODUCIBLE|MQ-SKIPPED)
+        unsatisfiable=$((unsatisfiable+1))
+        if [ "$verdict" = MQ-UNPRODUCIBLE ]; then
+          msg="required context '$ctx' ($src) is published on pull_request but its workflow does not run on merge_group (${MQ_WHY:-no publisher found}) — in a merge queue the check never reports and the entry stalls"
+        else
+          msg="required context '$ctx' ($src) is published on merge_group by a job that can be SKIPPED there (${MQ_WHY}) — a skipped job reports as a pass, so the queue would merge a commit on which this check never ran"
+        fi
+        if [ "$STRICT" = 1 ]; then err "$msg"; else warn "$msg"; fi
+        if [ "$PRINT_COMMANDS" = 1 ]; then
+          cat <<EOS
+    # Remediation — pick ONE:
+    #   a) add \`merge_group:\` to the publishing workflow's \`on:\` (types default to
+    #      checks_requested), and give every event-gated job-level \`if:\` on the path an
+    #      explicit merge_group alternative, e.g.
+    #        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    #   b) stop requiring the context (a ruleset change), or
+    #   c) do not enable a merge queue on this branch until (a) is done.
+    # The queue tests a gh-readonly-queue/... commit, not the PR head: a check that
+    # only reports on pull_request can never report there.
+EOS
+        fi ;;
       UNSATISFIABLE)
         unsatisfiable=$((unsatisfiable+1))
         if [ "$STRICT" = 1 ]; then
@@ -1078,6 +1279,121 @@ YML
     check "local-reference-$ref" 0 "$work/local.json" 1 producible
     check "local-reference-no-wildcard-$ref" 1 "$work/missing-inner.json" 1 UNSATISFIABLE
   done
+
+  # --- merge queue (--merge-queue / REQUIRED_CONTEXTS_MERGE_QUEUE=1) ----------
+  #
+  # A context a pull request can satisfy must also report on merge_group, and its
+  # job must not be skippable there. Each fixture holds ONE variable, and every
+  # negative has a positive twin so a check that never looks cannot pass both.
+  mq_wf() { # file name on-yaml job-extra-yaml
+    printf 'name: %s\non: %s\njobs:\n  j:\n    name: %s\n%s    runs-on: ubuntu-latest\n    steps: [{run: "true"}]\n' \
+      "$1" "$3" "$2" "${4:-}" >"$work/repo/.github/workflows/$1.yml"
+    printf '[{"context":"%s","app_id":15368,"source":"ruleset"}]' "$2" >"$work/$1.json"
+  }
+  mq() { # label expected-exit workflow-basename expected-verdict
+    REQUIRED_CONTEXTS_MERGE_QUEUE=1 check "$1" "$2" "$work/$3.json" 1 "$4"
+  }
+  mq_wf mq-ok          'MQ OK'      '[pull_request, merge_group]'
+  mq_wf mq-none        'MQ None'    '[pull_request]'
+  mq_wf mq-skip        'MQ Skip'    '[pull_request, merge_group]' "    if: github.event_name == 'pull_request'
+"
+  mq_wf mq-alt         'MQ Alt'     '[pull_request, merge_group]' "    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+"
+  mq_wf mq-neq         'MQ Neq'     '[pull_request, merge_group]' "    if: github.event_name != 'schedule'
+"
+  mq_wf mq-hash        'MQ Hash'    '[pull_request, merge_group]' "    if: hashFiles('Cargo.toml') != ''
+"
+  mq_wf mq-draft       'MQ Draft'   '[pull_request, merge_group]' "    if: github.event.pull_request.draft == false
+"
+  mq_wf mq-block       'MQ Block'   '[pull_request, merge_group]' "    if: >-
+      github.event_name ==
+      'pull_request'
+"
+  mq_wf mq-destroyed   'MQ Destroyed' '
+  pull_request:
+  merge_group:
+    types: [destroyed]'
+  mq_wf mq-checks      'MQ Checks'  '
+  pull_request:
+  merge_group:
+    types: [checks_requested]'
+  mq_wf mq-types-block 'MQ Block Types' '
+  pull_request:
+  merge_group:
+    types:
+      - destroyed
+      - checks_requested'
+  mq_wf mq-scalar-none 'MQ Scalar'  'pull_request'
+
+  mq "a PR workflow that runs on merge_group is queue-ready"                   0 mq-ok          producible
+  mq "NEGATIVE: no merge_group trigger stalls the queue"                       1 mq-none        MQ-UNPRODUCIBLE
+  mq "NEGATIVE: scalar on: pull_request has no merge_group either"             1 mq-scalar-none MQ-UNPRODUCIBLE
+  mq "NEGATIVE: if: event_name == pull_request is skipped on merge_group"      1 mq-skip        MQ-SKIPPED
+  mq "positive twin: the same if with a merge_group alternative passes"        0 mq-alt         producible
+  mq "positive twin: event_name != <other> is true on merge_group"             0 mq-neq         producible
+  mq "positive twin: an if that never mentions the event passes"               0 mq-hash        producible
+  mq "NEGATIVE: if: event.pull_request.draft == false is null on merge_group"  1 mq-draft       MQ-SKIPPED
+  mq "NEGATIVE: a block-scalar if: is read across its lines"                   1 mq-block       MQ-SKIPPED
+  mq "NEGATIVE: merge_group types without checks_requested never fires"        1 mq-destroyed   MQ-UNPRODUCIBLE
+  mq "positive twin: merge_group types including checks_requested fires"       0 mq-checks      producible
+  mq "positive twin: block-list types including checks_requested fires"        0 mq-types-block producible
+
+  # Opt-in: without the flag the verdict and exit code are exactly what they were.
+  check "merge-queue check is OFF by default (no merge_group still producible)" 0 "$work/mq-none.json" 1 producible
+  check "merge-queue check is OFF by default (skipping if still producible)"    0 "$work/mq-skip.json" 1 producible
+
+  # The if: can sit in the reusable, not in the caller. Local reusable, one job
+  # that skips and one that does not.
+  cat >"$work/repo/.github/workflows/mq-inner.yml" <<'YML'
+on: workflow_call
+jobs:
+  skipped:
+    name: Inner Skipped
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+  clean:
+    name: Inner Clean
+    runs-on: ubuntu-latest
+YML
+  cat >"$work/repo/.github/workflows/mq-caller.yml" <<'YML'
+on: [pull_request, merge_group]
+jobs:
+  callee:
+    uses: ./.github/workflows/mq-inner.yml
+YML
+  printf '[{"context":"callee / Inner Skipped","app_id":15368,"source":"ruleset"}]' >"$work/mq-inner-skip.json"
+  printf '[{"context":"callee / Inner Clean","app_id":15368,"source":"ruleset"}]'   >"$work/mq-inner-clean.json"
+  mq "NEGATIVE: the skipping if: is in the called reusable"                    1 mq-inner-skip  MQ-SKIPPED
+  mq "positive twin: a clean job in the same reusable passes"                  0 mq-inner-clean producible
+
+  # Two publishers of one name: the context is queue-ready if ANY pull-request
+  # publisher is. One that stalls must not condemn a name another one reports.
+  mq_wf mq-dup-a 'MQ Dup' '[pull_request, merge_group]'
+  mq_wf mq-dup-b 'MQ Dup' '[pull_request]'
+  mq "a name with one queue-ready publisher and one that is not passes"        0 mq-dup-a       producible
+  rm -f "$work/repo/.github/workflows/mq-dup-a.yml"
+  mq "NEGATIVE: with the queue-ready publisher gone the same name fails"       1 mq-dup-b       MQ-UNPRODUCIBLE
+
+  # An app-owned context is the app's to publish; the queue check leaves it alone.
+  printf '[{"context":"SonarCloud Code Analysis","app_id":12345,"source":"ruleset"}]' >"$work/mq-app.json"
+  mq "an app-owned context is not judged by workflow triggers"                 0 mq-app         app-owned
+
+  # Fail closed: if the rules cannot be read there is nothing to judge, and
+  # "nothing found" must never read as "queue-ready". The flag must not weaken
+  # the existing inspection-failure handling.
+  mkdir -p "$work/bin-mq"
+  printf '#!/usr/bin/env bash\nprintf %s\\\\n "{\\"message\\":\\"fixture inspection failure\\"}"\nexit 1\n' "'%s'" >"$work/bin-mq/gh"
+  chmod +x "$work/bin-mq/gh"
+  local mq_out mq_status
+  mq_out="$(unset REQUIRED_CONTEXTS_JSON
+    PATH="$work/bin-mq:$PATH" GITHUB_REPOSITORY=example/repo REQUIRED_CONTEXTS_STRICT=0 \
+      bash "$0" "$work/repo" --no-network --merge-queue --json "$work/report-mq.json" 2>&1)"; mq_status=$?
+  if [ "$mq_status" = 1 ] && jq -e '.inspected == false and .results == []' "$work/report-mq.json" >/dev/null 2>&1 && \
+    grep -q 'not inspected' <<<"$mq_out"; then
+    pass=$((pass+1)); say "PASS merge-queue: unreadable rules fail closed, not clean"
+  else
+    fail=$((fail+1)); say "FAIL merge-queue: unreadable rules fail closed, not clean"; say "$mq_out" | tail -3
+  fi
 
   # An unavailable rules API must not turn into an empty successful report,
   # even when a report from an earlier run exists at the requested path.
