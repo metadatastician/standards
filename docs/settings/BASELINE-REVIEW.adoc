@@ -1,0 +1,624 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Repository settings baseline: page-by-page review
+:toc: macro
+:toclevels: 3
+:status: DRAFT v0.1 (2026-12-15). Owner rulings of 2026-12-15 (mechanism, apply, exceptions, scope) recorded in section 1. Open owner decisions in section 9. Not ratified.
+
+toc::[]
+
+== 1. What this is, and the rulings it implements
+
+This review walks every GitHub settings page in four areas and says, for each
+setting: the optimal value, why, what the canon already says, how each repo
+class changes it, and whether a native owner-level mechanism (an org ruleset,
+a custom property, a code security configuration) can hold it so that no
+per-repo write is needed at all.
+
+It *extends* the existing canon and never forks it. The canon stays where it is:
+
+* `config/settings/repo.json`, `actions-allowlist.json`, `actions-bump-holds.txt`;
+* `config/rulesets/` (`base`, `branch-floor`, `gates`, `immutable-tags`,
+  `tag-floor`, `aspects/`, `aspects/optin/`);
+* `scripts/apply-settings-canon.sh` and its siblings;
+* `docs/REPO-SETTINGS.adoc`, which stays the prose companion of `repo.json`.
+
+Owner rulings of 2026-12-15 (by selector, relayed by the hub):
+
+[cols="1,4",options="header"]
+|===
+| Ruling | Text
+| MECHANISM | Custom properties plus overlays. A repo's class comes from chora-registry and is written to GitHub custom properties. Org-level rulesets target those properties natively. Settings that are not rulesets are layered by the canon applier: baseline, then class overlay, then a justified per-repo delta. One source of truth: chora-registry for class, `config/` for values.
+| APPLY | Auto-apply on a schedule: nightly revert of drift.
+| EXCEPTIONS | In the repo's deed, with a reason, an expiry and the setting. The applier reads it. Changing it needs a PR.
+| SCOPE | All four areas, every page.
+|===
+
+The APPLY ruling supersedes, for the applier path only, the "reports only;
+unattended cross-repo mutation is a human decision" principle written into
+`scripts/check-settings-drift.sh` and `.github/workflows/settings-drift-detect.yml`.
+The drift detector itself stays report-only; the new scheduled applier is a
+separate workflow with its own kill switch (section 8).
+
+=== 1.1 Evidence marks
+
+Every claim about GitHub behaviour carries one mark. A claim without a measured
+mark is not to be treated as proven (owner preference: never call something
+fine that has not been tested).
+
+[cols="1,5",options="header"]
+|===
+| Mark | Meaning
+| [M] | Measured in this session, read-only, on `metadatastician/standards` (2026-12-15).
+| [P] | The endpoint exists in GitHub's REST reference, but this session's proxy refused the read, so the shape and plan availability are *unverified*. The applier must probe it (read, compare, never guess) before the key becomes modelled.
+| [D] | From GitHub documentation as I know it; not measured. Treat as a hypothesis with a named probe.
+| [UI] | No REST endpoint: settable only in the web UI. Stays manual; listed in the owner checklist (section 7).
+|===
+
+=== 1.2 A finding that changes the design: `hyperpolymath` is a user account
+
+`gh api user` returns the login `hyperpolymath` [M], and
+`apply-settings-canon.sh` already walks it through `user/repos`, not
+`orgs/…/repos`. Custom properties, org rulesets and code security
+configurations exist only for *organisations*. So, for the bulk of the estate
+(about 300 of the 332 registry rows are `:owner "hyperpolymath"`), the native
+arm of the MECHANISM ruling is not available.
+
+The design therefore has two arms with one source of truth:
+
+* *Organisations* (`metadatastician`, `catachresis-colloquium`, `stuff-of-awe`):
+  class → custom property → org ruleset (native).
+* *The user account* (`hyperpolymath`): class is read from chora-registry by the
+  applier directly, and the *same* ruleset bodies are applied per repo by the
+  existing appliers. Same values, same class map, no second source.
+
+The alternative that makes the native arm universal is to move the
+`hyperpolymath` repos into an organisation. That is an owner decision (O-12,
+section 9), not something this work assumes.
+
+== 2. The layer model
+
+[source]
+----
+value(repo, key) =
+    baseline          config/settings/repo.json                 (all repos)
+  ⊕ class overlay     config/settings/overlays/class/<class>.json
+  ⊕ area overlays     config/settings/overlays/area/<area>.json (zero or more)
+  ⊘ deed exception    <repo>/.machine_readable/descriptiles/AGENTIC.deed
+                       (repo-settings (exception …))
+----
+
+* `⊕` is a deep merge in which later layers win. An overlay may only name keys
+  the baseline models; a new key in an overlay is refused (exit 2), so the set
+  of keys the applier can ever write is the baseline's set.
+* `⊘` *only removes enforcement*. A deed exception never supplies a value to
+  write. A deed edit therefore cannot cause a write anywhere; it can only stop
+  one. This is the property that makes a PR-controlled file safe to read
+  unattended.
+* A key the baseline does not model is never read for writing and never
+  written. That is already true of the current applier (it PATCHes only the
+  keys that differ) and is pinned by a test.
+
+=== 2.1 Classes
+
+From `3-practice/LICENCE-POLICY.adoc` and `.claude/CLAUDE.md`:
+
+[cols="2,2,4",options="header"]
+|===
+| Class (`estate_class`) | Source | Applier behaviour
+| `sole-mpl` | default (Rule 1) | baseline
+| `shared-joshua` | Rule 3 (e.g. `idaptik`, `paint-type`) | *report only*: "follow his scheme" means his settings win. Nothing written until he has stated a scheme as an overlay.
+| `palimpsest` | Rule 2 register | baseline (licence is not a setting; no licence file or text is ever read for writing)
+| `collaborative` | "working with others" | baseline minus anything that would lock out a co-maintainer: review count stays 0, no code-owner review requirement, merge methods per O8, never removes collaborators
+| `third-party` | forks and vendored upstream | never touched (skip, not even read beyond `fork`)
+| `out-of-scope` | `007` | never touched, never read; surfaced only
+|===
+
+Orthogonal *facts* the applier reads live rather than storing as class:
+`fork`, `archived`, `private` (plan limits), `is_template`. A fact that GitHub
+already holds is never copied into the registry.
+
+=== 2.2 Areas (overlays that stack)
+
+[cols="2,3,4",options="header"]
+|===
+| Area (`estate_area`) | How it is found | What changes
+| `proof` | registry placement `clade-12:fv` | stricter: `required_linear_history`, signed commits, proof CI as required context
+| `product` | `deploys_to_production=true` (existing property [M]) | environments with `deployment_branch_policy` protected-only; immutable releases enforced
+| `template-source` | `is_template=true` (live fact) | Actions `access_level` stays `none`; no repo-specific secrets; template repo settings are what new repos inherit, so it must be at baseline exactly
+| `org-meta` | repo name `.github` | no Pages, no releases; rulesets as baseline
+| `gcrypt-vault` | `config/rulesets/gcrypt-vault-class.txt` (explicit list, D50) | never `non_fast_forward` (force-push on every sync)
+| `mirror` | registry `(lineage :type mirror)` | read-only posture; Actions off is not drift
+|===
+
+== 3. Area A — Security and code scanning
+
+Settings page: *Settings → Advanced Security* (formerly "Code security and analysis").
+
+[cols="3,2,4,2,2,2",options="header"]
+|===
+| Setting / endpoint | Optimal | Why | Canon now | Class overlays | Native holder
+
+| Private vulnerability reporting `PUT /repos/{o}/{r}/private-vulnerability-reporting` [M: GET 200 `{"enabled":true}`]
+| enabled
+| Gives reporters a private channel; SECURITY.md points at it.
+| *not modelled* → add
+| all public; N/A private [D]
+| org code security configuration [D]
+
+| Dependency graph (`security_and_analysis.dependency_graph`?) [D]
+| enabled
+| Prerequisite of Dependabot alerts and SBOM export.
+| not modelled
+| always on for public [D]; private: probe
+| code security configuration [D]
+
+| Dependency graph autosubmission (Actions) [D]
+| enabled where the build has transitive deps not in manifests
+| Better SBOM coverage.
+| not modelled
+| report only
+| code security configuration [D]
+
+| Dependabot alerts `PUT …/vulnerability-alerts` [P]
+| enabled
+| Baseline vulnerability signal.
+| modelled (`vulnerability_alerts`)
+| all
+| code security configuration [D]
+
+| Dependabot security updates `PUT …/automated-security-fixes` [P]
+| enabled
+| Auto-PRs for vulnerable deps; auto-merge stays off (2026-11-18 ruling).
+| modelled
+| all
+| code security configuration [D]
+
+| Grouped security updates [UI]
+| enabled
+| Fewer PRs per advisory burst.
+| not modelled
+| —
+| none: manual checklist
+
+| Dependabot version updates (`.github/dependabot.yml`)
+| present, `package-ecosystem: github-actions` at minimum
+| A file, not a setting. Owned by `docs/DEPENDABOT-POLICY.adoc`.
+| file canon, not settings canon
+| —
+| —
+
+| Dependabot on Actions runners / self-hosted runners [UI, org]
+| Actions runners on
+| Lets Dependabot reach private registries via OIDC.
+| not modelled
+| —
+| org setting
+
+| Dependabot auto-triage rules [UI]
+| GitHub presets on (dismiss low-impact dev-dependency alerts)
+| Noise reduction; no write path.
+| not modelled
+| —
+| manual
+
+| Code scanning default setup `PATCH …/code-scanning/default-setup` [M: `not-configured`, `query_suite: extended`]
+| *advanced setup* where a `codeql.yml` exists; else default setup, `extended`
+| Default and advanced setup cannot both run. Standards itself runs `codeql.yml` (advanced) [M].
+| not modelled
+| repo has `codeql*.yml` → leave; else configure. Private on Free: unavailable [D]
+| code security configuration (default setup only) [D]
+
+| Copilot Autofix for code scanning [D]
+| on (public)
+| Suggestions only; no write without a person.
+| not modelled
+| —
+| org setting [D]
+
+| Code scanning merge protection (ruleset rule `code_scanning`) [D]
+| `security_alerts_threshold: high_or_higher`, `alerts_threshold: errors`
+| Blocks a PR introducing a high alert.
+| not in `base.json`
+| `proof`, `product`: on; others: evaluate first
+| org ruleset
+
+| Secret scanning `security_and_analysis.secret_scanning` [M: enabled]
+| enabled
+| Free on public.
+| modelled
+| private on Free: N/A (canon `repo_private_overrides`)
+| code security configuration
+
+| Push protection `…secret_scanning_push_protection` [M: enabled]
+| enabled
+| Stops a secret before it lands. Ordering: after `secret_scanning` (REPO-SETTINGS "Ordering").
+| modelled
+| private on Free: N/A
+| code security configuration
+
+| Non-provider patterns `…secret_scanning_non_provider_patterns` [M: enabled on a public org repo]
+| enabled
+| Catches generic keys, private keys, connection strings.
+| *not modelled* → add
+| private on Free: N/A [D]
+| code security configuration
+
+| Validity checks `…secret_scanning_validity_checks` [M: enabled]
+| enabled
+| Tells a live credential from a dead one.
+| *not modelled* → add
+| as above
+| code security configuration
+
+| Copilot secret scanning (AI detection) `…secret_scanning_ai_detection` [M: enabled]
+| enabled
+| Generic passwords.
+| *not modelled* → add
+| as above
+| code security configuration
+
+| Delegated bypass for push protection `…secret_scanning_delegated_bypass` + `_options.reviewers` [M: enabled, reviewer team "The j-Team"]
+| enabled with an owner team as reviewer
+| A pusher must *request* a bypass; this narrows bypass, it adds no ruleset bypass actor. Reviewer ids differ per owner, so the reviewer list is a per-owner value, not a baseline value.
+| not modelled
+| orgs only (team reviewer); user account: N/A
+| code security configuration
+
+| Delegated alert dismissal `…secret_scanning_delegated_alert_dismissal` [M: enabled]
+| enabled
+| Dismissal needs review.
+| not modelled
+| orgs only
+| code security configuration
+
+| Custom secret patterns [UI/REST GHAS]
+| none estate-wide
+| Plan-limited [D]; not needed while non-provider patterns are on.
+| —
+| —
+| —
+
+| Security advisories (repository advisories) [D]
+| enabled (follows from private vulnerability reporting)
+| —
+| —
+| —
+| —
+|===
+
+*Native holder for this whole area in organisations:* an org *code security
+configuration* (`/orgs/{org}/code-security/configurations`) attached by
+property-free repository selection, or "all repositories" [D]. It is the native
+equivalent of the applier for every row above in an org. It does not exist for
+the user account, where the applier keeps doing it.
+
+== 4. Area B — Rules, branches, tags
+
+Settings pages: *Rules → Rulesets*, *Branches* (classic protection), *Tags*.
+
+=== 4.1 Ruleset canon, by target
+
+[cols="3,2,4,2,2",options="header"]
+|===
+| Ruleset (file) | Optimal | Why | Class overlays | Native holder
+
+| Repository rules: `repository_delete`, `repository_transfer` ("Estate Baseline" [M], org, 0 bypass)
+| active, all repos
+| A deletion or transfer is the one irreversible setting change.
+| `third-party`, `out-of-scope`: excluded
+| org ruleset, `target: repository` [M: exists in metadatastician]
+
+| `branch-floor.json`: `deletion`, `non_fast_forward` on `~DEFAULT_BRANCH`
+| active, `bypass_actors: []`
+| D106: a bypassable floor is not a floor.
+| `gcrypt-vault`: `deletion` only (D50)
+| org ruleset, `estate_class` include all but excluded classes; exclude `estate_area=gcrypt-vault`
+
+| `tag-floor.json`, `immutable-tags.json`
+| active
+| A moved release tag breaks every SHA-pinned consumer.
+| all
+| org ruleset
+
+| `require-signed-commits.json` (D215–D218)
+| active, `bypass_actors: []`
+| SIGNING-POLICY.
+| `collaborative`: only once every collaborator has a signing key (report first)
+| org ruleset
+
+| `require-linear-history.json` (D216)
+| active on repos whose default branch has no local merge commits
+| Couples to O8.
+| repos with local merge commits: excluded until O8
+| org ruleset with a property `linear_history_ready=true`
+
+| `base.json` (`pull_request`, `required_status_checks`, …)
+| active; `required_approving_review_count: 0` (single maintainer), `required_review_thread_resolution: true`, `allowed_merge_methods` per O8
+| A required review a sole owner cannot give is a lockout, not a control.
+| `collaborative`: count stays 0 unless the collaborators ask; `shared-joshua`: his scheme
+| org ruleset
+
+| `gates.json` / `gates-only.json` (required contexts)
+| per repo: only contexts that the repo's workflows emit
+| A phantom required context blocks every merge.
+| per repo (generated), never in an org ruleset
+| per-repo ruleset (existing `apply-branch-gates.sh`)
+
+| `code_scanning` rule
+| see Area A
+| —
+| `proof`, `product`
+| org ruleset
+
+| `copilot_code_review` rule
+| *open* (awaiting a ruling, per `config/rulesets/README.adoc`)
+| —
+| —
+| org ruleset
+
+| `merge_queue`
+| off
+| Single-maintainer estate; adds latency, no safety. Not available on user-owned repos [D].
+| —
+| —
+
+| Push rulesets (file path / size / extension restrictions)
+| not used
+| Plan-limited to private/internal on Team+ [D]. The language bans are enforced by CI gates instead.
+| —
+| —
+|===
+
+*Hard rules carried into every writer:* never add a bypass actor; never apply a
+`gate-change-approved` label or ruleset; `bypass_actors` is read beside the
+rules, never without them (`config/rulesets/README.adoc`).
+
+=== 4.2 Measured departure: floors carry an admin bypass
+
+Every metadatastician floor ruleset visible from `standards` carries
+`{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"}` (repository
+admin) [M]: `Branch-Floor` 23868655, `Tag-Floor` 23868851,
+`Require-Signed-Commits` 28585932, `Require-Linear-History` 28585933,
+`Branch-Signatures` 24634124. The canon files say `bypass_actors: []`, and the
+README cites D106. This is either a deliberate break-glass or drift. It is an
+owner decision (O-10); the applier must not "fix" it either way, because
+removing a bypass is a decision (`remove-ruleset-bypass.sh` exists for when it
+is ruled).
+
+`App Permissions` 25336366 and `Automations` 25336455 are org branch rulesets
+with *no rules* and 46 and 3 bypass actors [M]. A ruleset with no rules grants
+nothing; they read as dead bypass surface. Reported (O-10), not touched.
+
+=== 4.3 Classic branch protection and legacy tag protection
+
+* Classic branch protection: optimal *none*; rulesets replace it and compose
+  across org and repo. `metadatastician/standards` `main` has none [M]. The
+  applier reports classic protection where it exists and never removes it
+  (removal is not modelled).
+* Legacy tag protection rules: retired by GitHub in favour of tag rulesets [D].
+  Report only.
+* Default branch name: `main`. Per-repo rename is never modelled (it rewrites
+  every open PR base). The owner default for new repos is a user/org setting [UI].
+
+== 5. Area C — Actions, environments, secrets
+
+Settings pages: *Actions → General*, *Actions → Runners*, *Environments*,
+*Secrets and variables* (Actions, Codespaces, Dependabot), *Copilot → coding agent*.
+
+[cols="3,2,4,2,2,2",options="header"]
+|===
+| Setting / endpoint | Optimal | Why | Canon now | Class overlays | Native holder
+
+| Actions enabled `…/actions/permissions .enabled` [P]
+| true
+| Off is a decision (HOLD), never drift.
+| modelled; HOLD when off
+| `mirror`: off is fine
+| org Actions policy
+
+| Allowed actions `allowed_actions: selected` + `selected-actions` [P]
+| selected, canon allow-list ∪ live
+| An empty list kills CI silently (measured 2026-09-14).
+| modelled (`set-allowed-actions.sh`)
+| —
+| org Actions policy; `GOVERNED` when set there
+
+| `sha_pinning_required` [P]
+| true
+| Security requirement: SHA-pinned dependencies.
+| modelled
+| —
+| org Actions policy
+
+| Workflow token default `…/permissions/workflow` [P]
+| `read`, `can_approve_pull_request_reviews: false`
+| Least privilege; a workflow approving its own PR defeats review.
+| modelled
+| —
+| org default
+
+| Fork PR approval `…/permissions/fork-pr-contributor-approval` [P]
+| `all_external_contributors`
+| No outsider's workflow runs without a person seeing it.
+| *not modelled* → add after probe
+| `collaborative`: `first_time_contributors` acceptable (delta)
+| org setting
+
+| Fork PR workflows in private repos `…/fork-pr-workflows-private-repos` [P]
+| run: false, write tokens: false, secrets: false, approval: true
+| —
+| not modelled → add after probe
+| private only
+| org setting
+
+| Access from other repos `…/permissions/access` [P]
+| `none`
+| Private reusable workflows shared deliberately only.
+| not modelled → add after probe
+| `template-source`: none
+| —
+
+| Artifact and log retention `…/artifact-and-log-retention` [P]
+| 30 days
+| Enough for incident review; cheaper; less exposure of logs.
+| not modelled
+| `proof`: 90 (receipts) — or receipts go in releases, not artifacts
+| org setting
+
+| Cache retention / storage limits `…/actions/cache/*-limit` [P]
+| defaults
+| No case for a change yet.
+| not modelled
+| —
+| —
+
+| OIDC subject claim `…/actions/oidc/customization/sub` [P]
+| `use_default: true`
+| Custom claims only where a cloud trust policy needs them.
+| not modelled
+| per repo delta
+| org template
+
+| Self-hosted runners / runner groups [P]
+| none on public repos
+| A public repo's PR can run code on the runner.
+| not modelled; report any found
+| —
+| org runner groups
+
+| Environments `…/environments/{name}` [P]
+| `production`: `deployment_branch_policy.protected_branches: true`; `prevent_self_review: false` (single maintainer); no wait timer
+| Deploys only from the protected default branch.
+| not modelled
+| `product`: required; others: none
+| — (per repo)
+
+| Secrets (Actions, Dependabot, Codespaces) [P]
+| *names reported, values never read or written*
+| The applier never holds a secret.
+| not modelled — by design
+| —
+| org secrets with selected-repo visibility
+
+| Variables (e.g. `*_MIRROR_ENABLED`) [P]
+| reported against `.machine_readable` expectations
+| The drift workflow found mirror variables missing (2026-09-14).
+| report only
+| `mirror`
+| org variables
+
+| Copilot coding agent firewall / MCP config [UI]
+| firewall on, allowlist minimal
+| —
+| not modelled
+| —
+| org policy
+|===
+
+== 6. Area D — General, access, Pages
+
+=== 6.1 General
+
+[cols="3,2,4,2,2",options="header"]
+|===
+| Setting (`PATCH /repos/{o}/{r}` key) | Optimal | Why | Canon now | Class overlays
+
+| `allow_squash_merge` | true | | modelled |
+| `allow_merge_commit` | *O8* | squash-only vs merge commits. D216 already keeps merge commits where the default branch has local merges. `metadatastician/standards` has `true` [M]. | modelled `false` | O8
+| `allow_rebase_merge` | *O8* | `standards` has `true` [M] while canon says `false`: either drift or an undocumented delta. | modelled `false` | O8
+| `squash_merge_commit_title/message` | `PR_TITLE` / `PR_BODY` | | modelled |
+| `merge_commit_title/message` | `PR_TITLE` / `PR_BODY` | Only matters if O8 keeps merge commits. `standards` has these values [M]. | not modelled → add with O8 |
+| `delete_branch_on_merge` | true | | modelled |
+| `allow_auto_merge` | false (ruling 2026-11-18) | `metadatastician/standards` has `true` [M]: *a measured departure* (O-11). | modelled |
+| `allow_update_branch` | true | | modelled |
+| `web_commit_signoff_required` | true | | modelled |
+| `allow_forking` | true (public) | Forking is how outside contributions arrive; for private org repos it is the org's `members_can_fork_private_repositories`. | not modelled | private: false
+| `has_issues` | true | Intake (`ISSUE-INTAKE-SPEC`). | not modelled → add | `mirror`, `third-party`: n/a
+| `has_wiki` | per repo | Wikis are not reviewed; canon allows a delta. | delta allowed |
+| `has_projects`, `has_discussions` | per repo | | delta allowed |
+| `is_template` | per repo (fact) | Drives `template-source`. | — |
+| `visibility` | per repo | Never written: a visibility change is a publication decision. | delta allowed |
+| Releases: immutable releases `…/immutable-releases` [M: `{"enabled":true,"enforced_by_owner":true}`] | enabled | A published release cannot be altered; matches immutable tags. The `enforced_by_owner` field shows an owner-level switch exists. | *not modelled* → add | all | owner setting [M]
+| Include Git LFS objects in archives [UI] | off | | — |
+| Social preview image [UI] | — | | — |
+| Sponsorships (`FUNDING.yml`) | file | | — |
+| Danger zone: archive, transfer, delete, visibility | never modelled | Repository rulesets block delete/transfer. | — |
+|===
+
+=== 6.2 Access
+
+[cols="3,2,4,2",options="header"]
+|===
+| Setting / endpoint | Optimal | Why | Applier
+| Collaborators `…/collaborators` [P] | as granted | Access is a relationship, not a setting. | report only; never adds or removes
+| Teams `…/teams` [M: "The j-Team"] | as granted | | report only
+| Base permission (org `default_repository_permission`) [D] | `read` | | org setting; report
+| Interaction limits `…/interaction-limits` [M: `{}`] | none | Temporary, incident-only. | report only
+| Moderation: reported content, code review limits [UI] | reported content on for public | | manual
+| Deploy keys `…/keys` [P] | read-only keys only | A write deploy key bypasses rulesets for its holder [D]. | report any `read_only: false`
+| Webhooks `…/hooks` [P] | HTTPS URLs, `insecure_ssl: "0"`, a secret set | Security requirements: HTTPS only. | report only (a webhook is an integration decision)
+| Autolinks `…/autolinks` [P] | per repo | | not modelled
+| Custom properties `…/properties/values` [M] | written by the class sync only | Section 2; deliverable 2. | sync script, not the applier
+|===
+
+=== 6.3 Pages
+
+[cols="3,2,4,2",options="header"]
+|===
+| Setting (`/repos/{o}/{r}/pages`) [P] | Optimal | Why | Overlay
+| `build_type` | `workflow` | The build runs in reviewed, pinned CI, not the legacy builder. | where Pages is on
+| `https_enforced` | true | HTTPS only. | where Pages is on
+| `cname` | per repo | DNS is per site. | delta
+| `public` | true (public repo) | Private Pages needs Enterprise [D]. | private: N/A
+| Pages on/off | per repo (`has_pages` delta) | | `org-meta`: off
+|===
+
+== 7. What stays manual or is plan-limited
+
+*Manual ([UI], no REST endpoint):* grouped security updates; Dependabot
+auto-triage presets; Dependabot on Actions runners (org); Copilot coding-agent
+firewall; moderation options; email notifications; social preview; Git LFS in
+archives; the user account's default branch for new repos; two-factor
+requirement for an org.
+
+*Plan-limited ([D], to be confirmed by probe on each owner):* secret scanning
+and push protection on *private* repos of a Free account (already N/A in
+canon); code scanning on private repos; org rulesets on *private* repos (Team
+and up); push rulesets; `evaluate` enforcement mode (Enterprise); private
+Pages; custom repository roles; merge queue on user-owned repos.
+
+== 8. Safety of auto-apply (summary; detail in the applier PR)
+
+* Fail closed: an unreadable setting stops the run (exit 2) before any write.
+* Only modelled keys are written; overlays cannot add keys.
+* Deed exceptions only suppress writes; an expired exception is reported as
+  `EXPIRED-HELD` for one cycle, then enforced.
+* Kill switch: file `config/settings/APPLY-KILL` or variable
+  `SETTINGS_APPLY_KILL=1` stops every write; reports still run.
+* Staged: `dry-run` → `canary` (`config/settings/canary.txt`) → by class.
+* An apply log (TSV) per run, kept as an artifact.
+* Never touched: `007`, forks and third-party, licence files or text.
+* Never adds a bypass actor; never applies `gate-change-approved`.
+* Rate-limit aware: stops before the core budget falls under a floor, and
+  spaces writes.
+
+== 9. Open owner decisions
+
+[cols="1,4,4",options="header"]
+|===
+| Id | Question | Most elegant option (marked) and alternatives
+| O8 | Squash-only, or keep merge commits? | *Squash-only + linear history where possible, merge commits kept per D216 as a property-driven exception (elegant).* Alt: merge commits everywhere. Alt: squash-only everywhere, rewriting history of repos with local merges (not recommended).
+| O-9 | Where do settings exceptions live in the deed? The J19 `(settings …)` clause in `AGENTIC.deed` is the *affirmation-relaxation journal*; it has no reason, expiry or setting-name members, and J33 moved `(agentic …)` out of the chora deed. | *A sibling clause `(repo-settings (exception :setting :reason :affirmed :affirmed-by :expires))` in `AGENTIC.deed`, reusing common.abnf's affirmation members (elegant).* Alt: extend J19's `(settings …)` with `(exception …)` (conflates two journals). Alt: a standards-side `config/settings/exceptions/<repo>.json` (central, but not where the owner asked).
+| O-10 | The admin `always` bypass on every metadatastician floor, and the rule-less `App Permissions` / `Automations` bypass rulesets. | *Keep admin bypass only as a documented break-glass on a separate rule-less ruleset, remove it from the floors (elegant, matches D106).* Alt: keep as is and amend D106. Alt: remove all.
+| O-11 | `metadatastician/standards` has `allow_auto_merge: true` and `allow_rebase_merge: true` against canon. | *Let the first canary run converge it (elegant).* Alt: record a deed exception.
+| O-12 | `hyperpolymath` is a user account, so the native arm cannot reach it. | *Keep the two-arm design: properties+org rulesets in orgs, registry-driven per-repo apply on the user account (elegant for now).* Alt: create an org and transfer repos (one migration, native everywhere; ids unchanged under U1). Alt: stay applier-only everywhere.
+| O-13 | Registry scheme for settings class. | *A `strict` scheme `settings-class` (single membership) in the chora-registry seed, with `estate_area` derived (elegant).* Alt: a `judgement` scheme. Alt: keep class in standards config (forks the source of truth).
+|===
+
+== 10. Related
+
+* link:../REPO-SETTINGS.adoc[REPO-SETTINGS] — prose companion of `repo.json`.
+* link:../../config/rulesets/README.adoc[config/rulesets/README] — ruleset canon and its measured lessons.
+* link:../../3-practice/LICENCE-POLICY.adoc[LICENCE-POLICY] — the classes.
+* link:../estate-reconciliation/A7-contractiles-descriptiles-anchor.adoc[A7] §14.2 — J19, the existing `(settings …)` clause.
+* `2-protocols/chora/CHORA-SPEC.adoc` §8.4 — the registry seed and its schemes.
