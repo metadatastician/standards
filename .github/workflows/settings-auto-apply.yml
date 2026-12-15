@@ -26,6 +26,9 @@
 #     bypass actor, and nothing here adds one.
 #   * Rate limit: RATE_FLOOR and WRITE_PAUSE (scripts/apply-settings-canon.sh).
 #   * One TSV apply log per owner per run, uploaded as an artifact.
+#   * linear_history_ready (O8): a read-only census of merge commits on each
+#     selected default branch (scripts/census-linear-history.sh) feeds the class
+#     map; an unreadable repository stays unknown and allow_merge_commit is held.
 name: Settings Auto Apply
 
 on:
@@ -149,6 +152,44 @@ jobs:
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           owner: ${{ matrix.owner }}
 
+      # O8: linear_history_ready for the repositories this stage reaches, by a
+      # read-only census of merge commits on each default branch
+      # (scripts/census-linear-history.sh; docs/settings/AUTO-APPLY.adoc 4a).
+      # Read-only: treeless clones with this owner's token as the git
+      # credential (Contents: read), no API write. An unreadable repository is
+      # null and stays held. A ruling in linear-history-ready.json still wins.
+      # A refused census (exit 2) fails the job before any apply.
+      - name: Census linear history for ${{ matrix.owner }} (read-only)
+        env:
+          GH_TOKEN: ${{ steps.tok.outputs.token }}
+          OWNER: ${{ matrix.owner }}
+          STAGE: ${{ steps.stage.outputs.stage }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          scripts/settings-stage-select.sh "$STAGE" "$OWNER" class-map.json config/settings/canary.txt \
+            > "census-$OWNER.sel" 2> /dev/null || { echo "::error::stage selection failed"; exit 2; }
+          # out-of-scope is never read, not even by a read-only census.
+          jq -r --rawfile sel "census-$OWNER.sel" '($sel | split("\n") | map(select(length > 0))) as $s
+            | .repos | to_entries[] | select(.key as $k | $s | index($k)) | select(.value.class != "out-of-scope") | .key' \
+            class-map.json > "census-$OWNER.list"
+          if [ ! -s "census-$OWNER.list" ]; then
+            echo '{}' > "census-$OWNER.json"; : > "census-$OWNER.tsv"
+            echo "No repositories of $OWNER at stage $STAGE: census empty."
+          else
+            scripts/census-linear-history.sh --list "census-$OWNER.list" --out "census-$OWNER.json" \
+              --timeout 120 > "census-$OWNER.tsv"
+          fi
+          # Rebuild the class map with the census; class, areas and ring are unchanged.
+          scripts/sync-class-properties.sh --seed .registry/verisim/seed/chora-registry_praxis.deed \
+            --emit-map class-map.json --map-only --linear-history "census-$OWNER.json" > /dev/null
+          {
+            echo "### $OWNER — linear-history census"
+            echo
+            echo '| state | rows |'; echo '|---|---|'
+            tail -n +2 "census-$OWNER.tsv" | cut -f1 | sort | uniq -c | awk '{print "| " $2 " | " $1 " |"}'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Apply (or report) for ${{ matrix.owner }}
         id: apply
         env:
@@ -198,6 +239,8 @@ jobs:
             apply-${{ matrix.owner }}.tsv
             apply-${{ matrix.owner }}.err
             select-${{ matrix.owner }}.err
+            census-${{ matrix.owner }}.tsv
+            census-${{ matrix.owner }}.json
             class-map.json
           retention-days: 90
           if-no-files-found: warn

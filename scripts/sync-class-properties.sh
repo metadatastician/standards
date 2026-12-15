@@ -12,7 +12,8 @@
 # WHAT IT PRODUCES
 #   --emit-map FILE   the class map the applier reads for every owner:
 #                     {"repos": {"owner/name": {"class", "areas", "chora_id", "ring",
-#                                                 "linear_history_ready" (only where ruled)}}}
+#                                                 "linear_history_ready", "linear_history_source"
+#                                                 (only where ruled or measured)}}}
 #   stdout            TSV rows for the native arm (organisations):
 #                     STATE <TAB> repo <TAB> property <TAB> expected <TAB> actual
 #                       DRIFT     property differs (written with --apply)
@@ -31,6 +32,17 @@
 #     owners.json: exit 2 before any write;
 #   * a property read that fails: exit 2 before any write.
 #
+# LINEAR HISTORY (O8)
+#   linear_history_ready comes from two places. A ruling in
+#   config/settings/properties/linear-history-ready.json always wins. Otherwise
+#   --linear-history CENSUS (the --out of scripts/census-linear-history.sh,
+#   {"owner/name": true|false|null}) supplies the measured value; null, or a
+#   repository the census does not name, stays unknown and the applier holds
+#   allow_merge_commit. A census entry the registry does not hold is ignored
+#   (reported on stderr); a census value that is not true, false or null
+#   refuses the run (exit 2). A ruling that differs from the census is kept
+#   and reported on stderr.
+#
 # NEVER
 #   reads or writes 007 or an out-of-scope repository; writes a property not in
 #   config/settings/properties/schema.json; deletes a property or a value.
@@ -41,6 +53,7 @@
 #
 # USAGE
 #   scripts/sync-class-properties.sh --seed PATH [--emit-map FILE] [--owners a,b] [--apply]
+#                                     [--linear-history CENSUS]
 #   scripts/sync-class-properties.sh --seed PATH --emit-map FILE --map-only   # no GitHub call
 #
 # EXIT  0 report printed or every write read back; 1 a write failed; 2 refused.
@@ -60,7 +73,7 @@ WRITE_PAUSE="${WRITE_PAUSE:-1}"
 
 die() { echo "sync-class-properties: $*" >&2; exit 2; }
 
-SEED="" MAP="" OWNERS="" APPLY=0 MAP_ONLY=0
+SEED="" MAP="" OWNERS="" APPLY=0 MAP_ONLY=0 CENSUS=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --seed) SEED="${2:-}"; shift 2 ;;
@@ -68,6 +81,7 @@ while [ $# -gt 0 ]; do
     --owners) OWNERS="${2:-}"; shift 2 ;;
     --apply) APPLY=1; shift ;;
     --map-only) MAP_ONLY=1; shift ;;
+    --linear-history) CENSUS="${2:-}"; shift 2 ;;
     -h|--help) sed -n '3,/^set -uo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
@@ -90,10 +104,18 @@ jq -e '(.repos | type == "object")
                          and ((.ruling // "") | type == "string" and length > 0))' "$LHR_CFG" >/dev/null 2>&1 \
   || die "$LHR_CFG: every repos entry needs a boolean value and a ruling"
 lhr_map="$(jq -c '.repos | map_values(.value)' "$LHR_CFG")" || die "could not read $LHR_CFG"
+# The measured census (scripts/census-linear-history.sh): true, false or null each.
+census_map='{}'
+if [ -n "$CENSUS" ]; then
+  [ -f "$CENSUS" ] || die "--linear-history: not found: $CENSUS"
+  jq -e 'type == "object" and all(.[]; . == true or . == false or . == null)' "$CENSUS" >/dev/null 2>&1 \
+    || die "$CENSUS: must be {\"owner/name\": true|false|null}"
+  census_map="$(jq -c . "$CENSUS")" || die "could not read $CENSUS"
+fi
 
 # ── Read the seed into a flat list ────────────────────────────────────────
 # AST: ["clause", name, [members…]]; a field is ["field", name, [type, value]].
-jq -c --argjson canary "$canary_list" --argjson gcrypt "$gcrypt_list" --argjson lhr "$lhr_map" '
+jq -c --argjson canary "$canary_list" --argjson gcrypt "$gcrypt_list" --argjson lhr "$lhr_map" --argjson census "$census_map" '
   def fields: map(select(.[0]=="field") | {(.[1]): .[2][1]}) | add // {};
   def clauses($n): map(select(.[0]=="clause" and .[1]==$n) | .[2]);
   (.items | clauses("scheme") | map(fields) | map(select(.id=="settings-class"))) as $sc
@@ -109,7 +131,13 @@ jq -c --argjson canary "$canary_list" --argjson gcrypt "$gcrypt_list" --argjson 
                  areas: ([ (if any($p[]; .scheme=="clade-12" and .category=="fv") then "proof" else empty end),
                            (if ($gcrypt | index($full)) then "gcrypt-vault" else empty end) ]),
                  ring: (if ($canary | index($full)) then "canary" else "all" end),
-                 lhr: ($lhr[$full])} ] }
+                 # A ruling wins; then a measured (non-null) census value; else unknown.
+                 lhr: (if ($lhr | has($full)) then $lhr[$full]
+                       elif ($census[$full] | type) == "boolean" then $census[$full]
+                       else null end),
+                 lhr_source: (if ($lhr | has($full)) then "ruling"
+                              elif ($census[$full] | type) == "boolean" then "census"
+                              else null end)} ] }
 ' "$WORK/seed.json" > "$WORK/flat.json" || die "could not read the seed AST"
 
 # ── Validate the scheme (strict, single, known categories) ────────────────
@@ -131,14 +159,29 @@ undeclared="$(jq -r '. as $d | .repos[] | select((.classes | length) == 1) | .cl
 stray_lhr="$(jq -r --argjson l "$lhr_map" '[.repos[].repo] as $have | $l | keys[] | . as $k | select(any($have[]; . == $k) | not)' "$WORK/flat.json")" \
   || die "could not check $LHR_CFG against the registry"
 [ -z "$stray_lhr" ] || die "linear_history_ready names a repository the registry does not hold: $(tr '\n' ' ' <<<"$stray_lhr")"
+if [ -n "$CENSUS" ]; then
+  # A census run on an older map can name a repository the registry has since
+  # dropped. It can never reach the map, so it is reported, not refused.
+  stray_census="$(jq -r --argjson c "$census_map" '[.repos[].repo] as $have | $c | keys[] | . as $k | select(any($have[]; . == $k) | not)' "$WORK/flat.json")" \
+    || die "could not check $CENSUS against the registry"
+  [ -z "$stray_census" ] || echo "sync-class-properties: census entries not in the registry, ignored: $(tr '\n' ' ' <<<"$stray_census")" >&2
+  overruled="$(jq -r --argjson c "$census_map" --argjson l "$lhr_map" '
+    $l | to_entries[] | select(($c[.key] | type) == "boolean" and $c[.key] != .value)
+    | "\(.key) (ruled \(.value), census \($c[.key]))"' <<<'null')" || die "could not compare rulings with $CENSUS"
+  [ -z "$overruled" ] || echo "sync-class-properties: ruling kept over the census: $(tr '\n' ' ' <<<"$overruled")" >&2
+fi
 
 # ── The class map (every owner) ───────────────────────────────────────────
 if [ -n "$MAP" ]; then
-  jq --arg seed "$SEED" --arg sha "$(sha256sum "$SEED" | cut -d' ' -f1)" '
-    {version: 1, generated_from: {seed: $seed, sha256: $sha},
+  census_sha=""; [ -z "$CENSUS" ] || census_sha="$(sha256sum "$CENSUS" | cut -d' ' -f1)"
+  jq --arg seed "$SEED" --arg sha "$(sha256sum "$SEED" | cut -d' ' -f1)" --arg census "$CENSUS" --arg csha "$census_sha" '
+    {version: 1, generated_from: ({seed: $seed, sha256: $sha}
+                                  + (if $census == "" then {} else {linear_history_census: {path: $census, sha256: $csha}} end)),
      repos: (.repos | map(select((.repo | split("/")[1]) != "007"))
              | map({key: .repo, value: ({class: (.classes[0] // null), areas, chora_id, ring}
-                                         + (if .lhr == null then {} else {linear_history_ready: .lhr} end))}) | from_entries)}
+                                         + (if .lhr == null then {}
+                                            else {linear_history_ready: .lhr, linear_history_source: .lhr_source} end))})
+             | from_entries)}
   ' "$WORK/flat.json" > "$MAP" || die "could not write $MAP"
 fi
 
