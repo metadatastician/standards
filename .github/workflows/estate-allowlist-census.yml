@@ -66,7 +66,7 @@ jobs:
           git remote add origin "https://github.com/${REPO}.git"
           git fetch -q --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"
           changed="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
-          if printf '%s\n' "$changed" | grep -Eq '^(rhodium-standard-repositories/actions-allowlist/allowed-actions\.json|scripts/check-allowed-actions\.sh|scripts/estate-allowlist-census\.sh|scripts/tests/estate-allowlist-census-test\.sh|\.github/workflows/estate-allowlist-census\.yml)$'; then
+          if grep -Eq '^(rhodium-standard-repositories/actions-allowlist/allowed-actions\.json|scripts/check-allowed-actions\.sh|scripts/estate-allowlist-census\.sh|scripts/tests/estate-allowlist-census-test\.sh|\.github/workflows/estate-allowlist-census\.yml)$' <<<"$changed"; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "relevant=false" >> "$GITHUB_OUTPUT"

@@ -106,7 +106,7 @@ jobs:
           git remote add origin "https://github.com/${REPO}.git"
           git fetch -q --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"
           changed="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
-          if printf '%s\n' "$changed" | grep -Eq '^(canon\.lock|standards-map\.toml|0-canon/TEMPLATE-APPLICABILITY-POLICY\.adoc|scripts/check-canon-lockstep\.sh|scripts/check-standards-map\.sh|\.github/workflows/canon-spine-lockstep\.yml)$|^(0-canon/rsr/|\.machine_readable/|0-canon/constitution/)'; then
+          if grep -Eq '^(canon\.lock|standards-map\.toml|0-canon/TEMPLATE-APPLICABILITY-POLICY\.adoc|scripts/check-canon-lockstep\.sh|scripts/check-standards-map\.sh|\.github/workflows/canon-spine-lockstep\.yml)$|^(0-canon/rsr/|\.machine_readable/|0-canon/constitution/)' <<<"$changed"; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "relevant=false" >> "$GITHUB_OUTPUT"
