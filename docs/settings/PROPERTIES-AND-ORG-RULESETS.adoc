@@ -108,7 +108,10 @@ on O8 and O-10.
   condition on another property cannot keep it, because include conditions are
   ANDed: Require-Linear-History's `linear_history_ready=true` would drop it. So
   that ruleset is reported `HELD-COVERAGE` and no body is rendered until the
-  owner decides. Live coverage that cannot be read by class (repository names
+  owner decides. The same holds for an exclusion on another property that
+  the render adds and the live ruleset lacks, such as Branch-Floor's
+  `gcrypt-vault` (D50): it would take the floor from the report-only
+  repositories that carry it. Live coverage that cannot be read by class (repository names
   or ids, an include on another property, or an exclusion on another property,
   such as an area, that the render would drop) is also `HELD-COVERAGE`, never
   guessed.

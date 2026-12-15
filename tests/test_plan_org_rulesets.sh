@@ -36,6 +36,9 @@ mkdir -p "$tmp/live0"
 for c in branch-floor tag-floor require-signed-commits require-linear-history; do
   jq ". + {id: 1}" "$here/config/rulesets/$c.json" > "$tmp/live0/$(jq -r .name "$here/config/rulesets/$c.json").json"
 done
+# The live Branch-Floor already carries the D50 vault exclusion.
+jq '.conditions.repository_property = {include: [], exclude: [{name: "estate_area", property_values: ["gcrypt-vault"], source: "custom"}]}' \
+  "$tmp/live0/Branch-Floor.json" > "$tmp/x.json" && mv "$tmp/x.json" "$tmp/live0/Branch-Floor.json"
 run --owner metadatastician --out "$tmp/o" --stage canary --live "$tmp/live0"
 [ "$rc" -eq 0 ] && pass "exit 0" || bad "exit $rc: $(cat "$tmp/err")"
 bf="$tmp/o/metadatastician/Branch-Floor.json"
@@ -56,7 +59,7 @@ jq -e '.conditions.repository_property.exclude | any(.name=="estate_class" and (
   && pass "existing ruleset keeps its live coverage of shared-joshua (no removal)" || bad "existing ruleset would strip protection from shared-joshua"
 
 echo "3. bypass actors held"
-mkdir -p "$tmp/live"; cp "$tmp/live0"/*.json "$tmp/live/"; jq '. + {id: 1, bypass_actors: [{actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "always"}]}' "$here/config/rulesets/branch-floor.json" > "$tmp/live/Branch-Floor.json"
+mkdir -p "$tmp/live"; cp "$tmp/live0"/*.json "$tmp/live/"; jq '.bypass_actors = [{actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "always"}]' "$tmp/live0/Branch-Floor.json" > "$tmp/live/Branch-Floor.json"
 run --owner metadatastician --out "$tmp/l" --live "$tmp/live"
 [ "$(jq -c '.bypass_actors' "$tmp/l/metadatastician/Branch-Floor.json")" = '[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"}]' ] \
   && pass "live bypass kept verbatim" || bad "live bypass changed"
@@ -131,6 +134,14 @@ jq '.conditions.repository_property = {include: [], exclude: [{name: "estate_are
 run --owner metadatastician --out "$tmp/o12" --stage canary --live "$tmp/live10"
 [ -e "$tmp/o12/metadatastician/Branch-Floor.json" ] && ! grep -q $'^HELD-COVERAGE\tmetadatastician\tBranch-Floor' "$tmp/out" \
   && pass "a live exclusion the render keeps is not held" || bad "Branch-Floor held though its vault exclusion is kept"
+
+
+# An exclusion the render ADDS (the vault) that the live ruleset lacks would
+# take the floor from part of a covered report-only class: held.
+jq 'del(.conditions.repository_property)' "$tmp/live0/Branch-Floor.json" > "$tmp/live10/Branch-Floor.json"
+run --owner metadatastician --out "$tmp/o13" --stage canary --live "$tmp/live10"
+grep -q $'^HELD-COVERAGE\tmetadatastician\tBranch-Floor' "$tmp/out" && [ ! -e "$tmp/o13/metadatastician/Branch-Floor.json" ] \
+  && pass "an added area exclusion over covered report-only repos: held, no body" || bad "Branch-Floor rendered with a new vault exclusion over shared-joshua"
 
 
 [ "$fail" -eq 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }

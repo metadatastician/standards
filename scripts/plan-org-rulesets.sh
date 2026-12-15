@@ -147,11 +147,23 @@ for i in $(seq 0 $((n - 1))); do
         [$ro[] | {class: ., cov: cov(.)}]' "$LIVE/$name.json")" || die "$name: could not read live coverage"
     unknown="$(jq -r '[.[] | select(.cov == "unknown") | .class] | join(",")' <<<"$cov")"
     kept="$(jq -c '[.[] | select(.cov == "yes") | .class]' <<<"$cov")"
+    # Exclusions on another property that the render adds and the live ruleset
+    # lacks. A jq failure is a refusal, never "nothing added".
+    added_exc="$(jq -r --slurpfile l "$LIVE/$name.json" '
+      (($l[0].conditions.repository_property.exclude) // []) as $le
+      | [.[] | select(.name != "estate_class") | . as $x
+         | ($x.property_values - ([$le[] | select(.name == $x.name) | .property_values[]])) as $new
+         | select($new | length > 0) | "\($x.name)=\($new | join(","))"] | join(" ")' <<<"$exclude")" \
+      || die "$name: could not compare exclusions with the live ruleset"
     held=""
     if [ -n "$unknown" ]; then
       held="live coverage of report-only class(es) $unknown cannot be read by class (repository names, ids or another property); no body rendered"
     elif [ "$(jq 'length' <<<"$kept")" -gt 0 ] && jq -e 'any(.[]; .name != "estate_class")' <<<"$include" >/dev/null; then
       held="live ruleset covers report-only $(jq -r 'join(",")' <<<"$kept"); the added $(jq -r '[.[] | select(.name != "estate_class") | .name] | join(",")' <<<"$include") condition would drop them (owner decision); no body rendered"
+    elif [ "$(jq 'length' <<<"$kept")" -gt 0 ] && [ -n "$added_exc" ]; then
+      # An exclusion the live ruleset lacks would take the floor from the
+      # report-only repositories that carry it.
+      held="live ruleset covers report-only $(jq -r 'join(",")' <<<"$kept"); the added exclusion $added_exc would remove it from those repositories (owner decision); no body rendered"
     else
       include="$(jq -c --argjson k "$kept" 'map(if .name == "estate_class" then .property_values = (.property_values + $k | unique) else . end)' <<<"$include")"
       # A class the live ruleset leaves out stays out: excluded, and never in a
