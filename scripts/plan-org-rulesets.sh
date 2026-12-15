@@ -77,6 +77,13 @@ for i in $(seq 0 $((n - 1))); do
     || die "$name: a class or area not in the schema"
 
   state=PLANNED detail=""
+  # An EXISTING org ruleset is rendered only from its live object: without it
+  # the body would carry the canon's bypass list and so drop the live actors.
+  if [ "$(jq -r '.existing_org_ruleset // empty' <<<"$entry")" != "" ] && { [ -z "$LIVE" ] || [ ! -f "$LIVE/$name.json" ]; }; then
+    printf '%s\t%s\t%s\t%s\n' NEEDS-LIVE "$OWNER" "$name" "existing org ruleset: pass --live with $name.json (GET /orgs/$OWNER/rulesets/{id}); no body rendered"
+    rm -f "$OUT/$OWNER/$name.json"
+    continue
+  fi
   if [ -n "$LIVE" ] && [ -f "$LIVE/$name.json" ]; then
     live_bp="$(jq -c '.bypass_actors // []' "$LIVE/$name.json")"
     body="$(jq -c --argjson bp "$live_bp" '.bypass_actors = $bp' <<<"$body")"
