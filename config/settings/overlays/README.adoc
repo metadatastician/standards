@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Settings overlays
+
+`scripts/apply-settings-canon.sh --class-map FILE` computes each repository's
+settings as:
+
+  config/settings/repo.json ⊕ class/<estate_class>.json ⊕ area/<area>.json …
+
+then removes from enforcement every key an exception in the repository's
+`AGENTIC.deed` covers. `⊕` is a deep merge; later files win.
+
+Rules (enforced by the applier, exit 2 before any read):
+
+* An overlay names only keys `repo.json` already models, inside the sections
+  the applier writes (`repo`, `repo_private_overrides`, `actions_permissions`,
+  `actions_workflow_permissions`, `vulnerability_alerts`,
+  `automated_security_fixes`). It cannot add a key.
+* Keys starting with `_` are metadata. `"_mode": "report-only"` in a class
+  overlay makes the applier report that class and write nothing.
+* A missing overlay file means "no change from the layer below".
+
+Today only `class/shared-joshua.json` exists. Most of the class differences in
+`docs/settings/BASELINE-REVIEW.adoc` are ruleset differences, which the org
+ruleset plan (`config/settings/properties/org-rulesets.json`) carries, not
+settings differences.

@@ -1,0 +1,173 @@
+# This workflow is managed by gh actions-lock.
+# SPDX-License-Identifier: MPL-2.0
+# Copyright (c) 2026 Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
+#
+# settings-auto-apply.yml — nightly revert of settings drift, staged.
+#
+# OWNER RULING 2026-12-15 (APPLY): auto-apply on a schedule. This supersedes,
+# for this workflow only, the "reports only" principle written into
+# settings-drift-detect.yml, which stays report-only beside it.
+#
+# SAFE BY CONSTRUCTION (docs/settings/BASELINE-REVIEW.adoc section 8):
+#   * STAGE (repository variable SETTINGS_APPLY_STAGE, default dry-run):
+#       dry-run      report only, every owner;
+#       canary       write only to config/settings/canary.txt;
+#       class:<c>    write only to repositories of class <c>;
+#       all          write everywhere the class map reaches.
+#     An unknown stage is refused. A manual dispatch can only choose dry-run or
+#     the stage the variable already allows, never a wider one.
+#   * KILL SWITCH: repository variable SETTINGS_APPLY_KILL=1, or the file
+#     config/settings/APPLY-KILL on main, stops every write; reports still run.
+#   * Class comes from chora-registry at a PINNED commit (variable
+#     CHORA_REGISTRY_REF, 40 hex). Unclassified repositories are held.
+#   * Only modelled keys are written; deed exceptions only stop writes.
+#   * 007, forks, archived and third-party repositories are never written.
+#   * The token is a GitHub App installation token per owner. It is never a
+#     bypass actor, and nothing here adds one.
+#   * Rate limit: RATE_FLOOR and WRITE_PAUSE (scripts/apply-settings-canon.sh).
+#   * One TSV apply log per owner per run, uploaded as an artifact.
+name: Settings Auto Apply
+
+on:
+  schedule:
+    # 02:17 UTC nightly: off the hour, before settings-drift-detect (Mon 06:40).
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: 'dry-run, or the stage SETTINGS_APPLY_STAGE already allows'
+        type: string
+        default: 'dry-run'
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  apply:
+    name: Apply the settings canon (${{ matrix.owner }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 1   # one owner at a time: one rate budget per App, never a burst
+      matrix:
+        owner: [hyperpolymath, metadatastician, catachresis-colloquium, stuff-of-awe]
+    steps:
+      - name: Harden runner (egress audit)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Resolve the stage (fail closed)
+        id: stage
+        env:
+          VAR_STAGE: ${{ vars.SETTINGS_APPLY_STAGE || 'dry-run' }}
+          INPUT_STAGE: ${{ inputs.stage || '' }}
+          KILL_VAR: ${{ vars.SETTINGS_APPLY_KILL || '0' }}
+          REG_REF: ${{ vars.CHORA_REGISTRY_REF || '' }}
+        run: |
+          set -euo pipefail
+          valid() { [[ "$1" =~ ^(dry-run|canary|all|class:(sole-mpl|palimpsest|collaborative))$ ]]; }
+          valid "$VAR_STAGE" || { echo "::error::SETTINGS_APPLY_STAGE '$VAR_STAGE' is not a stage"; exit 2; }
+          stage="$VAR_STAGE"
+          if [ -n "$INPUT_STAGE" ]; then
+            valid "$INPUT_STAGE" || { echo "::error::input stage '$INPUT_STAGE' is not a stage"; exit 2; }
+            # A dispatch may narrow to dry-run or repeat the allowed stage; never widen.
+            if [ "$INPUT_STAGE" != dry-run ] && [ "$INPUT_STAGE" != "$VAR_STAGE" ]; then
+              echo "::error::dispatch stage '$INPUT_STAGE' is wider than SETTINGS_APPLY_STAGE '$VAR_STAGE'"; exit 2
+            fi
+            stage="$INPUT_STAGE"
+          fi
+          [[ "$REG_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::CHORA_REGISTRY_REF must be a full commit SHA (got '$REG_REF')"; exit 2; }
+          { echo "stage=$stage"; echo "kill=$KILL_VAR"; echo "regref=$REG_REF"; } >> "$GITHUB_OUTPUT"
+          echo "Stage: $stage; kill switch: $KILL_VAR; registry: $REG_REF"
+
+      - name: Checkout chora-registry at the pinned commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: hyperpolymath/chora-registry
+          ref: ${{ steps.stage.outputs.regref }}
+          path: .registry
+          persist-credentials: false
+
+      - name: Set up Bun (deed_lint reads the seed and the deed exceptions)
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.2"
+
+      - name: Build the class map from the registry
+        run: |
+          set -euo pipefail
+          # --map-only: the class map, and no GitHub call at all.
+          scripts/sync-class-properties.sh --seed .registry/verisim/seed/chora-registry_praxis.deed \
+            --emit-map class-map.json --map-only > /dev/null
+          jq -r '.repos | to_entries | group_by(.value.class // "UNCLASSIFIED")
+                 | map("\(.[0].value.class // "UNCLASSIFIED"): \(length)") | .[]' class-map.json
+
+      - name: Mint an App installation token for ${{ matrix.owner }}
+        id: tok
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.SETTINGS_APP_ID || vars.APP_ID }}
+          private-key: ${{ secrets.SETTINGS_APP_PRIVATE_KEY || secrets.APP_PRIVATE_KEY }}
+          owner: ${{ matrix.owner }}
+
+      - name: Apply (or report) for ${{ matrix.owner }}
+        id: apply
+        env:
+          GH_TOKEN: ${{ steps.tok.outputs.token }}
+          OWNER: ${{ matrix.owner }}
+          STAGE: ${{ steps.stage.outputs.stage }}
+          SETTINGS_APPLY_KILL: ${{ steps.stage.outputs.kill }}
+          RATE_FLOOR: '300'
+          WRITE_PAUSE: '1'
+        run: |
+          set -uo pipefail
+          # Repositories of this owner the stage reaches. The class map is the
+          # only list: an installation token cannot call `gh api user`, and a
+          # repository not in the registry is not walked.
+          case "$STAGE" in
+            canary) sel="$(grep -v '^[[:space:]]*\(#\|$\)' config/settings/canary.txt | grep "^$OWNER/" || true)" ;;
+            class:*) sel="$(jq -r --arg o "$OWNER/" --arg c "${STAGE#class:}" \
+                       '.repos | to_entries[] | select((.key | startswith($o)) and .value.class == $c) | .key' class-map.json)" ;;
+            *) sel="$(jq -r --arg o "$OWNER/" '.repos | keys[] | select(startswith($o))' class-map.json)" ;;
+          esac
+          args=()
+          while read -r r; do [ -n "$r" ] && args+=(--repo "$r"); done <<<"$sel"
+          if [ "${#args[@]}" -eq 0 ]; then
+            echo "No repositories of $OWNER at stage $STAGE." | tee "apply-$OWNER.tsv"
+            echo "rc=0" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          apply=()
+          [ "$STAGE" = dry-run ] || apply=(--apply)
+          scripts/apply-settings-canon.sh "${args[@]}" --class-map class-map.json "${apply[@]}" \
+            > "apply-$OWNER.tsv" 2> "apply-$OWNER.err"
+          rc=$?
+          cat "apply-$OWNER.err" >&2
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          {
+            echo "### $OWNER — stage \`$STAGE\`, exit $rc"
+            echo
+            echo '| state | rows |'; echo '|---|---|'
+            tail -n +2 "apply-$OWNER.tsv" | cut -f1 | sort | uniq -c | awk '{print "| " $2 " | " $1 " |"}'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+
+      - name: Upload the apply log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settings-apply-${{ matrix.owner }}
+          path: |
+            apply-${{ matrix.owner }}.tsv
+            apply-${{ matrix.owner }}.err
+            class-map.json
+          retention-days: 90
+          if-no-files-found: warn

@@ -60,8 +60,31 @@
 #   holds repository administration, and a fine-grained token limited to
 #   selected repositories would make a partial walk look complete.
 #
+# LAYERED MODE (--class-map FILE; docs/settings/BASELINE-REVIEW.adoc section 2)
+#   Each repository gets baseline ⊕ class overlay ⊕ area overlays
+#   (config/settings/overlays/), minus the keys a deed exception covers.
+#   * class: from the map (scripts/sync-class-properties.sh --emit-map), or
+#     the live estate_class property; if both exist and differ: HOLD. No class
+#     (and no --default-class): HOLD, nothing applied. third-party and
+#     out-of-scope: skipped. A class overlay with "_mode": "report-only"
+#     (shared-joshua): reported, nothing written.
+#   * overlays may name only keys the baseline models, or the run stops (2).
+#   * exceptions: (repo-settings (exception :setting :reason :affirmed
+#     :affirmed-by :expires)) in .machine_readable/descriptiles/AGENTIC.deed,
+#     read through deed_lint --ast-json. An exception only STOPS a write; it
+#     never supplies a value. A deed that fails deed_lint, or an incomplete
+#     exception: HOLD for the whole repository. Expired within
+#     EXPIRY_GRACE_DAYS (default 1, one nightly cycle): EXPIRED-HELD, still
+#     honoured; later: EXPIRED, enforced.
+#   KILL SWITCH: config/settings/APPLY-KILL or SETTINGS_APPLY_KILL=1 makes
+#   --apply report KILLED and write nothing (exit 0).
+#   RATE: the core budget is read before the first write and every 20 writes;
+#   under RATE_FLOOR (default 100) or unreadable, writes stop (exit 1).
+#   WRITE_PAUSE (default 1 s) spaces writes. RATE_FLOOR=0 turns the check off.
+#
 # USAGE
 #   scripts/apply-settings-canon.sh                     # report only (default)
+#   scripts/apply-settings-canon.sh --class-map map.json [--default-class C] [--apply]
 #   scripts/apply-settings-canon.sh --apply             # write, then read back
 #   scripts/apply-settings-canon.sh --owners a,b [--apply]
 #   scripts/apply-settings-canon.sh --repo owner/name [--repo ...] [--apply]
@@ -71,6 +94,8 @@
 #   ARMED  open PR with auto-merge armed (will be disarmed)
 #   N/A    not applicable (private repository, Free account)
 #   HOLD   differs, but is left for a person (see WHAT IT DOES NOT TOUCH)
+#   EXEMPT / EXPIRED-HELD / EXPIRED  deed exceptions (layered mode)
+#   KILLED / RATE-LIMITED / RATE-UNKNOWN  writes stopped before they began
 #   FIXED / FAIL / GOVERNED  results of --apply; GOVERNED means the Actions
 #          policy is set at organisation or enterprise level and was not
 #          escalated (set it there deliberately: scripts/set-allowed-actions.sh)
@@ -90,9 +115,27 @@ die() { echo "apply-settings-canon: $*" >&2; exit 2; }
 APPLY=0
 OWNERS=""
 REPOS=()
+CLASS_MAP=""
+DEFAULT_CLASS=""
+OVERLAYS="${OVERLAYS:-$HERE/../config/settings/overlays}"
+PROP_SCHEMA="${PROP_SCHEMA:-$HERE/../config/settings/properties/schema.json}"
+KILL_FILE="${KILL_FILE:-$HERE/../config/settings/APPLY-KILL}"
+DEED_LINT="${DEED_LINT:-$HERE/../1-formats/deed/tools/deed_lint.js}"
+DEED_PATH="${DEED_PATH:-.machine_readable/descriptiles/AGENTIC.deed}"
+BUN="${BUN:-bun}"
+TODAY="${TODAY:-$(date -u +%F)}"
+EXPIRY_GRACE_DAYS="${EXPIRY_GRACE_DAYS:-1}"
+RATE_FLOOR="${RATE_FLOOR:-100}"
+WRITE_PAUSE="${WRITE_PAUSE:-1}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --apply) APPLY=1; shift ;;
+    --class-map)
+      case "${2:-}" in ''|-*) die "--class-map needs a file (scripts/sync-class-properties.sh --emit-map)" ;; esac
+      CLASS_MAP="$2"; shift 2 ;;
+    --default-class)
+      case "${2:-}" in ''|-*) die "--default-class needs a class" ;; esac
+      DEFAULT_CLASS="$2"; shift 2 ;;
     --owners)
       case "${2:-}" in ''|-*) die "--owners needs a comma-separated list" ;; esac
       OWNERS="$2"; shift 2 ;;
@@ -114,26 +157,133 @@ jq -e .patterns_allowed "$ACTIONS_CANON" >/dev/null 2>&1 || die "actions canon h
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-# ── Canon, read once ──────────────────────────────────────────────────────
-DELTAS="$(jq -c '.per_repo_deltas_allowed // []' "$CANON")"
-REPO_FLAT="$(jq -c --argjson d "$DELTAS" \
-  '.repo | with_entries(select((.value|type) != "object" and ((.key) as $k | $d | index($k) | not)))' "$CANON")"
-SA_PUBLIC="$(jq -c '[.repo.security_and_analysis // {} | to_entries[] | {k: .key, v: .value.status}]' "$CANON")"
-SA_PRIVATE="$(jq -c '[.repo_private_overrides.security_and_analysis // {} | to_entries[] | {k: .key, v: .value.status}]' "$CANON")"
-WF_CANON="$(jq -c '.actions_workflow_permissions | {default_workflow_permissions, can_approve_pull_request_reviews}' "$CANON")"
-AP_ALLOWED="$(jq -r '.actions_permissions.allowed_actions' "$CANON")"
-AP_SHA="$(jq -r '.actions_permissions.sha_pinning_required | tostring' "$CANON")"
-AP_ENABLED="$(jq -r '.actions_permissions.enabled | tostring' "$CANON")"
-VA_CANON="$(jq -r '.vulnerability_alerts.enabled | tostring' "$CANON")"
-ASF_CANON="$(jq -r '.automated_security_fixes.enabled | tostring' "$CANON")"
-AUTO_MERGE_OFF="$(jq -r '.repo.allow_auto_merge == false' "$CANON")"
+# ── Canon ─────────────────────────────────────────────────────────────────
+# load_canon FILE sets every canon global from FILE. Without --class-map it
+# runs once, on the baseline, exactly as before. With --class-map it runs per
+# repository on baseline ⊕ class overlay ⊕ area overlays (LAYERS below).
+load_canon() {
+  local c="$1"
+  DELTAS="$(jq -c '.per_repo_deltas_allowed // []' "$c")"
+  REPO_FLAT="$(jq -c --argjson d "$DELTAS" \
+    '.repo | with_entries(select((.value|type) != "object" and ((.key) as $k | $d | index($k) | not)))' "$c")"
+  SA_PUBLIC="$(jq -c '[.repo.security_and_analysis // {} | to_entries[] | {k: .key, v: .value.status}]' "$c")"
+  SA_PRIVATE="$(jq -c '[.repo_private_overrides.security_and_analysis // {} | to_entries[] | {k: .key, v: .value.status}]' "$c")"
+  WF_CANON="$(jq -c '.actions_workflow_permissions | {default_workflow_permissions, can_approve_pull_request_reviews}' "$c")"
+  AP_ALLOWED="$(jq -r '.actions_permissions.allowed_actions' "$c")"
+  AP_SHA="$(jq -r '.actions_permissions.sha_pinning_required | tostring' "$c")"
+  AP_ENABLED="$(jq -r '.actions_permissions.enabled | tostring' "$c")"
+  VA_CANON="$(jq -r '.vulnerability_alerts.enabled | tostring' "$c")"
+  ASF_CANON="$(jq -r '.automated_security_fixes.enabled | tostring' "$c")"
+  AUTO_MERGE_OFF="$(jq -r '.repo.allow_auto_merge == false' "$c")"
+}
+load_canon "$CANON"
 ALLOW_FIELDS="$(jq -c '{github_owned_allowed, verified_allowed, patterns_allowed}' "$ACTIONS_CANON")"
 
 row() { printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "${4:-}" "${5:-}"; }
 
 PLAN="$WORK/plan.tsv"     # repo <TAB> step <TAB> argument, in apply order
 : > "$PLAN"
-plan() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$PLAN"; }
+REPORT_ONLY_REPO=0
+plan() { [ "$REPORT_ONLY_REPO" -eq 1 ] && return 0; printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$PLAN"; }
+
+# ── Layers (only with --class-map) ────────────────────────────────────────
+# The overlays may name only keys the baseline models, inside the sections the
+# applier writes. A key outside that set would be a key nothing else checks,
+# so it is refused before anything is read (exit 2).
+LAYER_SECTIONS='["repo","repo_private_overrides","actions_permissions","actions_workflow_permissions","vulnerability_alerts","automated_security_fixes"]'
+if [ -n "$CLASS_MAP" ]; then
+  [ -f "$CLASS_MAP" ] || die "class map not found: $CLASS_MAP"
+  jq -e '.repos | type == "object"' "$CLASS_MAP" >/dev/null 2>&1 || die "class map has no .repos object: $CLASS_MAP"
+  [ -f "$PROP_SCHEMA" ] || die "property schema not found: $PROP_SCHEMA"
+  KNOWN_CLASSES="$(jq -c '.properties[] | select(.property_name=="estate_class") | .allowed_values' "$PROP_SCHEMA")"
+  if [ -n "$DEFAULT_CLASS" ]; then
+    jq -e --arg c "$DEFAULT_CLASS" 'index($c)' <<<"$KNOWN_CLASSES" >/dev/null || die "--default-class $DEFAULT_CLASS is not an estate_class value"
+  fi
+  command -v "$BUN" >/dev/null || die "$BUN not found (needed to read deed exceptions with deed_lint)"
+  [ -f "$DEED_LINT" ] || die "deed_lint not found: $DEED_LINT"
+  shopt -s nullglob
+  for ov in "$OVERLAYS"/class/*.json "$OVERLAYS"/area/*.json; do
+    jq -e . "$ov" >/dev/null 2>&1 || die "overlay is not valid JSON: $ov"
+    stray="$(jq -r --argjson s "$LAYER_SECTIONS" --slurpfile b "$CANON" '
+      [paths(type != "object")] | map(select(.[0] | startswith("_") | not))
+      | map(select(. as $p | ($p[0] as $t | $s | index($t)) == null or ($b[0] | getpath($p)) == null))
+      | map(map(tostring) | join(".")) | .[]' "$ov")"
+    [ -z "$stray" ] || die "overlay $ov names keys the baseline does not model: $(tr '\n' ' ' <<<"$stray")"
+  done
+  shopt -u nullglob
+fi
+
+# effective_canon CLASS AREAS-JSON -> path of baseline ⊕ class ⊕ areas.
+effective_canon() {
+  local cls="$1" areas="$2" out="$WORK/canon-effective.json" files=("$CANON") a
+  [ -f "$OVERLAYS/class/$cls.json" ] && files+=("$OVERLAYS/class/$cls.json")
+  while read -r a; do
+    [ -n "$a" ] && [ -f "$OVERLAYS/area/$a.json" ] && files+=("$OVERLAYS/area/$a.json")
+  done < <(jq -r '.[]' <<<"$areas")
+  jq -s 'reduce .[] as $x ({}; . * ($x | with_entries(select(.key | startswith("_") | not))))' "${files[@]}" > "$out"
+  printf '%s\n' "$out"
+}
+overlay_mode() { # report-only when the class overlay says so
+  local f="$OVERLAYS/class/$1.json"
+  [ -f "$f" ] && jq -r '._mode // "apply"' "$f" || echo apply
+}
+
+# ── Deed exceptions ───────────────────────────────────────────────────────
+# (repo-settings (exception :setting "<key>" :reason "…" :affirmed "…"
+#   :affirmed-by <who> :expires "YYYY-MM-DD")) in the repository's AGENTIC.deed.
+# An exception ONLY stops a write; it never supplies a value. So no deed edit
+# can cause a write anywhere. <key> is the key column of this script's report;
+# a prefix on a dot boundary covers its children ("actions" covers actions.*).
+# EXEMPT_KEYS holds the honoured keys for the current repository.
+EXEMPT_KEYS='[]'
+days_between() { echo $(( ( $(date -u -d "$2" +%s) - $(date -u -d "$1" +%s) ) / 86400 )); }
+# read_exceptions REPO -> 0 ok (EXEMPT_KEYS set, rows printed), 1 deed invalid.
+read_exceptions() {
+  local r="$1" code ast ex n i k reason exp age
+  EXEMPT_KEYS='[]'
+  code="$(http_status "repos/$r/contents/$DEED_PATH")"
+  case "$code" in
+    404) return 0 ;;
+    200) ;;
+    *) die "could not read $DEED_PATH of $r (HTTP $code)" ;;
+  esac
+  mkdir -p "$WORK/deed"
+  jq -r '.content' "$WORK/body" | base64 -d > "$WORK/deed/AGENTIC.deed" 2>/dev/null \
+    || { row HOLD "$r" "$DEED_PATH" "valid deed" "could not decode"; return 1; }
+  ast="$("$BUN" "$DEED_LINT" --ast-json "$WORK/deed/AGENTIC.deed" 2>"$WORK/deed/err")" \
+    || { row HOLD "$r" "$DEED_PATH" "valid deed" "fails deed_lint: $(head -1 "$WORK/deed/err")"; return 1; }
+  ex="$(jq -c '
+    def fields: map(select(.[0]=="field") | {(.[1]): .[2][1]}) | add // {};
+    [.items[] | select(.[0]=="clause" and .[1]=="repo-settings") | .[2][]
+     | select(.[0]=="clause" and .[1]=="exception") | .[2] | fields]' <<<"$ast")" \
+    || { row HOLD "$r" "$DEED_PATH" "valid deed" "unreadable repo-settings clause"; return 1; }
+  n="$(jq 'length' <<<"$ex")"
+  for ((i = 0; i < n; i++)); do
+    if ! jq -e ".[$i] | (.setting|type)==\"string\" and (.setting|length)>0
+                 and (.reason|type)==\"string\" and (.reason|length)>0
+                 and (.expires|type)==\"string\" and (.expires|test(\"^[0-9]{4}-[0-9]{2}-[0-9]{2}$\"))
+                 and (.affirmed|type)==\"string\" and (.[\"affirmed-by\"]|type)==\"string\"" <<<"$ex" >/dev/null; then
+      row HOLD "$r" "$DEED_PATH" "exception with :setting :reason :affirmed :affirmed-by :expires" "exception $((i + 1)) incomplete"
+      return 1
+    fi
+    k="$(jq -r ".[$i].setting" <<<"$ex")"; reason="$(jq -r ".[$i].reason" <<<"$ex")"; exp="$(jq -r ".[$i].expires" <<<"$ex")"
+    if [[ "$TODAY" > "$exp" ]]; then
+      age="$(days_between "$exp" "$TODAY")"
+      if [ "$age" -le "$EXPIRY_GRACE_DAYS" ]; then
+        row EXPIRED-HELD "$r" "$k" "exception expired $exp" "still honoured for this cycle; enforced from the next: $reason"
+        EXEMPT_KEYS="$(jq -c --arg k "$k" '. + [$k]' <<<"$EXEMPT_KEYS")"
+      else
+        row EXPIRED "$r" "$k" "exception expired $exp" "no longer honoured: $reason"
+      fi
+    else
+      EXEMPT_KEYS="$(jq -c --arg k "$k" '. + [$k]' <<<"$EXEMPT_KEYS")"
+    fi
+  done
+  return 0
+}
+# exempt KEY -> 0 when an honoured exception covers KEY.
+exempt() { jq -e --arg k "$1" 'any(.[]; . == $k or ($k | startswith(. + ".")))' <<<"$EXEMPT_KEYS" >/dev/null; }
+exempt_row() { row EXEMPT "$1" "$2" "${3:-}" "${4:-} (deed exception)"; }
 
 # HTTP status of a GET that answers with a status code rather than a body.
 http_status() {
@@ -192,8 +342,46 @@ for r in "${REPOS[@]}"; do
   n_repos=$((n_repos + 1))
   private="$(jq -r '.private' <<<"$live")"
 
+  # Layered mode: class, overlays and deed exceptions for this repository.
+  REPORT_ONLY_REPO=0; EXEMPT_KEYS='[]'
+  if [ -n "$CLASS_MAP" ]; then
+    map_cls="$(jq -r --arg r "$r" '.repos[$r].class // empty' "$CLASS_MAP")"
+    prop_cls="$(jq -r '.custom_properties.estate_class // empty' <<<"$live")"
+    if [ -n "$map_cls" ] && [ -n "$prop_cls" ] && [ "$map_cls" != "$prop_cls" ]; then
+      row HOLD "$r" estate_class "$map_cls (registry)" "$prop_cls (property): disagree; run sync-class-properties.sh"
+      n_rows=$((n_rows + 1)); n_hold=$((n_hold + 1)); continue
+    fi
+    cls="${map_cls:-${prop_cls:-$DEFAULT_CLASS}}"
+    if [ -z "$cls" ]; then
+      row HOLD "$r" estate_class "a settings-class placement in chora-registry" "UNCLASSIFIED: nothing applied"
+      n_rows=$((n_rows + 1)); n_hold=$((n_hold + 1)); continue
+    fi
+    if ! jq -e --arg c "$cls" 'index($c)' <<<"$KNOWN_CLASSES" >/dev/null; then
+      row HOLD "$r" estate_class "an estate_class value" "$cls is not one: nothing applied"
+      n_rows=$((n_rows + 1)); n_hold=$((n_hold + 1)); continue
+    fi
+    case "$cls" in third-party|out-of-scope) n_repos=$((n_repos - 1)); continue ;; esac
+    areas="$(jq -c --arg r "$r" --argjson l "$live" '
+      ((.repos[$r].areas // [])
+       + (if $l.is_template then ["template-source"] else [] end)
+       + (if ($l.name // "") == ".github" then ["org-meta"] else [] end)
+       + (if ($l.custom_properties.deploys_to_production // "") == "true" then ["product"] else [] end))
+      | unique' "$CLASS_MAP")"
+    load_canon "$(effective_canon "$cls" "$areas")"
+    if [ "$(overlay_mode "$cls")" = report-only ]; then
+      REPORT_ONLY_REPO=1
+      row HOLD "$r" estate_class "$cls" "class overlay is report-only: rows below are not written"
+      n_rows=$((n_rows + 1)); n_hold=$((n_hold + 1))
+    fi
+    if ! read_exceptions "$r"; then
+      n_rows=$((n_rows + 1)); n_hold=$((n_hold + 1)); continue
+    fi
+  fi
+
   # Auto-merge requests already armed: disarmed before the setting goes off.
-  if [ "$AUTO_MERGE_OFF" = true ]; then
+  if [ "$AUTO_MERGE_OFF" = true ] && exempt allow_auto_merge; then
+    exempt_row "$r" allow_auto_merge "false" "auto-merge left as it is; armed PRs not disarmed"
+  elif [ "$AUTO_MERGE_OFF" = true ]; then
     # Paginated REST listing, so the census is complete whatever the number of
     # open pull requests (a fixed --limit would silently cap it).
     armed="$(gh api --paginate "repos/$r/pulls?state=open&per_page=100" \
@@ -208,6 +396,12 @@ for r in "${REPOS[@]}"; do
   # Flat repo block: only the keys that differ go in the PATCH body.
   diff="$(jq -c --argjson c "$REPO_FLAT" '. as $l | $c
            | with_entries(select(($l[.key] | tostring) != (.value | tostring)))' <<<"$live")"
+  for k in $(jq -r 'keys[]' <<<"$diff"); do
+    if exempt "$k"; then
+      exempt_row "$r" "$k" "$(jq -r --arg k "$k" '.[$k] | tostring' <<<"$diff")" "$(jq -r --arg k "$k" '.[$k] | tostring' <<<"$live")"
+      diff="$(jq -c --arg k "$k" 'del(.[$k])' <<<"$diff")"
+    fi
+  done
   while IFS=$'\t' read -r k exp act; do
     [ -n "$k" ] || continue
     row DRIFT "$r" "$k" "$exp" "$act"; n_rows=$((n_rows + 1))
@@ -228,7 +422,9 @@ for r in "${REPOS[@]}"; do
   while IFS=$'\t' read -r k v; do
     [ -n "$k" ] || continue
     act="$(jq -r --arg k "$k" '.security_and_analysis[$k].status // "ABSENT"' <<<"$live")"
-    if [ "$act" != "$v" ]; then
+    if [ "$act" != "$v" ] && exempt "security_and_analysis.$k"; then
+      exempt_row "$r" "security_and_analysis.$k" "$v" "$act"
+    elif [ "$act" != "$v" ]; then
       row DRIFT "$r" "security_and_analysis.$k" "$v" "$act"; n_rows=$((n_rows + 1))
       plan "$r" SA "$k=$v"
     fi
@@ -236,11 +432,15 @@ for r in "${REPOS[@]}"; do
 
   # Vulnerability alerts, then automated security fixes (which need them).
   va="$(va_state "$r")" || die "could not read vulnerability-alerts for $r"
-  if [ "$VA_CANON" = true ] && [ "$va" != true ]; then
+  if [ "$VA_CANON" = true ] && [ "$va" != true ] && exempt vulnerability_alerts; then
+    exempt_row "$r" vulnerability_alerts true "$va"
+  elif [ "$VA_CANON" = true ] && [ "$va" != true ]; then
     row DRIFT "$r" vulnerability_alerts true "$va"; n_rows=$((n_rows + 1)); plan "$r" VA true
   fi
   asf="$(asf_state "$r")" || die "could not read automated-security-fixes for $r"
-  if [ "$ASF_CANON" = true ] && [ "$asf" != true ]; then
+  if [ "$ASF_CANON" = true ] && [ "$asf" != true ] && exempt automated_security_fixes; then
+    exempt_row "$r" automated_security_fixes true "$asf"
+  elif [ "$ASF_CANON" = true ] && [ "$asf" != true ]; then
     row DRIFT "$r" automated_security_fixes true "$asf"; n_rows=$((n_rows + 1)); plan "$r" ASF true
   fi
 
@@ -259,12 +459,22 @@ for r in "${REPOS[@]}"; do
   wf="$(gh api "repos/$r/actions/permissions/workflow")" || die "could not read workflow permissions for $r"
   wfdiff="$(jq -c --argjson c "$WF_CANON" '. as $l | $c
              | with_entries(select(($l[.key] | tostring) != (.value | tostring)))' <<<"$wf")"
+  # An exempt key is dropped from the comparison and carried at its LIVE value
+  # in the PUT body, so writing the other key cannot change it.
+  wfpay="$WF_CANON"
+  for k in $(jq -r 'keys[]' <<<"$wfdiff"); do
+    if exempt "actions_workflow.$k"; then
+      exempt_row "$r" "actions_workflow.$k" "$(jq -r --arg k "$k" '.[$k] | tostring' <<<"$wfdiff")" "$(jq -r --arg k "$k" '.[$k] | tostring' <<<"$wf")"
+      wfdiff="$(jq -c --arg k "$k" 'del(.[$k])' <<<"$wfdiff")"
+      wfpay="$(jq -c --arg k "$k" --argjson l "$wf" '.[$k] = $l[$k]' <<<"$wfpay")"
+    fi
+  done
   while IFS=$'\t' read -r k exp act; do
     [ -n "$k" ] || continue
     row DRIFT "$r" "actions_workflow.$k" "$exp" "$act"; n_rows=$((n_rows + 1))
   done < <(jq -r --argjson l "$wf" 'to_entries[]
              | [.key, (.value|tostring), ($l[.key] | if . == null then "ABSENT" else tostring end)] | @tsv' <<<"$wfdiff")
-  [ "$wfdiff" = "{}" ] || plan "$r" WF "$WF_CANON"
+  [ "$wfdiff" = "{}" ] || plan "$r" WF "$wfpay"
 
   # Actions policy. Union payload: canon patterns plus every live pattern.
   allowed="$(jq -r '.allowed_actions // "ABSENT"' <<<"$perms")"
@@ -288,7 +498,11 @@ for r in "${REPOS[@]}"; do
       [ "$act" = "$exp" ] || { row DRIFT "$r" "actions.$k" "$exp" "$act"; need=1; }
     done
   fi
-  if [ "$need" -eq 1 ]; then
+  # set-allowed-actions.sh writes the whole policy at once, so an exception on
+  # ANY actions.* key holds the whole step (it suppresses more, never less).
+  if [ "$need" -eq 1 ] && jq -e 'any(.[]; . == "actions" or startswith("actions."))' <<<"$EXEMPT_KEYS" >/dev/null; then
+    exempt_row "$r" actions "canon policy" "whole Actions policy step held"
+  elif [ "$need" -eq 1 ]; then
     n_rows=$((n_rows + 1))
     # The payload is built at apply time from a fresh read (see ACTIONS below).
     plan "$r" ACTIONS "-"
@@ -301,6 +515,24 @@ if [ "$APPLY" -eq 0 ]; then
   [ "$steps" -eq 0 ] || echo "Report only. Re-run with --apply to write, then read back." >&2
   exit 0
 fi
+
+# ── Kill switch: checked after the report, before the first write ─────────
+if [ -e "$KILL_FILE" ] || [ "${SETTINGS_APPLY_KILL:-0}" = 1 ]; then
+  row KILLED "-" "-" "" "kill switch set ($KILL_FILE or SETTINGS_APPLY_KILL=1): nothing written"
+  exit 0
+fi
+
+# ── Rate limit: stop before the core budget falls under RATE_FLOOR ────────
+# RATE_FLOOR=0 turns the check off. An unreadable budget stops the writes: a
+# guess is not a budget.
+rate_ok() {
+  [ "$RATE_FLOOR" -gt 0 ] || return 0
+  local left
+  left="$(gh api rate_limit --jq '.resources.core.remaining' 2>/dev/null)" \
+    || { row RATE-UNKNOWN "-" "-" "$RATE_FLOOR" "rate_limit unreadable: writes stopped"; return 1; }
+  [[ "$left" =~ ^[0-9]+$ ]] || { row RATE-UNKNOWN "-" "-" "$RATE_FLOOR" "rate_limit said '$left': writes stopped"; return 1; }
+  [ "$left" -ge "$RATE_FLOOR" ] || { row RATE-LIMITED "-" "-" "$RATE_FLOOR" "$left left: writes stopped; the next run resumes"; return 1; }
+}
 
 # ── Pass 2: write, then read back ─────────────────────────────────────────
 failed=0
@@ -400,7 +632,12 @@ apply_step() {
   esac
 }
 
+n_step=0
 while IFS=$'\t' read -r r step arg; do
+  # The budget is read before the first write and every 20 writes after it.
+  if [ $((n_step % 20)) -eq 0 ] && ! rate_ok; then failed=1; break; fi
   apply_step "$r" "$step" "$arg"
+  n_step=$((n_step + 1))
+  [ "$WRITE_PAUSE" = 0 ] || sleep "$WRITE_PAUSE"
 done < "$PLAN"
 exit "$failed"
