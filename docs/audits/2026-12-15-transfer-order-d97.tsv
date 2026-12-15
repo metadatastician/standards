@@ -1,0 +1,327 @@
+level	repo	depends_on	dependents	lineage_parent	tier	visibility_target
+0	0patch-lsa-sentinel		0		B	public
+0	ALDEx_bioc		0		C	public
+0	ANCOMBC		0		C	public
+0	AcceleratorGate.jl	smtp-notify-action	0		D	private
+0	Apodeixis.jl	deed-ecosystem;k9-ecosystem;rsr-template-repo;smtp-notify-action	0	rsr-template-repo	D	private
+0	Axiology.jl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	Axiom.jl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	BowtieRisk.jl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	Causals.jl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	Cladistics.jl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	Cliodynamics.jl	deed-ecosystem;k9-ecosystem;proven-cicd-and-workflows	0		C	public
+0	Cliometrics.jl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	CompositionalCounts.jl		0		B	public
+0	CompositionalDA.jl	deed-ecosystem;k9-ecosystem;proven-cicd-and-workflows	0		B	public
+0	ContrastFamilies.jl		0		D	private
+0	CoprocessorRuntime.jl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		D	private
+0	EchoTypes.jl	smtp-notify-action	0		D	private
+0	EpistemicTypes.jl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	ExactCounts.jl		0		B	public
+0	ExactTests.jl		0		D	private
+0	Exnovation.jl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		D	private
+0	FirmwareAudit.jl	smtp-notify-action	0		D	private
+0	HackenbushGames.jl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	HardwareResilience.jl	smtp-notify-action	0		D	private
+0	InvestigativeJournalism.jl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	JuliaKids.jl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		B	public
+0	JuliaPackageSpitter.jl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	KnotTheory.jl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	LowLevel.jl	smtp-notify-action	0		D	private
+0	MetaManifold-WebUI	deed-ecosystem;gitbot-fleet;k9-ecosystem;proven-cicd-and-workflows	0		C	public
+0	PRComms.jl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		D	private
+0	PolyglotFormalisms.jl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	PostDisciplinary.jl	deed-ecosystem;k9-ecosystem;proven-cicd-and-workflows;smtp-notify-action	0		D	private
+0	Protoctist.jl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	QuantumCircuit.jl	smtp-notify-action	0		C	public
+0	ResidualEvidenceTypes.jl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		D	private
+0	SMTLib.jl	smtp-notify-action	0		C	public
+0	ShellIntegration.jl	smtp-notify-action	0		D	private
+0	SiliconCore.jl	smtp-notify-action	0		D	private
+0	Skein.jl	smtp-notify-action	0		C	public
+0	SoftwareSovereign.jl	smtp-notify-action	0		D	private
+0	TradeUnionism.jl	k9-ecosystem;smtp-notify-action	0		D	private
+0	ViableSystems.jl	smtp-notify-action	0		D	private
+0	ZeroProb.jl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	absolute-zero	smtp-notify-action	0		B	public
+0	academic-workflow-suite	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	accessibility-everywhere	smtp-notify-action	0		C	public
+0	action-trust-layers	smtp-notify-action	0		D	private
+0	aerie	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	affinescript	smtp-notify-action	0		A	public
+0	affinescript-vite	deed-ecosystem;iseriser;k9-ecosystem;smtp-notify-action	0	iseriser	D	public
+0	affinescriptiser	iseriser;smtp-notify-action	0	iseriser	C	public
+0	aggregate-library	smtp-notify-action	0		C	public
+0	alloyiser	iseriser;smtp-notify-action	0	iseriser	C	public
+0	ambientops	deed-ecosystem;k9-ecosystem;panic-attack;smtp-notify-action	0		C	public
+0	anamnesis	proven-cicd-and-workflows;smtp-notify-action	0		C	public
+0	anvomidaviser	iseriser;smtp-notify-action	0	iseriser	C	public
+0	anytype	smtp-notify-action	0		C	public
+0	arghda-core	smtp-notify-action	0		C	public
+0	asdf-tool-plugins	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	atoma	deed-ecosystem;k9-ecosystem;rsr-template-repo;smtp-notify-action	0	rsr-template-repo	B	public
+0	atsiser	iseriser;smtp-notify-action	0	iseriser	C	public
+0	bebop-ffi	smtp-notify-action	0		D	private
+0	betlang	smtp-notify-action	0		C	public
+0	betlangiser	iseriser;smtp-notify-action	0	iseriser	C	public
+0	bitfuckit		0		C	public
+0	blocky-writer	smtp-notify-action	0		C	public
+0	bofig	smtp-notify-action	0		C	public
+0	bofj-kitt	proven-cicd-and-workflows;smtp-notify-action	0		D	private
+0	boinc-boinc	smtp-notify-action	0		C	public
+0	boj-server	smtp-notify-action	0		A	public
+0	boj-server-cartridges	smtp-notify-action	0		B	public
+0	bqniser	iseriser;smtp-notify-action	0	iseriser	C	public
+0	bunsenite	deed-ecosystem;k9-ecosystem	0		C	public
+0	candy-crash	proven-cicd-and-workflows;smtp-notify-action	0		C	public
+0	cargo-zigbuild		0		C	public
+0	casket-ssg	smtp-notify-action	0		C	public
+0	cccp	smtp-notify-action	0		B	public
+0	chapeliser	iseriser;smtp-notify-action	0	iseriser	C	public
+0	chimichanga	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	choreographic-types	proven-cicd-and-workflows;smtp-notify-action	0		B	public
+0	civic-connect	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	claude-gecko-browser-extension	smtp-notify-action	0		D	private
+0	claude-integrations	smtp-notify-action	0		C	public
+0	cloud-sync-tuner	smtp-notify-action	0		C	public
+0	cloudflare-dns-terraform	smtp-notify-action	0		C	private
+0	cloudguard-cli	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	cloudguard-server	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		D	private
+0	conative-gating	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		B	public
+0	conflow	proven-cicd-and-workflows;smtp-notify-action	0		C	public
+0	continuation-mesh	smtp-notify-action	0		C	public
+0	contractiles	proven-cicd-and-workflows;smtp-notify-action	0		C	public
+0	cookie-rebound	smtp-notify-action	0		C	public
+0	coord-tui	smtp-notify-action	0		D	private
+0	coq-jr	smtp-notify-action	0		D	private
+0	cyo	smtp-notify-action	0		B	public
+0	czech-file-knife	rsr-template-repo;smtp-notify-action	0	rsr-template-repo	B	public
+0	dafniser	deed-ecosystem;iseriser;k9-ecosystem;smtp-notify-action	0	iseriser	C	public
+0	ddraig-ssg	smtp-notify-action	0		B	public
+0	deed-core		0		B	public
+0	deed-validate-action	iseriser	0	iseriser	D	private
+0	developer-ecosystem	smtp-notify-action	0		B	public
+0	dictask	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	dicti0nary-attack	smtp-notify-action	0		C	public
+0	docmatrix	deed-ecosystem;k9-ecosystem;proven-cicd-and-workflows;smtp-notify-action	0		C	public
+0	docudactyl	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	dotmatrix-fileprinter	smtp-notify-action	0		C	public
+0	double-track-browser	deed-ecosystem;k9-ecosystem;proven-cicd-and-workflows	0		C	public
+0	echidna	panic-attack;proven-cicd-and-workflows	0		A	public
+0	echidnabot	proven-cicd-and-workflows	0		A	public
+0	echo-types	gitbot-fleet;proven-cicd-and-workflows;smtp-notify-action	0		B	public
+0	eclexia	smtp-notify-action	0		C	public
+0	eclexiaiser	deed-ecosystem;iseriser;k9-ecosystem;smtp-notify-action	0	iseriser	C	public
+0	empty-linter	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	ensaid-spec	proven-cicd-and-workflows;smtp-notify-action	0		B	public
+0	ephapax		0		B	public
+0	ephapaxiser	iseriser;smtp-notify-action	0	iseriser	C	public
+0	epistemic-types	smtp-notify-action	0		B	public
+0	error-lang	smtp-notify-action	0		C	public
+0	excel-economic-numbers-tool	smtp-notify-action	0		C	public
+0	explicit-trust-plane	smtp-notify-action	0		D	private
+0	explore		0		C	public
+0	feedback-o-tron	smtp-notify-action	0		C	public
+0	ffmpeg-ffi	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		D	private
+0	filesoup	smtp-notify-action	0		C	public
+0	fireflag	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	firmboot		0		B	public
+0	flat-mate	smtp-notify-action	0		C	public
+0	flatracoon	smtp-notify-action	0		C	public
+0	formatrix-docs	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	fraying-model-computational-testbed	deed-ecosystem;k9-ecosystem;proven-cicd-and-workflows;smtp-notify-action	0		D	private
+0	futharkiser	iseriser;smtp-notify-action	0	iseriser	C	public
+0	git-reticulator	proven-cicd-and-workflows;smtp-notify-action	0		C	public
+0	git-scripts	smtp-notify-action	0		C	public
+0	glyphbase	smtp-notify-action	0		C	public
+0	gnpl	smtp-notify-action	0		B	public
+0	grim-repo	smtp-notify-action	0		C	public
+0	gsbot	smtp-notify-action	0		C	public
+0	chora-registry (was gv-clade-index)	smtp-notify-action	0		C	public
+0	haec		0		D	private
+0	halideiser	iseriser;smtp-notify-action	0	iseriser	C	public
+0	hermeneia	smtp-notify-action	0		C	public
+0	heron-polyfeed-reader	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		B	public
+0	hesiod-dns-map	smtp-notify-action	0		D	private
+0	heterogenous-mobile-computing	smtp-notify-action	0		C	public
+0	hfsgtfoomw	rsr-template-repo;smtp-notify-action	0	rsr-template-repo	B	public
+0	hpm-crypto-rsr	smtp-notify-action	0		D	private
+0	hpm-github-api-rsr	smtp-notify-action	0		D	private
+0	hpm-http-client-rsr	smtp-notify-action	0		D	private
+0	hpm-json-rsr	smtp-notify-action	0		D	private
+0	http-capability-gateway	deed-ecosystem;k9-ecosystem;proven-cicd-and-workflows;smtp-notify-action	0		C	public
+0	hybrid-automation-router	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	hyperpolymath	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		B	public
+0	hyperpolymath.github.io	smtp-notify-action	0		B	public
+0	i-human	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	private
+0	ideas-to-alphas	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	idrisiser	iseriser;proven-cicd-and-workflows;smtp-notify-action	0	iseriser	C	public
+0	ijson-jcs	proven-cicd-and-workflows	0		B	public
+0	im-docs	smtp-notify-action	0		B	public
+0	infrastructure-automation	smtp-notify-action	0		C	private
+0	intsoc-transactor	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	invariant-path	smtp-notify-action	0		C	public
+0	ipv6-only	smtp-notify-action	0		C	public
+0	ipv6-tools	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	januskey	cicd-squabbler;deed-ecosystem;k9-ecosystem;proven-cicd-and-workflows	0		B	public
+0	jtv-halting-islands-ct	proven-cicd-and-workflows	0		D	private
+0	jtv-lang	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	julia-ecosystem	smtp-notify-action	0		C	public
+0	julia-professional-registry	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		D	private
+0	julianiser	iseriser;smtp-notify-action	0	iseriser	C	public
+0	kaldor-iiot	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	kategoria	deed-ecosystem;iseriser;k9-ecosystem;smtp-notify-action	0	iseriser	D	private
+0	kea	smtp-notify-action	0		C	public
+0	kitchenspeak	smtp-notify-action	0		C	public
+0	krl	k9-ecosystem;smtp-notify-action	0		D	private
+0	laminar	smtp-notify-action	0		C	public
+0	laniakea	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		B	public
+0	launch-scaffolder	smtp-notify-action	0		B	public
+0	lithoglyph		0		C	public
+0	llm-grace	proven-cicd-and-workflows;smtp-notify-action	0		C	public
+0	lol		0		B	public
+0	lustreiser	iseriser;smtp-notify-action	0	iseriser	C	public
+0	maa-framework	smtp-notify-action	0		C	public
+0	manifesto	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		B	public
+0	marches	proven-cicd-and-workflows	0		C	public
+0	mathesis	proven-cicd-and-workflows;smtp-notify-action	0		C	public
+0	me-dialect	smtp-notify-action	0		C	public
+0	methodologies	smtp-notify-action	0		B	public
+0	misinformation-defence-platform	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	modshells	smtp-notify-action	0		C	public
+0	my-lang	smtp-notify-action	0		C	public
+0	mylangiser	iseriser;smtp-notify-action	0	iseriser	C	public
+0	nafa-app	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		B	public
+0	nesy-solver	deed-ecosystem;iseriser;k9-ecosystem;smtp-notify-action	0	iseriser	D	private
+0	network-ambulance	smtp-notify-action	0		C	public
+0	network-dashboard	smtp-notify-action	0		D	private
+0	network-outpost		0		C	private
+0	neural-foundations	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		B	public
+0	neurophone	deed-ecosystem;k9-ecosystem;proven-cicd-and-workflows;smtp-notify-action	0		C	public
+0	nexia-list	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	nextgen-databases	smtp-notify-action	0		B	public
+0	nextgen-language-evangeliser	smtp-notify-action	0		C	public
+0	nextgen-languages	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		B	public
+0	nextgen-typing	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	nimiser	iseriser;smtp-notify-action	0	iseriser	C	public
+0	no-nonsense-nntps	proven-cicd-and-workflows;smtp-notify-action	0		C	public
+0	oblibeniser	iseriser;smtp-notify-action	0	iseriser	C	public
+0	oblibeny	smtp-notify-action	0		C	public
+0	ochrance	smtp-notify-action	0		C	public
+0	ochrance-framework	smtp-notify-action	0		C	public
+0	odds-and-sods-package-manager	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	oikos-economics-accounting-dsl	smtp-notify-action	0		C	public
+0	oikosbot		0		B	public
+0	oikosbot-estate		0		C	public
+0	ordinal-notation	rsr-template-repo;smtp-notify-action	0	rsr-template-repo	B	public
+0	otpiser	iseriser;smtp-notify-action	0	iseriser	C	public
+0	palimpsest-license	proven-cicd-and-workflows;smtp-notify-action	0		B	public
+0	panll	deed-ecosystem;proven-cicd-and-workflows;smtp-notify-action	0		B	public
+0	panoply	smtp-notify-action	0		D	private
+0	patallm-gallery	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	patch-bridge	deed-ecosystem;iseriser;k9-ecosystem;smtp-notify-action	0	iseriser	C	public
+0	phantom-metal-taste	smtp-notify-action	0		C	public
+0	php-aegis	smtp-notify-action	0		C	public
+0	phronesis	deed-ecosystem;k9-ecosystem;proven-cicd-and-workflows	0		C	public
+0	phronesiser	iseriser;smtp-notify-action	0	iseriser	C	public
+0	pimcore-fortress	smtp-notify-action	0		D	private
+0	plasma-parser-writer	smtp-notify-action	0		C	public
+0	poly-k8s-mcp	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	poly-ssg		0		B	public
+0	polyglot-formalisms-elixir	deed-ecosystem;k9-ecosystem;proven-cicd-and-workflows;smtp-notify-action	0		D	private
+0	polyglot-formalisms-gleam	smtp-notify-action	0		D	private
+0	polyglot-i18n	deed-ecosystem;k9-ecosystem	0		C	public
+0	polysafe-gitfixer	smtp-notify-action	0		D	private
+0	pons-asinorum	cicd-squabbler	0		B	public
+0	ponyiser	iseriser;proven-cicd-and-workflows;smtp-notify-action	0	iseriser	C	public
+0	preference-injector	smtp-notify-action	0		D	private
+0	presswerk	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	project-wharf	smtp-notify-action	0		C	public
+0	proof-burrower	deed-ecosystem;smtp-notify-action	0		C	public
+0	protocol-squisher	smtp-notify-action	0		C	public
+0	proven	deed-ecosystem;k9-ecosystem;proven-cicd-and-workflows;smtp-notify-action	0		A	public
+0	proven-servers	smtp-notify-action	0		C	public
+0	proven-tests-and-benches	proven-cicd-and-workflows;smtp-notify-action	0		B	public
+0	puggle	rsr-template-repo;smtp-notify-action	0	rsr-template-repo	B	public
+0	quandledb	smtp-notify-action	0		B	public
+0	qubes-sdp	smtp-notify-action	0		B	public
+0	quintessence	smtp-notify-action	0		B	public
+0	raze-tui	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	reasonably-good-token-vault	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		D	private
+0	recon-silly-ation	smtp-notify-action	0		D	private
+0	repo-guardian		0		B	public
+0	reposystem	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	rescript-ecosystem	smtp-notify-action	0		B	public
+0	residual-evidence-types	proven-cicd-and-workflows	0		B	public
+0	resource-algebra	proven-cicd-and-workflows;rsr-template-repo;smtp-notify-action	0	rsr-template-repo	B	public
+0	resource-record-fluctuator	proven-cicd-and-workflows;smtp-notify-action	0		C	public
+0	robodog-defensive-systems-lab	smtp-notify-action	0		C	public
+0	robot-vacuum-cleaner		0		C	public
+0	rpa-elysium	smtp-notify-action	0		B	public
+0	rrecord-verity	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	safe-brute-force	smtp-notify-action	0		D	private
+0	sanctify-php	smtp-notify-action	0		C	public
+0	scaffoldia	proven-cicd-and-workflows;smtp-notify-action	0		D	private
+0	scripts	smtp-notify-action	0		C	public
+0	seamstress	smtp-notify-action	0		D	private
+0	secret-types	rsr-template-repo;smtp-notify-action	0	rsr-template-repo	B	public
+0	session-sentinel	iseriser;smtp-notify-action	0	iseriser	C	public
+0	snifs	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	social-media-polygraph	smtp-notify-action	0		C	public
+0	social-media-tools	smtp-notify-action	0		B	public
+0	somethings-fishy	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	squeakwell	deed-ecosystem;iseriser;k9-ecosystem;smtp-notify-action	0	iseriser	D	private
+0	ssg-collection	proven-cicd-and-workflows;smtp-notify-action	0		C	public
+0	stateful-artefacts	proven-cicd-and-workflows	0		C	public
+0	statistikles		0		C	public
+0	supernorma	smtp-notify-action	0		C	private
+0	system-et	smtp-notify-action	0		A	public
+0	tangle		0		C	public
+0	technical-notes	smtp-notify-action	0		C	public
+0	tlaiser	iseriser;smtp-notify-action	0	iseriser	C	public
+0	tree-navigator	smtp-notify-action	0		C	public
+0	trigger		0		B	public
+0	trope-checker	gitbot-fleet;proven-cicd-and-workflows	0		C	public
+0	trope-particularity-workbench		0		D	private
+0	tropical-types	smtp-notify-action	0		C	public
+0	twingate-helm-deploy	smtp-notify-action	0		C	private
+0	typed-wasm	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		B	public
+0	typedqliser	iseriser;proven-cicd-and-workflows;smtp-notify-action	0	iseriser	C	public
+0	typell	smtp-notify-action	0		C	public
+0	ubicity	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	unified-api-adapter	rsr-template-repo;smtp-notify-action	0	rsr-template-repo	B	public
+0	unified-dataset-vocab	proven-cicd-and-workflows;smtp-notify-action	0		D	private
+0	universal-chat-extractor	smtp-notify-action	0		D	private
+0	universal-extension-format	smtp-notify-action	0		D	private
+0	universal-language-server-plugin	proven-cicd-and-workflows;smtp-notify-action	0		C	public
+0	universal-project-manager	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	valence-shell	deed-ecosystem;k9-ecosystem;proven-cicd-and-workflows;smtp-notify-action	0		B	public
+0	vcl-ut	smtp-notify-action	0		B	public
+0	vcs-ircd	smtp-notify-action	0		C	public
+0	veridical-simulation-core	smtp-notify-action	0		C	public
+0	verisimdb	cicd-squabbler;panic-attack;proven-cicd-and-workflows	0		A	public
+0	verisimdb-data	deed-ecosystem;k9-ecosystem;proven-cicd-and-workflows;smtp-notify-action	0		D	private
+0	verisimiser	deed-ecosystem;iseriser;k9-ecosystem;smtp-notify-action	0	iseriser	B	public
+0	vexometer	smtp-notify-action	0		B	public
+0	vocarium		0		D	private
+0	volumod	proven-cicd-and-workflows;smtp-notify-action	0		C	public
+0	voyage-enterprise-decision-system	smtp-notify-action	0		C	public
+0	wokelang	smtp-notify-action	0		C	public
+0	wokelangiser	proven-cicd-and-workflows;smtp-notify-action	0		C	public
+0	wordpress-tools	smtp-notify-action	0		C	public
+0	wsl-compute-governor-dispatcher		0		C	private
+0	zerotier-k8s-link	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	private
+0	zig-boringtls	deed-ecosystem;k9-ecosystem;proven-cicd-and-workflows;smtp-notify-action	0		B	public
+0	zig-dnssec	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		B	public
+0	zotero-tools		0		C	public
+1	cicd-squabbler	proven-cicd-and-workflows;smtp-notify-action	3		B	public
+1	gitbot-fleet	deed-ecosystem;hypatia;k9-ecosystem;proven-cicd-and-workflows;smtp-notify-action	3		A	public
+1	iseriser	deed-ecosystem;k9-ecosystem;smtp-notify-action	31		C	public
+1	panic-attack	proven-cicd-and-workflows;smtp-notify-action	3		A	public
+1	rsr-template-repo	deed-ecosystem;k9-ecosystem;proven-cicd-and-workflows;smtp-notify-action	9		A	public
+2	hypatia	deed-ecosystem;k9-ecosystem;smtp-notify-action	1		A	public
+3	deed-ecosystem	smtp-notify-action	101		B	public
+3	k9-ecosystem	proven-cicd-and-workflows;smtp-notify-action	101		B	public
+4	proven-cicd-and-workflows		56		B	public
+4	smtp-notify-action		275		B	public
+-	zerostep				?	not accessible to this session
