@@ -49,7 +49,7 @@ All five err towards accepting. A task card for TR-P0-1 is already queued.
 * Fix the five defects before proof work.
 * One record format and one adapter between the store and the language.
 * Idris and Rust decoders disagree on profile checks, effect strings and fuses of three or more inputs. Settle by differential fuzz (E4).
-* Decide whether the fidelity carrier is the MinMax algebra in `resource-algebra` (TR-RA, E1).
+* Decide whether the fidelity carrier is a max-plus instance in `resource-algebra` (TR-RA, E1). Losses add along a path, so it is not MinMax; the carrier has two upper elements, infinity and top, which `MaxPlusTop` does not.
 * Decide what trope-safety is for. It is an unrendered template.
 
 == Route

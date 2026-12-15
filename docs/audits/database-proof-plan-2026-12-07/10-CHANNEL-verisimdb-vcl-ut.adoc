@@ -12,7 +12,7 @@ Is:: The repair model is proved in Coq (`Recovery.v`, `Octad.v`). "Agree" is nev
 
 == The case to make
 
-. *Convergence* (VS-R): fill-and-resolve reaches a conflict-free fixpoint in at most 9 rounds, independent of fragment order, and never overwrites an observed value. This is the headline. It exists; it needs an Agda source and a link to the Rust.
+. *Convergence* (VS-R): fill-and-resolve reaches a conflict-free fixpoint in at most 9 rounds, independent of fragment order. Guarded fill never overwrites an observed value; conflict resolution does, replacing every present value with the winner's. This is the headline. It exists; it needs an Agda source and a link to the Rust.
 . *Agreement* (VS-G1, VS-DRIFT): drift is 0 exactly when modalities agree, and absence is not agreement.
 . *Level meaning* (VU-EVAL): a statement certified at level n cannot exhibit the failure level n names, against an evaluation semantics.
 . *Gate coverage* (VS-P0-1): every write passes the gate.
