@@ -312,7 +312,7 @@ Settings pages: *Rules → Rulesets*, *Branches* (classic protection), *Tags*.
 | active, `bypass_actors: []`
 | D106: a bypassable floor is not a floor.
 | `gcrypt-vault`: `deletion` only (D50)
-| org ruleset, `estate_class` include all but excluded classes; exclude `estate_area=gcrypt-vault`
+| org ruleset, `estate_class` include all but excluded classes; exclude `estate_area=gcrypt-vault`. No ruleset changes under the report-only class `shared-joshua`: a *new* ruleset excludes it; an existing one keeps its live coverage, since removing it would also be a change (`report_only_classes`, standards#1824)
 
 | `tag-floor.json`, `immutable-tags.json`
 | active
@@ -404,8 +404,26 @@ step is an owner action, in this order, on `metadatastician`:
   object minus that actor (`config/rulesets/README.adoc`, "PUT bodies must be
   read back"), with `?dry-run=true` first: `Branch-Floor` 23868655, `Tag-Floor`
   23868851, `Require-Signed-Commits` 28585932, `Require-Linear-History`
-  28585933, `Branch-Signatures` 24634124. `scripts/remove-ruleset-bypass.sh`
-  exists for this.
+  28585933, `Branch-Signatures` 24634124. These are *organisation* rulesets
+  (one is a tag ruleset), so `scripts/remove-ruleset-bypass.sh` cannot do
+  this: it selects repository-owned branch rulesets only and refuses any other
+  id. The org-level procedure, for each id, with an org-owner token:
++
+[source,bash]
+----
+id=23868655   # then each of the others in turn
+gh api "orgs/metadatastician/rulesets/$id" > live.json
+jq 'del(.id, .source, .source_type, .node_id, ._links, .created_at, .updated_at,
+        .current_user_can_bypass)
+    | .bypass_actors |= map(select((.actor_type == "RepositoryRole" and .actor_id == 5) | not))' \
+  live.json > body.json
+gh api -X PUT "orgs/metadatastician/rulesets/$id?dry-run=true" --input body.json   # validates, writes nothing
+gh api -X PUT "orgs/metadatastician/rulesets/$id" --input body.json
+gh api "orgs/metadatastician/rulesets/$id" --jq '.bypass_actors'                   # must be []
+----
++
+Re-read immediately before the PUT, so a concurrent edit is not overwritten
+(`config/rulesets/README.adoc`, "PUT bodies must be read back").
 . *Review, then retire*, `App Permissions` 25336366 (46 actors) and
   `Automations` 25336455 (3 actors). They carry no rules, so their bypass grants
   nothing today; the review is to find out what someone meant them to do before
