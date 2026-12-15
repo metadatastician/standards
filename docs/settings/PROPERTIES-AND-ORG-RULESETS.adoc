@@ -148,6 +148,9 @@ start by accident.
 * `tests/test_plan_org_rulesets.sh`: exclusions; no narrowing of an existing
   ruleset (mutant killed); live bypass held; bypassable canon refused; user
   account refused; `gate-change-approved` refused; no `gh` call.
+* `tests/test_settings_stage_select.sh`: every stage walks only repositories in
+  the class map; a canary entry the registry lacks is reported
+  `NOT-IN-REGISTRY` and skipped (mutant killed); owner names match literally.
 
 Not yet measured live: the org properties endpoints, the
 `repository_property` condition shape, and whether a `true_false` property's

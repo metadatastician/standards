@@ -161,14 +161,13 @@ jobs:
         run: |
           set -uo pipefail
           # Repositories of this owner the stage reaches. The class map is the
-          # only list: an installation token cannot call `gh api user`, and a
-          # repository not in the registry is not walked.
-          case "$STAGE" in
-            canary) sel="$(grep -v '^[[:space:]]*\(#\|$\)' config/settings/canary.txt | grep "^$OWNER/" || true)" ;;
-            class:*) sel="$(jq -r --arg o "$OWNER/" --arg c "${STAGE#class:}" \
-                       '.repos | to_entries[] | select((.key | startswith($o)) and .value.class == $c) | .key' class-map.json)" ;;
-            *) sel="$(jq -r --arg o "$OWNER/" '.repos | keys[] | select(startswith($o))' class-map.json)" ;;
-          esac
+          # only list, at every stage: an installation token cannot call
+          # `gh api user`, and a repository not in the registry is not walked.
+          # The canary roster is intersected with the map; a roster entry the
+          # map lacks is logged NOT-IN-REGISTRY and skipped.
+          sel="$(scripts/settings-stage-select.sh "$STAGE" "$OWNER" class-map.json config/settings/canary.txt \
+                 2> "select-$OWNER.err")" || { cat "select-$OWNER.err" >&2; exit 2; }
+          cat "select-$OWNER.err" >&2
           args=()
           while read -r r; do [ -n "$r" ] && args+=(--repo "$r"); done <<<"$sel"
           if [ "${#args[@]}" -eq 0 ]; then
@@ -198,6 +197,7 @@ jobs:
           path: |
             apply-${{ matrix.owner }}.tsv
             apply-${{ matrix.owner }}.err
+            select-${{ matrix.owner }}.err
             class-map.json
           retention-days: 90
           if-no-files-found: warn
