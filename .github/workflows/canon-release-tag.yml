@@ -50,6 +50,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Refuse anything but main before any credential is minted
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error title=Canon release tag refused::dispatched on $GITHUB_REF; release tags are cut from main only."
+            exit 1
+          fi
       - name: Mint the release App token (bypass actor for the tag ruleset)
         id: tok
         if: vars.OIKOSBOT_APP_ID != ''

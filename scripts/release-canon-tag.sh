@@ -76,6 +76,12 @@ src="$(toml_get_stdin canon commit <"$LOCK")"
 [[ "$src" =~ ^[0-9a-f]{40}$ && "$src" != 0000000000000000000000000000000000000000 ]] || die "canon.commit '$src' is not a real 40-hex sha"
 
 git rev-parse --verify -q "$MAIN_REF^{commit}" >/dev/null || die "cannot resolve $MAIN_REF (fetch main first, full history)"
+# The release must be defined by the lock that is MERGED to main, not by a working tree or an unmerged branch.
+main_get() { lock_at "$MAIN_REF" | toml_get_stdin canon "$1"; }
+for k in status version tag tag_target; do
+  want="$(toml_get_stdin canon "$k" <"$LOCK")"
+  [ "$(main_get "$k")" = "$want" ] || die "$LOCK $k differs between this checkout and $MAIN_REF; a release is only cut from the lock merged to main"
+done
 git cat-file -e "$src^{commit}" 2>/dev/null || die "canon.commit $src is not in this clone"
 git merge-base --is-ancestor "$src" "$MAIN_REF" || die "canon.commit $src is not on $MAIN_REF"
 
@@ -109,12 +115,28 @@ git merge-base --is-ancestor "$src" "$target" || die "artefact source $src is no
 signed "$target" || die "tag target $target is not a verified-signed commit"
 echo "release $tag: source=$src tag_target=$tag_target -> $target"
 
+# An existing tag at the right commit only counts if it is an ANNOTATED tag whose SSH signature
+# verifies against the expected public key. Lightweight or unsigned tags are refused (never moved).
+verify_existing_tag() {
+  local pub="${SIGN_PUB:-}" w ref="refs/release-check/$tag"
+  if [ -z "$pub" ] && [ -n "${SIGN_KEY_FILE:-}" ] && [ -f "$SIGN_KEY_FILE" ]; then pub="$(ssh-keygen -y -f "$SIGN_KEY_FILE")"; fi
+  [ -n "$pub" ] || need "tag $tag exists but there is no public key (SIGN_PUB or SIGN_KEY_FILE) to verify its signature. Refusing to call it released."
+  git fetch -q "$REMOTE" "+refs/tags/$tag:$ref" || die "cannot fetch existing tag $tag"
+  [ "$(git cat-file -t "$ref")" = tag ] || die "existing $tag is a lightweight tag, not a signed annotated tag. Refusing to accept or move it."
+  w="$(mktemp -d)"; printf '%s namespaces="git" %s\n' "${SIGN_EMAIL:-signer}" "$pub" >"$w/allowed"
+  if ! git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$w/allowed" -c gpg.ssh.program=ssh-keygen verify-tag "$(git rev-parse "$ref")" >/dev/null 2>&1; then
+    rm -rf "$w"; git update-ref -d "$ref"; die "existing $tag is not signed by the expected key. Refusing to accept or move it."
+  fi
+  rm -rf "$w"; git update-ref -d "$ref"
+}
+
 remote_tag="$(git ls-remote --tags "$REMOTE" "refs/tags/$tag" "refs/tags/$tag^{}")" || die "cannot list tags on $REMOTE"
 if [ -n "$remote_tag" ]; then
   peeled="$(printf '%s\n' "$remote_tag" | awk '/\^\{\}$/{print $1}')"
   [ -n "$peeled" ] || peeled="$(printf '%s\n' "$remote_tag" | awk '{print $1}')"
   if [ "$peeled" = "$target" ]; then
-    echo "tag $tag already exists at $target: idempotent no-op."; exit 0
+    verify_existing_tag
+    echo "tag $tag already exists at $target, annotated and signature verified: idempotent no-op."; exit 0
   fi
   die "tag $tag already exists at $peeled, expected $target. Refusing to move or recreate a tag."
 fi

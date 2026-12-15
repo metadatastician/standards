@@ -54,7 +54,7 @@ git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$W/allowed" -c gpg.ssh.prog
 
 # 2 idempotent re-run: success, no change
 before="$(remote_tag)"; rc="$(run)"
-[ "$rc" = 0 ] && [ "$(remote_tag)" = "$before" ] && grep -q idempotent "$W/out" && ok "idempotent re-run" || bad "idempotent rc=$rc"
+[ "$rc" = 0 ] && [ "$(remote_tag)" = "$before" ] && grep -q idempotent "$W/out" && ok "idempotent re-run" || bad "idempotent rc=$rc"; [ "$rc" = 0 ] || cat "$W/err" >&2
 
 # 3 negative: tag exists at the WRONG commit -> exit 1, tag untouched
 mkrepo n; git tag -a -m wrong canon-v2.1.5 "$SRC"; git push -q origin canon-v2.1.5; wrong="$(remote_tag)"
@@ -103,5 +103,18 @@ mkrepo tj; git checkout -q -b side2 "$SRC"; echo q >q; git add q; git commit -qm
 rc="$(run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && ok "tag_target not on main: refused" || bad "off-main tag_target rc=$rc"
 mkrepo tk; setlock "tag_target = \"$SRC\"
 "; rc="$(UNSIGNED="$SRC" run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && ok "tag_target unsigned: refused" || bad "unsigned tag_target rc=$rc"
+
+# --- review hardening: an existing tag only counts if annotated AND signed by the expected key ---
+mkrepo xl; git tag canon-v2.1.5 "$PUB"; git push -q origin canon-v2.1.5; before="$(git ls-remote --tags origin | sort | md5sum)"
+rc="$(run)"; [ "$rc" = 1 ] && grep -q "lightweight" "$W/err" && [ "$(git ls-remote --tags origin | sort | md5sum)" = "$before" ] && ok "existing LIGHTWEIGHT tag at the target is refused, untouched" || bad "lightweight rc=$rc"
+mkrepo xu; git tag -a -m unsigned canon-v2.1.5 "$PUB"; git push -q origin canon-v2.1.5
+rc="$(run)"; [ "$rc" = 1 ] && grep -q "not signed by the expected key" "$W/err" && ok "existing UNSIGNED annotated tag at the target is refused" || bad "unsigned-existing rc=$rc"
+mkrepo xk; run >/dev/null; ssh-keygen -q -t ed25519 -N "" -f "$W/other" -C other >/dev/null
+rc="$(KEY="$W/other" run)"; [ "$rc" = 1 ] && grep -q "not signed by the expected key" "$W/err" && ok "existing tag signed by a DIFFERENT key is refused" || bad "other-key rc=$rc"
+mkrepo xn; git tag -a -m unsigned canon-v2.1.5 "$PUB"; git push -q origin canon-v2.1.5
+rc="$(KEY= run)"; [ "$rc" = 3 ] && ok "existing tag and no key to verify it: BLOCKED, not green" || bad "no-key-existing rc=$rc"
+# --- the release lock must be the one merged to main ---
+mkrepo xm; sed -i 's/^version = .*/version = "2.1.6"/; s/^tag = .*/tag = "canon-v2.1.6"/' canon.lock
+rc="$(run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && [ -z "$(git ls-remote --tags origin canon-v2.1.6)" ] && grep -q "merged to" "$W/err" && ok "unmerged lock (2.1.6 on a branch) cannot cut a tag" || bad "unmerged-lock rc=$rc"
 
 echo "passed=$pass failed=$fail"; [ "$fail" -eq 0 ]

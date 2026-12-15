@@ -224,6 +224,8 @@ if [ "$(toml_get canon status)" = stable ] &&
      "$(toml_get canon tag)" = "canon-v$CANON_VERSION" &&
      "$(toml_get canon.lockstep order)" = spine-adopts-then-canon-releases ]] ||
     fail "stable publication needs the versioned tag and spine-first release order"
+  tt_n="$(awk '/^[[:space:]]*\[/{c=$0; gsub(/[[:space:]]/,"",c); next} c=="[canon]"{l=$0; sub(/#.*/,"",l); if (l ~ /^[[:space:]]*tag_target[[:space:]]*=/) n++} END{print n+0}' "$LOCK")"
+  [ "$tt_n" = 1 ] || fail "stable publication needs exactly one [canon].tag_target (found $tt_n)"
   tt="$(toml_get canon tag_target)"
   [[ "$tt" =~ ^([0-9a-f]{40}|publication)$ ]] ||
     fail "stable publication needs one explicit [canon].tag_target (40-hex commit or 'publication'); found '${tt:-nothing}'"
