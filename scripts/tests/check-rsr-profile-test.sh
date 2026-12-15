@@ -441,7 +441,7 @@ assert "a permit never hides a [gates] finding: nested Cargo.toml without rust i
 # problem the ruling solved comes back.
 _gate_alts="$(awk '/^\[gates\]$/{f=1;next} /^\[/{f=0} f && !/^[[:space:]]*#/' "$TABLE" | grep -oE '^"[^"]+"' | tr -d '"' | tr '|' '\n')"
 for _e in src/ crates/ adapters/ schemas/ policies/ sources/; do
-  if printf '%s\n' "$_gate_alts" | grep -qxF -- "$_e"; then
+  if grep -qxF -- "$_e" <<<"$_gate_alts"; then
     echo "FAIL: shipped table: [gates] names $_e as a whole row alternative"; fail=$((fail + 1))
   else
     echo "PASS: shipped table: [gates] does not gate $_e"; pass=$((pass + 1))

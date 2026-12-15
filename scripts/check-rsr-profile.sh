@@ -768,9 +768,9 @@ while IFS= read -r _l; do
     */) ;;
     */*) echo "ERROR: $GATES [permits]: \"$_p\" is not one literal root entry (a name, or name/ for a directory; no alternation, glob or nested path)" >&2; exit 2 ;;
   esac
-  printf '%s\n' "$_known" | grep -qxF -- "$_c" ||
+  grep -qxF -- "$_c" <<<"$_known" ||
     { echo "ERROR: $GATES [permits]: \"$_p\" names unknown capability '$_c' (not in [capabilities].known)" >&2; exit 2; }
-  if printf '%s\n' "$_taken" | grep -qxF -- "$_p"; then
+  if grep -qxF -- "$_p" <<<"$_taken"; then
     echo "ERROR: $GATES [permits]: \"$_p\" is already a [gates] or [baseline] entry; a permit only widens, it never restates a rule" >&2; exit 2
   fi
   [ -z "${_permit_seen[$_p]+x}" ] ||
