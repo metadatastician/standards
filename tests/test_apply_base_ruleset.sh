@@ -16,7 +16,9 @@
 #      an allowed create on an endpoint that ignores ?dry-run=true makes ONE Base;
 #   8. a second --apply writes nothing (idempotent);
 #   9. a rule elsewhere that keeps linear history in force is reported;
-#  10. a report-only class (shared-joshua) is held even with --apply.
+#  10. a report-only class (shared-joshua) is held even with --apply, and a
+#      stale map class cannot lift it (a class conflict holds);
+#  11. a disabled Base that already matches is DISABLED, never CONVERGED.
 #
 # No network: `gh` is a stateful stub (GH=...). Each repository is one JSON file;
 # writes change it, so read-backs see what was written. Fixtures start from the
@@ -67,6 +69,10 @@ mk me/sloppy User '.ignore_dryrun = true'
 mk org1/joshua Organization '.props = [{property_name: "linear_history_ready", value: "true"}, {property_name: "estate_class", value: "shared-joshua"}]
   | .rulesets = [$b + {id: 81} | .rules |= map(select(.type != "required_linear_history"))]'
 
+mk org1/stale Organization '.props = [{property_name: "linear_history_ready", value: "true"}, {property_name: "estate_class", value: "shared-joshua"}]
+  | .rulesets = [$b + {id: 91} | .rules |= map(select(.type != "required_linear_history"))]'
+mk me/off User '.rulesets = [$b + {id: 95, enforcement: "disabled"}]'
+
 cat > "$tmp/map.json" <<'JSON'
 {"repos": {
   "me/linear":       {"class": "sole-mpl", "linear_history_ready": true},
@@ -75,10 +81,12 @@ cat > "$tmp/map.json" <<'JSON'
   "hyperpolymath/007": {"class": "sole-mpl", "linear_history_ready": true},
   "me/bare":         {"class": "sole-mpl", "linear_history_ready": true},
   "me/sloppy":       {"class": "sole-mpl", "linear_history_ready": false},
+  "org1/stale":      {"class": "sole-mpl", "linear_history_ready": true},
+  "me/off":          {"class": "sole-mpl", "linear_history_ready": true},
   "org1/unknown":    {"class": "sole-mpl"}
 }}
 JSON
-printf '%s\n' me/linear org1/merges org1/unknown org1/conflict hyperpolymath/007 me/forked me/bare org1/joshua > "$tmp/repos"
+printf '%s\n' me/linear org1/merges org1/unknown org1/conflict hyperpolymath/007 me/forked me/bare org1/joshua org1/stale me/off > "$tmp/repos"
 
 cat > "$tmp/gh" <<'STUB'
 #!/usr/bin/env bash
@@ -168,6 +176,10 @@ grep -qE 'org1/(unknown|conflict)/rulesets' "$STUB_LOG" && bad "held repo's rule
 [ "$(state_of org1/joshua)" = HOLD ] && [ "$(rs org1/joshua 81 | aspects)" = "$(jq -c '.rulesets[0]' "$tmp/state0/org1__joshua.json" | aspects)" ] \
   && pass "report-only class held under --apply" || bad "org1/joshua: $(row org1/joshua)"
 
+[ "$(state_of org1/stale)" = HOLD ] && grep -q 'class conflict: map=sole-mpl, live estate_class=shared-joshua' <<<"$(row org1/stale)" \
+  && [ "$(rs org1/stale 91)" = "$(jq -c '.rulesets[0]' "$tmp/state0/org1__stale.json")" ] \
+  && pass "stale map class cannot lift a live report-only class" || bad "org1/stale: $(row org1/stale)"
+[ "$(state_of me/off)" = DISABLED ] && pass "disabled Base matching canon is DISABLED, not CONVERGED" || bad "me/off: $(row me/off)"
 [ "$(state_of hyperpolymath/007)" = SKIP ] && pass "007 SKIP" || bad "007: $(row hyperpolymath/007)"
 grep -q '007' "$STUB_LOG" && bad "007 was read" || pass "007 never read"
 [ "$(state_of me/forked)" = SKIP ] && ! grep -q 'me/forked/' "$STUB_LOG" && pass "fork skipped, rulesets never read" || bad "fork: $(row me/forked)"

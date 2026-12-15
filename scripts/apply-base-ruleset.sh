@@ -238,8 +238,16 @@ for repo in "${REPOS[@]}"; do
   if ! lhr="$(read_lhr "$repo" "$otype")"; then
     emit "$repo" UNKNOWN - "custom property read failed: $(head -c 160 "$WORK/err" | tr '\n\t' '  ')"; continue
   fi
-  [ -n "$cls" ] || [ "$otype" != Organization ] || \
-    cls="$(jq -r '[.[]? | select(.property_name == "estate_class") | .value][0] // ""' "$WORK/props" 2>/dev/null || true)"
+  # The class from the map and the live estate_class must agree: a stale map must
+  # never lift a live restriction (report-only, out-of-scope). Disagreement holds.
+  lcls=""
+  [ "$otype" != Organization ] || \
+    lcls="$(jq -r '[.[]? | select(.property_name == "estate_class") | .value][0] // ""' "$WORK/props" 2>/dev/null || true)"
+  case "$lcls" in third-party|out-of-scope) emit "$repo" SKIP - "live class $lcls"; continue ;; esac
+  if [ -n "$cls" ] && [ -n "$lcls" ] && [ "$cls" != "$lcls" ]; then
+    emit "$repo" HOLD "$lhr" "class conflict: map=$cls, live estate_class=$lcls; nothing written"; continue
+  fi
+  [ -n "$cls" ] || cls="$lcls"
   case "$cls" in third-party|out-of-scope) emit "$repo" SKIP - "class $cls"; continue ;; esac
   case "$lhr" in
     true|false) ;;
@@ -332,10 +340,10 @@ for repo in "${REPOS[@]}"; do
     [ -n "$else_ids" ] && note="$note; required_linear_history still in force from ruleset(s) $else_ids (not written here)"
   fi
 
-  if [ "$have" = "$want" ]; then emit "$repo" CONVERGED "$lhr" "ruleset $id $have$note"; continue; fi
   if [ "$(jq -r .enforcement "$WORK/live")" != active ]; then
     emit "$repo" DISABLED "$lhr" "ruleset $id is $(jq -r .enforcement "$WORK/live"); disabled is a decision, not drift$note"; continue
   fi
+  if [ "$have" = "$want" ]; then emit "$repo" CONVERGED "$lhr" "ruleset $id $have$note"; continue; fi
   plan_update "$WORK/live" "$lhr" "$desired" > "$WORK/plan"
   if [ "$(masked "$WORK/live")" != "$(masked "$WORK/plan")" ] || [ "$(o8_aspects "$WORK/plan")" != "$want" ]; then
     emit "$repo" REFUSED "$lhr" "ruleset $id: exactness guard"; continue
