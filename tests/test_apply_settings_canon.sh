@@ -318,6 +318,7 @@ jq -e --arg p "$first_pattern" 'index($p)' <<<"$pats" >/dev/null && pass "the mi
 # 22. third-party and out-of-scope classes are skipped.
 lay="$tmp/layers"; mkdir -p "$lay/ov/class" "$lay/ov/area"
 cp "$here/config/settings/overlays/class/shared-joshua.json" "$lay/ov/class/"
+cp "$here/config/settings/overlays/area/merge-history.json" "$lay/ov/area/"
 export OVERLAYS="$lay/ov" KILL_FILE="$lay/KILL" TODAY=2026-12-15 EXPIRY_GRACE_DAYS=1
 deed() { # deed EXCEPTION-FORMS -> an AGENTIC.deed text
   printf ';; SPDX-License-Identifier: MPL-2.0\n(descriptile-deed\n  :schema-version "1.0.0"\n  :canonical-name "x"\n  :of-chora #uuid"00000000-0000-8000-8000-0000000000a1"\n  :affirmed "2026-12-01" :affirmed-by owner\n  (repo-settings %s))\n' "$1"
@@ -341,7 +342,10 @@ cat > "$lay/map.json" <<'EOF'
   "me/l-extra":   {"class": "sole-mpl", "areas": [], "ring": "all"},
   "me/l-parent":  {"class": "sole-mpl", "areas": [], "ring": "all"},
   "me/l-posture": {"class": "palimpsest", "areas": [], "ring": "all"},
-  "me/l-unset":   {"class": null, "areas": [], "ring": "all"}
+  "me/l-unset":   {"class": null, "areas": [], "ring": "all"},
+  "me/l-lhr-t":   {"class": "sole-mpl", "areas": [], "ring": "all", "linear_history_ready": true},
+  "me/l-lhr-f":   {"class": "sole-mpl", "areas": [], "ring": "all", "linear_history_ready": false},
+  "me/l-lhr-u":   {"class": "sole-mpl", "areas": [], "ring": "all"}
 }}
 EOF
 L=(--class-map "$lay/map.json")
@@ -473,5 +477,18 @@ mk me/l-unset "$drifted | .live.custom_properties = {estate_class: \"sole-mpl\"}
 [ "$(writes)" -eq 0 ] && [ "$(live me/l-unset '.live.delete_branch_on_merge')" = false ] \
   && pass "nothing written" || bad "wrote: $(grep -E '^api -X|^pr merge' "$STUB_LOG")"
 rows HOLD me/l-unset | grep -q 'stale property sole-mpl ignored' && pass "HOLD names the stale property" || bad "no HOLD row: $out"
+
+echo "28-30. O8: linear_history_ready decides allow_merge_commit"
+for s in t f u; do mk "me/l-lhr-$s" '.live.allow_merge_commit = (if "'$s'" == "t" then true else false end)'; done
+: > "$STUB_LOG"; run --apply --repo me/l-lhr-t --repo me/l-lhr-f --repo me/l-lhr-u "${L[@]}"
+[ "$(live me/l-lhr-t '.live.allow_merge_commit')" = false ] && pass "ready=true: merge commits switched off" || bad "ready=true left merge commits on"
+[ "$(live me/l-lhr-f '.live.allow_merge_commit')" = true ] && pass "ready=false: merge commits kept on (D216)" || bad "ready=false: $(live me/l-lhr-f '.live.allow_merge_commit')"
+mk me/l-lhr-u '.live.allow_merge_commit = true'
+: > "$STUB_LOG"; run --apply --repo me/l-lhr-u "${L[@]}"
+[ "$(live me/l-lhr-u '.live.allow_merge_commit')" = true ] && rows HOLD me/l-lhr-u | grep -q 'linear_history_ready unknown' \
+  && pass "unknown: allow_merge_commit held, not written" || bad "unknown: $(live me/l-lhr-u '.live.allow_merge_commit') $out"
+mk me/l-lhr-u '.live.allow_merge_commit = true | .live.custom_properties = {linear_history_ready: "true"}'
+: > "$STUB_LOG"; run --apply --repo me/l-lhr-u "${L[@]}"
+[ "$(live me/l-lhr-u '.live.allow_merge_commit')" = false ] && pass "the live property stands in when the map is silent" || bad "property ignored"
 
 exit "$fail"

@@ -41,7 +41,7 @@
       },
       "exclude_areas": [],
       "existing_org_ruleset": "Require-Linear-History",
-      "note": "Coupled to O8."
+      "note": "O8 ruled (a) 2026-12-15: applies where linear_history_ready is true; repos with local merge commits keep them (D216)."
     }
   ],
   "rollout": {

@@ -103,9 +103,10 @@ never silent.
 == 5. The registry change this needs (proposal, for chora-registry)
 
 The seed has one scheme today, `clade-12` (`judgement`, `multiple`). This
-proposes a second, strict one. It belongs in
-`hyperpolymath/chora-registry` `verisim/seed/chora-registry_praxis.deed`, not
-here; this session can read that repository but not push to it.
+proposes a second, strict one. O-13 was ruled (a) on 2026-12-15, and the scheme is drafted as
+hyperpolymath/chora-registry#136, with the four placements LICENCE-POLICY names.
+It belongs in `hyperpolymath/chora-registry` `verisim/seed/chora-registry_praxis.deed`,
+not here.
 
 [source,lisp]
 ----

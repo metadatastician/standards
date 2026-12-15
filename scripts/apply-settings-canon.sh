@@ -357,7 +357,7 @@ for r in "${REPOS[@]}"; do
   private="$(jq -r '.private' <<<"$live")"
 
   # Layered mode: class, overlays and deed exceptions for this repository.
-  REPORT_ONLY_REPO=0; EXEMPT_KEYS='[]'
+  REPORT_ONLY_REPO=0; EXEMPT_KEYS='[]'; HOLD_KEYS='[]'
   if [ -n "$CLASS_MAP" ]; then
     map_cls="$(jq -r --arg r "$r" '.repos[$r].class // empty' "$CLASS_MAP")"
     prop_cls="$(jq -r '.custom_properties.estate_class // empty' <<<"$live")"
@@ -390,6 +390,21 @@ for r in "${REPOS[@]}"; do
        + (if ($l.name // "") == ".github" then ["org-meta"] else [] end)
        + (if ($l.custom_properties.deploys_to_production // "") == "true" then ["product"] else [] end))
       | unique' "$CLASS_MAP")"
+    # O8 (owner ruling 2026-12-15): squash-only plus linear history, with merge
+    # commits kept per D216 where the default branch already has local merge
+    # commits. linear_history_ready says which: the class map's value first,
+    # then the live property. false adds the merge-history area (merge
+    # commits stay on); true leaves squash-only; unknown holds the key.
+    lhr="$(jq -r --arg r "$r" --argjson l "$live" '
+      (.repos[$r].linear_history_ready) as $m
+      | if $m == true or $m == false then ($m | tostring)
+        else ($l.custom_properties.linear_history_ready // "unknown") end' "$CLASS_MAP")"
+    HOLD_KEYS='[]'
+    case "$lhr" in
+      false) areas="$(jq -c '. + ["merge-history"] | unique' <<<"$areas")" ;;
+      true) ;;
+      *) HOLD_KEYS='["allow_merge_commit"]' ;;
+    esac
     load_canon "$(effective_canon "$cls" "$areas")"
     if [ "$(overlay_mode "$cls")" = report-only ]; then
       REPORT_ONLY_REPO=1
@@ -422,6 +437,11 @@ for r in "${REPOS[@]}"; do
   for k in $(jq -r 'keys[]' <<<"$diff"); do
     if exempt "$k"; then
       exempt_row "$r" "$k" "$(jq -r --arg k "$k" '.[$k] | tostring' <<<"$diff")" "$(jq -r --arg k "$k" '.[$k] | tostring' <<<"$live")"
+      diff="$(jq -c --arg k "$k" 'del(.[$k])' <<<"$diff")"
+    elif jq -e --arg k "$k" 'index($k)' <<<"$HOLD_KEYS" >/dev/null; then
+      row HOLD "$r" "$k" "$(jq -r --arg k "$k" '.[$k] | tostring' <<<"$diff")" \
+        "$(jq -r --arg k "$k" '.[$k] | tostring' <<<"$live") (linear_history_ready unknown: O8 needs it; not written)"
+      n_rows=$((n_rows + 1)); n_hold=$((n_hold + 1))
       diff="$(jq -c --arg k "$k" 'del(.[$k])' <<<"$diff")"
     fi
   done

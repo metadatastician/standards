@@ -47,15 +47,42 @@ permissions:
   contents: read
 
 jobs:
+  owners:
+    # O-12 is not ruled (2026-12-15): the owner may move repositories between
+    # organisations or into an enterprise. The owner list is therefore read
+    # from config/settings/properties/owners.json, never written here, so such
+    # a move is a configuration change, not a code change.
+    name: Read the owner list
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      owners: ${{ steps.read.outputs.owners }}
+    steps:
+      - name: Harden runner (egress audit)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Read owners.json (fail closed)
+        id: read
+        run: |
+          set -euo pipefail
+          list="$(jq -c '[.owners | to_entries[] | select(.value.arm == "native" or .value.arm == "per-repo") | .key]' config/settings/properties/owners.json)"
+          [ "$(jq 'length' <<<"$list")" -gt 0 ] || { echo "::error::owners.json names no owner on a known arm"; exit 2; }
+          echo "owners=$list" >> "$GITHUB_OUTPUT"
+          echo "Owners: $list"
+
   apply:
     name: Apply the settings canon (${{ matrix.owner }})
+    needs: owners
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 1   # one owner at a time: one rate budget per App, never a burst
       matrix:
-        owner: [hyperpolymath, metadatastician, catachresis-colloquium, stuff-of-awe]
+        owner: ${{ fromJSON(needs.owners.outputs.owners) }}
     steps:
       - name: Harden runner (egress audit)
         uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
@@ -92,7 +119,8 @@ jobs:
       - name: Checkout chora-registry at the pinned commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: hyperpolymath/chora-registry
+          # A variable, so a move of the registry (O-12) is configuration too.
+          repository: ${{ vars.CHORA_REGISTRY_REPO || 'hyperpolymath/chora-registry' }}
           ref: ${{ steps.stage.outputs.regref }}
           path: .registry
           persist-credentials: false
