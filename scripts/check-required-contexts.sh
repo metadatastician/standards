@@ -386,7 +386,7 @@ if_expr_skips_merge_group() {
   # `github.event_name != '<other>'` is TRUE on merge_group: drop it before asking
   # whether any event reference remains.
   e="$(printf '%s' "$e" | sed -E "s/github\.event_name[[:space:]]*!=[[:space:]]*['\"][A-Za-z_]*['\"]//g")"
-  printf '%s' "$e" | grep -Eq 'github\.event_name|github\.event\.pull_request|github\.event\.number|github\.head_ref|github\.base_ref'
+  grep -Eq 'github\.event_name|github\.event\.pull_request|github\.event\.number|github\.head_ref|github\.base_ref' <<<"$e"
 }
 
 # mq_classify CONTEXT -> sets MQ_VERDICT (ok | MQ-UNPRODUCIBLE | MQ-SKIPPED) and
