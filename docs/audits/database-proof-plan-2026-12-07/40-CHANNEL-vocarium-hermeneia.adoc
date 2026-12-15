@@ -62,3 +62,14 @@ All five err towards accepting. A task card for TR-P0-1 is already queued.
 . Zig: no mapped verifier. Record the exception; test.
 
 This channel is nearest to PWG-2ii and is the natural pilot for receipts.
+
+== Update, 2026-12-15
+
+TR-P0-1 is fixed on trope-checker main (pull request 135, merged 2026-12-08).
+A separate session rebuilt the release binary from main `e4ba2b4` and the
+three overflow inputs now give `p-insufficient`. Main saturates to `Inf`, not
+to a top, and records why in `spec/calculus.adoc`: a top would make the Rust
+core reject a floor of `Attenuated(inf)` that exact addition and the Idris
+reference accept. That differs from the `MaxPlusTop` reading recorded in the
+overall plan and needs the owner's ruling. The other four defects in the
+table above are unchanged.
