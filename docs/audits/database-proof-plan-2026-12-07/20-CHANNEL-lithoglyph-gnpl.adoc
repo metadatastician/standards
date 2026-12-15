@@ -69,6 +69,6 @@ The Idris hole in `BofigEntities.idr` is gone; that was read, not run.
 Still open in lithoglyph:
 
 * Losslessness of `synthesize3NF` and `decomposeToBCNF` (LG-N2).
-* Five documents still call the normaliser verified, and two say "52 proofs" where there are 9 theorems.
+* Corrected on main by pull requests 85 and 86 (2026-12-15): the documents no longer call the normaliser verified or carry a proof count; the status is in `docs/status/PROOF-STATUS.adoc` only.
 * Ten template proof stubs; the owner has ruled they are to be replaced with real proofs.
 * A real proof checker (phase 5).
