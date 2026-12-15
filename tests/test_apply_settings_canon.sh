@@ -364,9 +364,9 @@ mk me/l-clean '.'; mk me/l-none "$drifted"; mk me/l-odd "$drifted"
 mk me/l-clash "$drifted | .live.custom_properties = {estate_class: \"collaborative\"}"
 : > "$STUB_LOG"; run --apply --repo me/l-clean --repo me/l-none --repo me/l-odd --repo me/l-clash "${L[@]}"
 [ "$(writes)" -eq 0 ] && pass "no write for clean, unclassified, unknown-class or clashing repos" || bad "wrote: $(grep -E '^api -X|^pr merge' "$STUB_LOG")"
-rows HOLD me/l-none | grep -q UNCLASSIFIED && pass "UNCLASSIFIED is HOLD" || bad "no UNCLASSIFIED HOLD"
+grep -q UNCLASSIFIED <<<"$(rows HOLD me/l-none)" && pass "UNCLASSIFIED is HOLD" || bad "no UNCLASSIFIED HOLD"
 [ -n "$(rows HOLD me/l-odd)" ] && pass "unknown class is HOLD" || bad "unknown class not held"
-rows HOLD me/l-clash | grep -q disagree && pass "registry/property clash is HOLD" || bad "clash not held"
+grep -q disagree <<<"$(rows HOLD me/l-clash)" && pass "registry/property clash is HOLD" || bad "clash not held"
 grep -q 'repos/me/l-none/contents' "$STUB_LOG" && bad "deed read for an unclassified repo" || pass "nothing further read once held"
 
 echo "15. report-only class"
@@ -415,7 +415,7 @@ echo "19. kill switch"
 mk me/l-drift "$drifted"
 touch "$lay/KILL"; : > "$STUB_LOG"; run --apply --repo me/l-drift "${L[@]}"; rm -f "$lay/KILL"
 [ "$rc" -eq 0 ] && [ "$(writes)" -eq 0 ] && pass "file kill switch: exit 0, nothing written" || bad "rc=$rc writes=$(writes)"
-printf '%s\n' "$out" | grep -q '^KILLED' && pass "KILLED reported" || bad "no KILLED row"
+grep -q '^KILLED' <<<"$out" && pass "KILLED reported" || bad "no KILLED row"
 : > "$STUB_LOG"; SETTINGS_APPLY_KILL=1 run --apply --repo me/l-drift "${L[@]}"
 [ "$(writes)" -eq 0 ] && pass "variable kill switch: nothing written" || bad "variable kill switch ignored"
 : > "$STUB_LOG"; SETTINGS_APPLY_KILL=1 run --repo me/l-drift "${L[@]}"
@@ -434,9 +434,9 @@ printf '{"repo": {"has_wiki": false}}\n' > "$lay/ov/class/sole-mpl.json"
 echo "21. rate limit"
 mk me/l-drift "$drifted"
 : > "$STUB_LOG"; RATE_FLOOR=100 STUB_RATE=5 run --apply --repo me/l-drift "${L[@]}"
-[ "$rc" -eq 1 ] && [ "$(writes)" -eq 0 ] && printf '%s\n' "$out" | grep -q '^RATE-LIMITED' && pass "low budget: RATE-LIMITED, nothing written" || bad "rc=$rc writes=$(writes)"
+[ "$rc" -eq 1 ] && [ "$(writes)" -eq 0 ] && grep -q '^RATE-LIMITED' <<<"$out" && pass "low budget: RATE-LIMITED, nothing written" || bad "rc=$rc writes=$(writes)"
 : > "$STUB_LOG"; RATE_FLOOR=100 STUB_RATE=fail run --apply --repo me/l-drift "${L[@]}"
-[ "$rc" -eq 1 ] && [ "$(writes)" -eq 0 ] && printf '%s\n' "$out" | grep -q '^RATE-UNKNOWN' && pass "unreadable budget: RATE-UNKNOWN, nothing written" || bad "rc=$rc writes=$(writes)"
+[ "$rc" -eq 1 ] && [ "$(writes)" -eq 0 ] && grep -q '^RATE-UNKNOWN' <<<"$out" && pass "unreadable budget: RATE-UNKNOWN, nothing written" || bad "rc=$rc writes=$(writes)"
 : > "$STUB_LOG"; RATE_FLOOR=100 STUB_RATE=5000 run --apply --repo me/l-drift "${L[@]}"
 [ "$rc" -eq 0 ] && [ "$(live me/l-drift '.live.delete_branch_on_merge')" = true ] && pass "ample budget: written (control)" || bad "rc=$rc"
 
@@ -452,7 +452,7 @@ jq --arg d "$(deed "$(exc security_and_analysis 2027-06-01)")" '.deed = $d' "$st
 : > "$STUB_LOG"; run --apply --repo me/l-parent "${L[@]}"
 [ "$(live me/l-parent '.live.security_and_analysis.secret_scanning.status')" = disabled ] \
   && pass "security_and_analysis exception holds secret_scanning" || bad "child key written despite a parent exception"
-rows EXEMPT me/l-parent | grep -q 'security_and_analysis.secret_scanning' && pass "child reported EXEMPT" || bad "no EXEMPT row for the child"
+grep -q 'security_and_analysis.secret_scanning' <<<"$(rows EXEMPT me/l-parent)" && pass "child reported EXEMPT" || bad "no EXEMPT row for the child"
 
 echo "24. an overlay's Actions posture is what is written and read back"
 printf '{"actions_permissions": {"allowed_actions": "all"}}\n' > "$lay/ov/class/palimpsest.json"
@@ -485,7 +485,7 @@ mk me/l-unset "$drifted | .live.custom_properties = {estate_class: \"sole-mpl\"}
 : > "$STUB_LOG"; run --apply --repo me/l-unset "${L[@]}" --default-class sole-mpl
 [ "$(writes)" -eq 0 ] && [ "$(live me/l-unset '.live.delete_branch_on_merge')" = false ] \
   && pass "nothing written" || bad "wrote: $(grep -E '^api -X|^pr merge' "$STUB_LOG")"
-rows HOLD me/l-unset | grep -q 'stale property sole-mpl ignored' && pass "HOLD names the stale property" || bad "no HOLD row: $out"
+grep -q 'stale property sole-mpl ignored' <<<"$(rows HOLD me/l-unset)" && pass "HOLD names the stale property" || bad "no HOLD row: $out"
 
 echo "28-30. O8: linear_history_ready decides allow_merge_commit"
 for s in t f u; do mk "me/l-lhr-$s" '.live.allow_merge_commit = (if "'$s'" == "t" then true else false end)'; done
@@ -494,7 +494,7 @@ for s in t f u; do mk "me/l-lhr-$s" '.live.allow_merge_commit = (if "'$s'" == "t
 [ "$(live me/l-lhr-f '.live.allow_merge_commit')" = true ] && pass "ready=false: merge commits kept on (D216)" || bad "ready=false: $(live me/l-lhr-f '.live.allow_merge_commit')"
 mk me/l-lhr-u '.live.allow_merge_commit = true'
 : > "$STUB_LOG"; run --apply --repo me/l-lhr-u "${L[@]}"
-[ "$(live me/l-lhr-u '.live.allow_merge_commit')" = true ] && rows HOLD me/l-lhr-u | grep -q 'linear_history_ready unknown' \
+[ "$(live me/l-lhr-u '.live.allow_merge_commit')" = true ] && grep -q 'linear_history_ready unknown' <<<"$(rows HOLD me/l-lhr-u)" \
   && pass "unknown: allow_merge_commit held, not written" || bad "unknown: $(live me/l-lhr-u '.live.allow_merge_commit') $out"
 mk me/l-lhr-u '.live.allow_merge_commit = true | .live.custom_properties = {linear_history_ready: "true"}'
 : > "$STUB_LOG"; run --apply --repo me/l-lhr-u "${L[@]}"

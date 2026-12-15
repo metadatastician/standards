@@ -54,7 +54,7 @@ case "$STAGE" in canary|ring-1|all) ;; *) die "--stage is canary, ring-1 or all"
   || die "$OWNER is not on the native arm (owners.json); its repos take the canon per repository"
 jq -e '.always_exclude.estate_class | index("out-of-scope")' "$PLAN" >/dev/null \
   || die "plan does not exclude estate_class=out-of-scope"
-jq -c .rulesets "$PLAN" | grep -qi gate-change-approved && die "plan rulesets mention gate-change-approved"
+grep -qi gate-change-approved <<<"$(jq -c .rulesets "$PLAN")" && die "plan rulesets mention gate-change-approved"
 
 classes="$(jq -c '.properties[] | select(.property_name=="estate_class") | .allowed_values' "$SCHEMA")"
 areas="$(jq -c '.properties[] | select(.property_name=="estate_area") | .allowed_values' "$SCHEMA")"
