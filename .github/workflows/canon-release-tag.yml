@@ -1,0 +1,91 @@
+# This workflow is managed by gh actions-lock.
+# SPDX-License-Identifier: MPL-2.0
+#
+# canon-release-tag — cut the SIGNED annotated tag a stable canon.lock names
+# (stuff-of-awe/.github#16). canon.lock is the single source of truth: this
+# workflow only ever realises the tag the lock already says, so lock and tag
+# cannot diverge. All logic and tests live in scripts/release-canon-tag.sh
+# (scripts/tests/release-canon-tag-test.sh).
+#
+# OWNER PREREQUISITES (the workflow fails red until they exist; it never falls
+# back to an unsigned or API-created tag):
+#   1. secrets.CANON_TAG_SIGNING_KEY   an ed25519 SSH private key whose public half is
+#      registered as a Signing key on the account behind vars.CANON_TAG_SIGNING_EMAIL.
+#   2. vars.CANON_TAG_SIGNING_EMAIL    the tagger email (and optional vars.CANON_TAG_SIGNING_NAME).
+#   3. vars.CANON_RELEASE_APP_ID + secrets.CANON_RELEASE_APP_PRIVATE_KEY   a GitHub App
+#      installed on this repository with contents:write that is a BYPASS ACTOR of the
+#      immutable-tags ruleset (config/rulesets/immutable-tags.json: `creation` is blocked
+#      for everyone else). OikosBot (Integration 2538504) already is one; reusing it is the
+#      owner's call, because R-14 keeps the ruleset-applier App separate from it.
+name: Canon release tag
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'canon.lock'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run every check, create and push nothing'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: canon-release-tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Harden runner (egress audit)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Mint the release App token (bypass actor for the tag ruleset)
+        id: tok
+        if: vars.CANON_RELEASE_APP_ID != ''
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.CANON_RELEASE_APP_ID }}
+          private-key: ${{ secrets.CANON_RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Cut the signed tag the lock names
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          APP_TOKEN: ${{ steps.tok.outputs.token }}
+          SIGN_KEY: ${{ secrets.CANON_TAG_SIGNING_KEY }}
+          SIGN_NAME: ${{ vars.CANON_TAG_SIGNING_NAME || 'canon-release' }}
+          SIGN_EMAIL: ${{ vars.CANON_TAG_SIGNING_EMAIL }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+        run: |
+          set -euo pipefail
+          keyfile=""
+          if [ -n "${SIGN_KEY:-}" ]; then
+            keyfile="$(mktemp)"; chmod 600 "$keyfile"; printf '%s\n' "$SIGN_KEY" >"$keyfile"
+            export SIGN_KEY_FILE="$keyfile"; trap 'rm -f "$keyfile"' EXIT
+          fi
+          export SIGN_NAME SIGN_EMAIL
+          git fetch --no-tags origin main
+          # Writes go through the App token only; reads (commit verification) use the job token.
+          if [ -n "${APP_TOKEN:-}" ]; then
+            git remote set-url --push origin "https://x-access-token:${APP_TOKEN}@github.com/${REPO}.git"
+          fi
+          status=0
+          bash scripts/release-canon-tag.sh || status=$?
+          if [ "$status" -eq 3 ]; then
+            echo "::error title=Canon release tag blocked::Owner prerequisite missing (signing key and/or release App). See the header of .github/workflows/canon-release-tag.yml."
+          elif [ "$status" -ne 0 ]; then
+            echo "::error title=Canon release tag refused::see log above"
+          fi
+          exit "$status"

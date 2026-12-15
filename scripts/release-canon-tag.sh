@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell
+#
+# release-canon-tag.sh — cut the SIGNED annotated release tag named by a stable
+# canon.lock, so the lock and the tag cannot diverge (stuff-of-awe/.github#16).
+#
+# WHAT IT DOES (only when [canon] status = "stable")
+#   1. Reads [canon] version/tag/commit; requires tag == canon-v<version>.
+#   2. Requires the lock's `commit` (the artefact source) to be on main AND
+#      carry a verified signature (GitHub's verification verdict).
+#   3. Derives the PUBLISHING commit: the earliest first-parent commit on main
+#      from which canon.lock has been continuously stable under this tag. That
+#      is the commit the lock comments say the tag identifies ("the release tag
+#      identifies the subsequent main commit publishing this stable lock").
+#      It must be signed too.
+#   4. If the tag already exists on the remote: same commit => idempotent
+#      success (no write); different commit => FAIL LOUDLY (exit 1). Never move,
+#      delete or re-create a tag.
+#   5. Otherwise needs a signing key (SIGN_KEY_FILE). With none it STOPS (exit 3)
+#      and creates nothing. There is no unsigned path and no API-forged tag.
+#   6. Creates `git tag -s` (annotated, ssh-signed), verifies it locally against
+#      the public key, pushes exactly that one ref, then re-reads the remote.
+#
+# EXIT CODES  0 ok/no-op/idempotent  1 refusal (policy)  2 usage/IO  3 missing prerequisite
+#
+# ENVIRONMENT
+#   LOCK            lock path                     (default canon.lock)
+#   REMOTE          git remote name               (default origin)
+#   MAIN_REF        ref that means "main"         (default $REMOTE/main)
+#   REPO            owner/name for GitHub API     (required unless SKIP_API_VERIFY=1 is never set in CI)
+#   GH              gh binary                     (default gh)
+#   SIGN_KEY_FILE   ssh private key file (mode 600) used to sign the tag
+#   SIGN_PUB        ssh public key line that must verify the tag (default: derived from the key)
+#   SIGN_NAME / SIGN_EMAIL   tagger identity
+#   DRY_RUN=1       do every check, create/push nothing
+set -uo pipefail
+
+LOCK="${LOCK:-canon.lock}"
+REMOTE="${REMOTE:-origin}"
+MAIN_REF="${MAIN_REF:-$REMOTE/main}"
+GH="${GH:-gh}"
+DRY_RUN="${DRY_RUN:-0}"
+LOCK_REL="$(basename "$LOCK")"
+
+die()  { echo "ERROR: $*" >&2; exit 1; }
+need() { echo "BLOCKED (owner prerequisite): $*" >&2; exit 3; }
+
+toml_get_stdin() { # section key
+  awk -v want="[$1]" -v key="$2" '
+    /^[[:space:]]*\[/ { cur=$0; gsub(/[[:space:]]/,"",cur); next }
+    cur == want {
+      line=$0; sub(/#.*/,"",line)
+      if (line ~ "^[[:space:]]*"key"[[:space:]]*=") {
+        sub(/^[^=]*=[[:space:]]*/,"",line); gsub(/[[:space:]]*$/,"",line)
+        gsub(/^"|"$/,"",line); v=line
+      }
+    }
+    END { if (v != "") print v }'
+}
+lock_at() { git show "$1:$LOCK_REL" 2>/dev/null; }
+
+[ -f "$LOCK" ] || { echo "ERROR: $LOCK not found" >&2; exit 2; }
+status="$(toml_get_stdin canon status <"$LOCK")"
+if [ "$status" != stable ]; then
+  echo "canon.lock status is '${status:-unset}', not stable: nothing to release."; exit 0
+fi
+version="$(toml_get_stdin canon version <"$LOCK")"
+tag="$(toml_get_stdin canon tag <"$LOCK")"
+src="$(toml_get_stdin canon commit <"$LOCK")"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "canon.version '$version' is not semver"
+[ "$tag" = "canon-v$version" ] || die "tag '$tag' is not canon-v$version"
+[[ "$src" =~ ^[0-9a-f]{40}$ && "$src" != 0000000000000000000000000000000000000000 ]] || die "canon.commit '$src' is not a real 40-hex sha"
+
+git rev-parse --verify -q "$MAIN_REF^{commit}" >/dev/null || die "cannot resolve $MAIN_REF (fetch main first, full history)"
+git cat-file -e "$src^{commit}" 2>/dev/null || die "canon.commit $src is not in this clone"
+git merge-base --is-ancestor "$src" "$MAIN_REF" || die "canon.commit $src is not on $MAIN_REF"
+
+signed() { # sha -> 0 if GitHub says verified
+  local v
+  v="$($GH api "repos/${REPO:?REPO is required}/commits/$1" --jq '.commit.verification.verified' 2>/dev/null)" || return 1
+  [ "$v" = true ]
+}
+signed "$src" || die "canon.commit $src is not a verified-signed commit"
+
+# Publishing commit: walk canon.lock's first-parent history on main, newest first,
+# while the lock is stable under this very tag; the last one walked is the first.
+target=""
+while read -r c; do
+  t="$(lock_at "$c" | toml_get_stdin canon tag)"; s="$(lock_at "$c" | toml_get_stdin canon status)"
+  if [ "$s" = stable ] && [ "$t" = "$tag" ]; then target="$c"; else break; fi
+done < <(git log --first-parent --format=%H "$MAIN_REF" -- "$LOCK_REL")
+[ -n "$target" ] || die "no commit on $MAIN_REF publishes a stable $LOCK_REL for $tag (is the lock merged to main?)"
+git merge-base --is-ancestor "$src" "$target" || die "source $src is not an ancestor of the publishing commit $target"
+signed "$target" || die "publishing commit $target is not a verified-signed commit"
+echo "release $tag: source=$src publishing=$target"
+
+remote_tag="$(git ls-remote --tags "$REMOTE" "refs/tags/$tag" "refs/tags/$tag^{}")" || die "cannot list tags on $REMOTE"
+if [ -n "$remote_tag" ]; then
+  peeled="$(printf '%s\n' "$remote_tag" | awk '/\^\{\}$/{print $1}')"
+  [ -n "$peeled" ] || peeled="$(printf '%s\n' "$remote_tag" | awk '{print $1}')"
+  if [ "$peeled" = "$target" ]; then
+    echo "tag $tag already exists at $target: idempotent no-op."; exit 0
+  fi
+  die "tag $tag already exists at $peeled, expected $target. Refusing to move or recreate a tag."
+fi
+
+[ -n "${SIGN_KEY_FILE:-}" ] && [ -f "$SIGN_KEY_FILE" ] || need "no tag-signing key (SIGN_KEY_FILE). Refusing to create an unsigned or API-forged tag."
+[ "$DRY_RUN" = 1 ] && { echo "DRY_RUN: would sign and push $tag at $target"; exit 0; }
+
+work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
+pub="${SIGN_PUB:-$(ssh-keygen -y -f "$SIGN_KEY_FILE")}"
+printf '%s namespaces="git" %s\n' "${SIGN_EMAIL:-signer}" "$pub" >"$work/allowed"
+git -c user.name="${SIGN_NAME:-canon-release}" -c user.email="${SIGN_EMAIL:-signer}" \
+    -c gpg.format=ssh -c gpg.ssh.program=ssh-keygen -c user.signingkey="$SIGN_KEY_FILE" \
+    tag -s -m "canon $version (stable, released $(toml_get_stdin canon released <"$LOCK"))" "$tag" "$target" || die "git tag -s failed"
+git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$work/allowed" -c gpg.ssh.program=ssh-keygen \
+    tag -v "$tag" >/dev/null 2>&1 || { git tag -d "$tag" >/dev/null; die "tag signature did not verify against the expected public key"; }
+git push "$REMOTE" "refs/tags/$tag:refs/tags/$tag" || die "push of $tag refused (ruleset? token not a bypass actor?)"
+after="$(git ls-remote --tags "$REMOTE" "refs/tags/$tag^{}" | awk '{print $1}')"
+[ "$after" = "$target" ] || die "after push $tag is at '${after:-nothing}', expected $target"
+echo "cut signed tag $tag at $target"
