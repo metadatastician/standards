@@ -14,6 +14,8 @@
 #   MISSING   — the capability is declared but the module is absent.
 # and the always-carried baseline files that are:
 #   MISSING BASELINE — the policy says every repo carries it; this one does not.
+# [permits] rows (permit-only root entries) are validated, never reported as
+# MISSING or VESTIGIAL; a malformed row is a table defect (exit 2).
 #
 # [baseline] had no reader at all until #1227: `grep -c baseline` on this file
 # returned 0, so the table's "Always carried" rows were asserted by no
@@ -740,6 +742,44 @@ is_carrier() {
   done
   return 1
 }
+
+# --- [permits]: permit-only root entries (owner ruling 2026-12-15) ---
+# A permit says what a declared capability MAY carry at the repo root, never
+# what it must carry, so it posts no MISSING and no VESTIGIAL here: that is
+# the whole difference from a [gates] row. This checker owns the table's
+# well-formedness instead; a malformed row is a table defect (exit 2), like an
+# unknown preset. rsr-template-repo's check-root-shape.sh is the reader that
+# acts on a permit.
+_known="$(section capabilities "$GATES" | array_on_key known)"
+_taken="$( { section gates "$GATES" | while IFS= read -r _l; do
+               printf '%s' "$_l" | grep -oE '"[^"]+"' | sed -n 1p | tr -d '"'; echo; done
+             section baseline "$GATES" | array_on_key paths; } | tr '|' '\n' | sed '/^$/d')"
+declare -A _permit_seen=()
+while IFS= read -r _l; do
+  _p="$(printf '%s' "$_l" | sed 's/[[:space:]]#.*//' | grep -oE '"[^"]*"' | sed -n 1p | tr -d '"')"
+  _c="$(printf '%s' "$_l" | sed 's/[[:space:]]#.*//' | grep -oE '"[^"]*"' | sed -n 2p | tr -d '"')"
+  _n="$(printf '%s' "$_l" | sed 's/[[:space:]]#.*//' | grep -oE '"[^"]*"' | wc -l)"
+  if [ "$_n" -ne 2 ] || [ -z "$_p" ] || [ -z "$_c" ]; then
+    echo "ERROR: $GATES [permits]: row is not \"<root entry>\" = \"<capability>\": $_l" >&2; exit 2
+  fi
+  case "$_p" in
+    */*/*|/*|*'|'*|*[\*\?\[]*|.|..|./|../)
+      echo "ERROR: $GATES [permits]: \"$_p\" is not one literal root entry (a name, or name/ for a directory; no alternation, glob or nested path)" >&2; exit 2 ;;
+    */) ;;
+    */*) echo "ERROR: $GATES [permits]: \"$_p\" is not one literal root entry (a name, or name/ for a directory; no alternation, glob or nested path)" >&2; exit 2 ;;
+  esac
+  printf '%s\n' "$_known" | grep -qxF -- "$_c" ||
+    { echo "ERROR: $GATES [permits]: \"$_p\" names unknown capability '$_c' (not in [capabilities].known)" >&2; exit 2; }
+  if printf '%s\n' "$_taken" | grep -qxF -- "$_p"; then
+    echo "ERROR: $GATES [permits]: \"$_p\" is already a [gates] or [baseline] entry; a permit only widens, it never restates a rule" >&2; exit 2
+  fi
+  [ -z "${_permit_seen[$_p]+x}" ] ||
+    { echo "ERROR: $GATES [permits]: \"$_p\" is listed twice" >&2; exit 2; }
+  _permit_seen[$_p]=1
+  if has_cap "$_c" && [ -e "$REPO/${_p%/}" ]; then
+    echo "  permitted at root ($_c): $_p"
+  fi
+done < <(section permits "$GATES")
 
 fail=0
 # A row key may be an alternation ("a|b"); print it readably in a verdict, since

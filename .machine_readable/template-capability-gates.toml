@@ -10,7 +10,7 @@
 # Arrays are kept single-line so the checker can parse them with grep.
 
 [meta]
-version = "0.3.1"
+version = "0.4.0"
 policy = "0-canon/TEMPLATE-APPLICABILITY-POLICY.adoc"
 
 [capabilities]
@@ -20,10 +20,14 @@ policy = "0-canon/TEMPLATE-APPLICABILITY-POLICY.adoc"
 # rules, so host-mandated files are exempt from the usual language gates the
 # way interop-target bindings are.
 known = ["rust", "zig", "agda", "idris2", "haskell", "gleam", "elixir", "affinescript", "julia", "ocaml", "bash", "cli", "library", "ffi", "abi", "api-service", "formal-proofs", "mobile", "web-ui", "docs-site", "published-package", "container", "reproducible-build", "governance-tier", "benchmarks", "plugin", "deno",
-           "canon"]  # "deno": criterion 4.3.1 gates on it; without it here that criterion could never become applicable.
+           "canon",
+           "data-contracts"]  # "deno": criterion 4.3.1 gates on it; without it here that criterion could never become applicable.
 # "canon": the ROLE of hyperpolymath/standards itself (see [canon] below).
 # Without it in `known`, a profile declaring role = "canon" is rejected as an
 # unknown CAPABILITY rather than accepted as an unknown role.
+# "data-contracts": the repo publishes versioned machine-readable contracts as
+# its own product (JSON Schemas, policy and source registries) at the root.
+# It gates nothing; only [permits] names it (owner ruling 2026-12-15).
 
 [baseline]
 # Always carried (gate = empty). Globs/dirs allowed; not capability-gated.
@@ -94,6 +98,33 @@ paths = ["README.adoc", "EXPLAINME.adoc|docs/EXPLAINME.adoc", "LICENSE", "SECURI
 "docs/AFFIRMATION.adoc|AFFIRMATION.adoc" = "governance-tier"
 "docs/GOVERNANCE.adoc|0-canon/GOVERNANCE.adoc|.github/GOVERNANCE.md" = "governance-tier"
 "docs/MAINTAINERS.adoc|MAINTAINERS.adoc|3-practice/MAINTAINERS.adoc" = "governance-tier"
+
+[permits]
+# "root entry" = "capability". PERMIT-ONLY rows (owner ruling 2026-12-15): when
+# the repo declares the capability, the entry MAY sit at the repo root; it is
+# never required and never reported. So a permit can never post MISSING (a
+# single-crate rust repo has no crates/) or VESTIGIAL (a repo that does not
+# declare the capability simply does not get the permission).
+#
+# Why a section and not more [gates] rows: a [gates] row means "carried iff
+# declared", both directions. A generic directory name such as crates/ or
+# src/ is a legitimate layout for a declared capability without being the
+# only layout, and as a gate it either fails every repo that uses the other
+# layout (MISSING) or every repo of another language that uses the same name
+# (VESTIGIAL: measured, a `crates/|src/` rust row flags src/ on the spine and
+# on every julia library). [gates] says what a capability MUST carry; this
+# section says what it MAY carry at the root.
+#
+# Readers: rsr-template-repo scripts/check-root-shape.sh (admits the entry in
+# the derived root allowlist). check-rsr-profile.sh only validates the rows:
+# one literal root entry per row (a name, or a name/ for a directory; no
+# alternation, glob or nested path), a known capability, and no entry that a
+# [gates] or [baseline] row already names.
+"crates/" = "rust"            # cargo workspace members (crates/<name>/Cargo.toml)
+"adapters/" = "zig"           # Zig adapter/gateway packages (adapters/<name>/src/*.zig)
+"schemas/" = "data-contracts"
+"policies/" = "data-contracts"
+"sources/" = "data-contracts"
 
 [carrier]
 # Paths a SPINE (template) repo may carry WITHOUT declaring the gating
