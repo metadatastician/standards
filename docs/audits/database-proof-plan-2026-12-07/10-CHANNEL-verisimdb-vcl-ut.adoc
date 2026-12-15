@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath)
+= Channel 1: verisimdb and vcl-ut
+:revdate: 2026-12-07
+
+Register entries: `VS-*`, `VU-*`, shared `SH-1`, `SH-2`, `SH-3`.
+
+== Goal, should and is
+
+Should:: A record held in eight modalities stays mutually consistent. Disagreement is detected, repair converges and does not depend on arrival order, and no write runs without a certified VCL level.
+Is:: The repair model is proved in Coq (`Recovery.v`, `Octad.v`). "Agree" is never defined, so drift is a number with no meaning. The level gate does not cover mutations (read: `vcl_executor.ex:794-799`).
+
+== The case to make
+
+. *Convergence* (VS-R): fill-and-resolve reaches a conflict-free fixpoint in at most 9 rounds, independent of fragment order, and never overwrites an observed value. This is the headline. It exists; it needs an Agda source and a link to the Rust.
+. *Agreement* (VS-G1, VS-DRIFT): drift is 0 exactly when modalities agree, and absence is not agreement.
+. *Level meaning* (VU-EVAL): a statement certified at level n cannot exhibit the failure level n names, against an evaluation semantics.
+. *Gate coverage* (VS-P0-1): every write passes the gate.
+. *Durability* (VS-WAL restated): recovery from any crash point yields the committed prefix.
+
+== Listed needs, challenged
+
+[cols="1,3,1",options="header"]
+|===
+|Listed |Finding |Verdict
+
+|WAL replay idempotent |Tested: a replay that deletes every touched entity passes all WAL theorems. |Restate as crash recovery
+|Planner Q1-lite |Tested: a no-op optimiser and a reversing optimiser satisfy it. |Add sortedness
+|Planner Q1-full |Tested: its axiom is false once a node can carry a row limit. Rust `PlanNode` has `early_limit`. |Restate per operator
+|Drift D1, D2 |D2 restates its own axiom (read). |Restate
+|Provenance P2-P4 |Linking is real (mutants killed). No tamper-evidence theorem. |Add one
+|`checkLevel2..10Sound` |Tested: a string-literal detector blind to string literals keeps every proof green. |Restate with independent predicates
+|`VCL.v` progress and preservation |Toy language, unconnected. |Drop
+|Epistemic S5 (L10) |Stub; parser stops at L6. |Defer
+|Transaction C2 |Sound, three-state enum. |Keep, then replace
+|===
+
+== Engineering implications
+
+* Fix the mutation gate and sign certificates with a key before any proof work.
+* Write the missing documents: agreement relation, isolation and consistency statement, recovery specification.
+* Choose one VCL grammar and one conformance corpus for three parsers.
+* The runtime never calls Idris. Either generate the Rust deciders, or fuzz them against Idris (E4).
+* Run the Coq build on every change, with a pinned prover.
+
+== Route
+
+. Agda: recovery and octad statements; agreement relation; log theory (SH-3); planner with concrete operators (SH-2); level order and evaluation semantics.
+. Cubical candidate: octad identity up to normalisation.
+. Rocq: existing Coq files become the Rocq leg once statements are reconciled. Lean: new.
+. Idris2: wire round-trip for all statements, ABI layout, independent level predicates.
+. Creusot with Pearlite, and Verus: resolve kernel, planner comparator (total order, no NaN), WAL replay, provenance append, the Rust level gate.
+. TLA+ (policy exception, reported as tested-only): isolation and interleavings.
+
+== Application
+
+squeakwell `docs/ROUTE-PLAN.adoc` G1-G8 should be adopted as verisimdb's requirements. squeakwell itself calls routes that do not exist.

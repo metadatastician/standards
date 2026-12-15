@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath)
+= Database proof plan, 2026-12-07
+
+A dated audit and plan for the proofs of four database and query-language
+pairs: verisimdb with vcl-ut, lithoglyph with gnpl, quandledb with krl, and
+vocarium with hermeneia (with trope-checker). It is a proposal. It changes no
+proof status in any repository, and nothing in it is a receipt: the provers
+were installed by download in a cloud session, not from Guix.
+
+[cols="2,3",options="header"]
+|===
+|File |Content
+
+|`00-OVERALL-PLAN.adoc` |What was tested and what was only read; the four products at Marr's three levels; the standardisation route; phases; experiments; owner rulings.
+|`10-` to `40-CHANNEL-*.adoc` |One plan per pair.
+|`50-DATABASE-DOCUMENT-SET.adoc` |Which of the documents a database needs each repository has.
+|`register.jsonl` |74 obligations, one JSON record per line, keys sorted.
+|`experiments/` |Three checked Agda experiments and `RESULTS.adoc`.
+|===
+
+The file under `experiments/E3-dihedral-mod-n/cubical/` uses full `--cubical`.
+It is trial evidence only. It does not count under `PROOF-POLICY.adoc` §2.1
+until the separately reviewed proof profile for quandledb exists.

@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath)
+= Channel 4: vocarium and hermeneia, with trope-checker
+:revdate: 2026-12-07
+
+Register entries: `TR-*`, `VO-*`, `HE-*`, `TS-0`, shared `SH-1`, `SH-3`.
+
+== Goal, should and is
+
+Should:: Given a lineage of lossy steps, decide whether what survives of a fact is sufficient for a declared use, name the step that broke it, and never let a deceptive step be repaired downstream.
+Is:: The grade algebra is proved in Agda, Rocq and Lean. No theorem covers the checker. The shipped Rust checker accepts wrongly on overflow (tested). vocarium and hermeneia have no proofs and do not connect.
+
+== The case to make
+
+. *Checker correctness* (TR-CHK): the verdict is Sufficient exactly when the floor is below the accumulated grade, and the accumulated grade is the meet over all paths. Needs meet as greatest lower bound and distribution of composition over meet.
+. *Port agreement* (TR-PORT): the Rust binary gives the Idris answer on every document.
+. *History completeness* (HE-H1): the emitted graph contains every edge into the judged output.
+. *One meaning of invoke* (TR-X1).
+
+== Listed needs, challenged
+
+[cols="1,3,1",options="header"]
+|===
+|Listed |Finding |Verdict
+
+|Grade laws L1-L6 |Real, in three provers (not rebuilt here). |Keep
+|`verdictSound` |Transitivity under another name (read). |Replace with TR-CHK
+|vocarium and hermeneia proof needs |Template stubs. |Drop; replace with VO-V, HE-H1, HE-H2
+|Creusot contracts |Cover the algebra only; decoder, `acc` and `check` are compiled out. |Extend
+|===
+
+== Defects
+
+[cols="1,3,1",options="header"]
+|===
+|Id |Defect |Evidence
+
+|TR-P0-1 |Losses of 9223372036854775807 then 1 against floor 5 give `p-sufficient`. |Tested
+|HE-H1 |A derived subject is emitted as a root, so it is judged with less loss than it has. |Read
+|HE-H2 |2^32 decodes to 0; floor merge demand is never parsed; absent coordinates default to the best value. |Read
+|VO-MEM |Input buffer freed while the store lives. |Read
+|VO-V (V4) |Self-loops and wrong fuse arity are accepted. |Read
+|===
+
+All five err towards accepting. A task card for TR-P0-1 is already queued.
+
+== Engineering implications
+
+* Fix the five defects before proof work.
+* One record format and one adapter between the store and the language.
+* Idris and Rust decoders disagree on profile checks, effect strings and fuses of three or more inputs. Settle by differential fuzz (E4).
+* Decide whether the fidelity carrier is the MinMax algebra in `resource-algebra` (TR-RA, E1).
+* Decide what trope-safety is for. It is an unrendered template.
+
+== Route
+
+. Agda: meet and distributivity; path semantics; checker correctness.
+. Cubical candidate: grades up to the A3 normalisation.
+. Rocq and Lean: extend the existing bridge; compare literals across all three.
+. Idris2: decoder totality; schema and decoder agreement; the IR contract vocarium must meet.
+. Creusot with Pearlite, and Verus: `acc`, `check`, `validate_graph`, decoder, hermeneia codec.
+. Zig: no mapped verifier. Record the exception; test.
+
+This channel is nearest to PWG-2ii and is the natural pilot for receipts.

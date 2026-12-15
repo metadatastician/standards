@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath)
+= Channel 3: quandledb and krl
+:revdate: 2026-12-07
+
+Register entries: `QD-*`, `KR-*`, shared `SH-2`.
+
+Nothing in this channel's Julia code was executed here.
+
+== Goal, should and is
+
+Should:: A query engine for knots whose equivalence answers are graded: proved equal, proved different, or unresolved, each with evidence.
+Is:: The whitepaper claims "if and only if". The mathematics does not allow it: the fundamental quandle is complete only up to mirror with reversal, and isomorphism of presentations is undecidable in general. The service indexes colouring counts. No rewrite engine exists. krl has two grammars and no evaluator.
+
+== The case to make
+
+. *Extraction* (QD-X1): the presentation computed from a diagram is Joyce's fundamental quandle, with orientation and sign.
+. *Invariance* (QD-M2): each indexed value is unchanged by R1, R2, R3.
+. *Index soundness* (QD-IDX): an equal strong key is never reported as proof of equality beyond what it shows.
+. *Honest incompleteness* (QD-G1): unresolved is not unequal.
+
+== Listed needs, challenged
+
+[cols="1,3,1",options="header"]
+|===
+|Listed |Finding |Verdict
+
+|Dihedral quandle axioms |Tested: checks under canonical flags. Over Z, not Z/p. |Keep; extend to Z/p
+|E-graph confluence and determinism |Tested: the TLA+ model passes, but it models union of a fixed set. No e-graph in code. |Defer
+|krl port arity, generator index |Tested: check. `lower-preserves-arity` is `refl`; the lowering exists nowhere. |Defer until the grammar is chosen
+|KR-5 ABI |Template stubs binding `rsr_*` while Zig exports `krl_*`. |Drop
+|Reidemeister invariance of `quandle_key` |The key includes generator and relation counts, which depend on the diagram (read). |Restate
+|===
+
+== Engineering implications
+
+* Rewrite the goal in the whitepaper and README.
+* Choose one KRL grammar.
+* Test pushdown with `take n | filter p`, the g=0 colouring case, and the silent fallback at `serve.jl:206` (E5).
+* Decide whether an e-graph will be built. If not, remove the claims.
+* Missing documents: invariant catalogue with what each one can and cannot distinguish.
+
+== Route
+
+. Agda: quandle axioms on Z/p; extraction; invariance; colouring count formula.
+. Cubical: this is the strongest candidate of the four channels. A knot is a diagram up to moves; an invariant is a function that respects the quotient. Experiment E3 tries the smallest case.
+. Rocq and Lean: new legs for the dihedral proof first.
+. Julia: no mapped verifier. Record the exception; test against the Agda definitions.
