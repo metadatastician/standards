@@ -470,6 +470,19 @@ assert "a duplicated permit is refused" 2 "listed twice" \
   env RSR_GATES="$(table_with t7 '"crates/" = "rust"')" bash "$CHECK" "$(repo pt7)"
 assert "a malformed permit row is refused" 2 "is not \"<root entry>\"" \
   env RSR_GATES="$(table_with t8 '"crates2/"')" bash "$CHECK" "$(repo pt8)"
+# Two quoted strings are not enough: the whole row must be one TOML string
+# assignment, so a row a TOML reader would reject or read differently is a
+# table defect here too (Codex review on standards#1822).
+assert "a permit row with no '=' is refused" 2 "is not \"<root entry>\"" \
+  env RSR_GATES="$(table_with t9 '"vendor/" "rust"')" bash "$CHECK" "$(repo pt9)"
+assert "a permit whose value is an array is refused" 2 "is not \"<root entry>\"" \
+  env RSR_GATES="$(table_with t10 '"vendor/" = ["rust"]')" bash "$CHECK" "$(repo pt10)"
+assert "a permit row with trailing junk is refused" 2 "is not \"<root entry>\"" \
+  env RSR_GATES="$(table_with t11 '"vendor/" = "rust" "zig"')" bash "$CHECK" "$(repo pt11)"
+assert "a permit with an empty entry is refused" 2 "is not \"<root entry>\"" \
+  env RSR_GATES="$(table_with t12 '"" = "rust"')" bash "$CHECK" "$(repo pt12)"
+assert "a well-formed permit with a trailing comment is accepted" 0 "rsr-profile check: OK" \
+  env RSR_GATES="$(table_with t13 '"vendor/" = "rust"   # a "quoted" note')" bash "$CHECK" "$(repo pt13)"
 
 echo "=== setup errors ==="
 assert "no profile → 2" 2 "no profile at" bash "$CHECK" "$WORK/does-not-exist"

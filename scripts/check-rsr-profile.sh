@@ -755,13 +755,17 @@ _taken="$( { section gates "$GATES" | while IFS= read -r _l; do
                printf '%s' "$_l" | grep -oE '"[^"]+"' | sed -n 1p | tr -d '"'; echo; done
              section baseline "$GATES" | array_on_key paths; } | tr '|' '\n' | sed '/^$/d')"
 declare -A _permit_seen=()
+# The whole row must be one TOML string assignment, optionally followed by a
+# comment. Counting quoted strings is not enough: `"x/" "rust"` and
+# `"x/" = ["rust"]` each hold two, and a TOML reader rejects or reads them
+# differently.
+_permit_re='^[[:space:]]*"([^"]+)"[[:space:]]*=[[:space:]]*"([^"]+)"[[:space:]]*(#.*)?$'
 while IFS= read -r _l; do
-  _p="$(printf '%s' "$_l" | sed 's/[[:space:]]#.*//' | grep -oE '"[^"]*"' | sed -n 1p | tr -d '"')"
-  _c="$(printf '%s' "$_l" | sed 's/[[:space:]]#.*//' | grep -oE '"[^"]*"' | sed -n 2p | tr -d '"')"
-  _n="$(printf '%s' "$_l" | sed 's/[[:space:]]#.*//' | grep -oE '"[^"]*"' | wc -l)"
-  if [ "$_n" -ne 2 ] || [ -z "$_p" ] || [ -z "$_c" ]; then
+  if ! [[ $_l =~ $_permit_re ]]; then
     echo "ERROR: $GATES [permits]: row is not \"<root entry>\" = \"<capability>\": $_l" >&2; exit 2
   fi
+  _p="${BASH_REMATCH[1]}"
+  _c="${BASH_REMATCH[2]}"
   case "$_p" in
     */*/*|/*|*'|'*|*[\*\?\[]*|.|..|./|../)
       echo "ERROR: $GATES [permits]: \"$_p\" is not one literal root entry (a name, or name/ for a directory; no alternation, glob or nested path)" >&2; exit 2 ;;
