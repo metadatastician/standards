@@ -67,6 +67,7 @@
   ],
   "owner_rulings": {
     "2026-11-18": "Auto-merge off estate-wide: allow_auto_merge=false. scripts/apply-settings-canon.sh disarms auto-merge already armed on open PRs before switching the setting off. Supersedes the arming rule in docs/DEPENDABOT-POLICY.adoc section 1 until that policy is revised.",
-    "2026-12-15": "O8 ruled (a): squash-only plus linear history (allow_merge_commit and allow_rebase_merge false), with merge commits kept per D216 where the default branch has local merge commits. The layered applier (--class-map) reads linear_history_ready (class map, then the live property): false adds config/settings/overlays/area/merge-history.json (allow_merge_commit true); unknown holds allow_merge_commit. rulesets/base.json allowed_merge_methods follows the same property."
+    "2026-12-15": "O8 ruled (a): squash-only plus linear history (allow_merge_commit and allow_rebase_merge false), with merge commits kept per D216 where the default branch has local merge commits. The layered applier (--class-map) reads linear_history_ready (class map, then the live property): false adds config/settings/overlays/area/merge-history.json (allow_merge_commit true); unknown holds allow_merge_commit. rulesets/base.json allowed_merge_methods follows the same property.",
+    "2026-12-15 nexia-list": "linear_history_ready = true for hyperpolymath/nexia-list (owner ruling, relayed by the hub): squash-only from now on, the existing merge commits stay in history. Recorded in config/settings/properties/linear-history-ready.json, so the canary converges allow_merge_commit=false."
   }
 }

@@ -42,7 +42,7 @@
       "value_type": "true_false",
       "required": false,
       "values_editable_by": "org_actors",
-      "description": "true when the default branch has no local merge commits (D216). Targets Require-Linear-History. Coupled to open owner decision O8."
+      "description": "true: squash-only and linear history from now on (O8, ruled 2026-12-15); existing merge commits stay in history. false: merge commits stay on (D216). Set per repository in config/settings/properties/linear-history-ready.json, each entry citing its ruling; sync-class-properties.sh carries it into the class map and this property. Targets Require-Linear-History."
     }
   ]
 }

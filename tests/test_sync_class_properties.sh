@@ -82,6 +82,8 @@ cat > "$tmp/owners.json" <<'EOF'
 EOF
 printf '%s\n' "# canary" "orgx/proofy" > "$tmp/canary.txt"
 : > "$tmp/gcrypt.txt"
+echo '{"repos": {}}' > "$tmp/lhr-none.json"
+export LHR_CFG="$tmp/lhr-none.json"
 export OWNERS_CFG="$tmp/owners.json" CANARY="$tmp/canary.txt" GCRYPT="$tmp/gcrypt.txt" KILL_FILE="$tmp/KILL"
 
 run() { set +e; bash "$script" --seed "${SEED:-$seed}" "$@" > "$tmp/out" 2> "$tmp/err"; rc=$?; set -e; }
@@ -165,5 +167,29 @@ run --emit-map "$tmp/map2.json" --map-only
 [ "$rc" -eq 0 ] && [ ! -s "$tmp/gh.log" ] && cmp -s "$tmp/map.json" "$tmp/map2.json" \
   && pass "--map-only: same map, no GitHub call" || bad "--map-only rc=$rc calls=$(wc -l < "$tmp/gh.log")"
 run --map-only --apply; [ "$rc" -eq 2 ] && pass "--map-only with --apply refused" || bad "--map-only --apply accepted ($rc)"
+
+echo "8. linear_history_ready (O8): ruled repos only, both arms"
+cat > "$tmp/lhr.json" <<'J'
+{"repos": {"orgx/game": {"value": false, "ruling": "test: merge commits stay"},
+           "me/userrepo": {"value": true, "ruling": "test: squash-only from now on"}}}
+J
+reset; LHR_CFG="$tmp/lhr.json" run --emit-map "$tmp/lmap.json"
+[ "$rc" -eq 0 ] && pass "exit 0 with rulings" || bad "exit $rc: $(cat "$tmp/err")"
+[ "$(jq -c '[.repos["me/userrepo"].linear_history_ready, .repos["orgx/game"].linear_history_ready, (.repos["orgx/proofy"] | has("linear_history_ready"))]' "$tmp/lmap.json")" = '[true,false,false]' ] \
+  && pass "map carries ruled values (user arm too); unruled repos have none" || bad "map lhr wrong: $(jq -c '.repos | map_values(.linear_history_ready)' "$tmp/lmap.json")"
+grep -q $'^DRIFT\torgx/game\tlinear_history_ready\tfalse\tUNSET' "$tmp/out" && pass "org property DRIFT for a ruled repo" || bad "no lhr DRIFT for game"
+grep -q $'\torgx/proofy\tlinear_history_ready' "$tmp/out" && bad "unruled repo got an lhr row" || pass "unruled repo left as is"
+reset; LHR_CFG="$tmp/lhr.json" run --apply
+[ "$(jq -r '.props[] | select(.property_name=="linear_history_ready") | .value' "$tmp/state/orgx__game.json")" = false ] \
+  && pass "apply writes the ruled value" || bad "lhr not written: $(jq -c .props "$tmp/state/orgx__game.json")"
+: > "$tmp/gh.log"; LHR_CFG="$tmp/lhr.json" run --apply
+grep -q PATCH "$tmp/gh.log" && bad "second run rewrote lhr" || pass "lhr idempotent"
+for bodyname in 'nonbool|{"repos": {"orgx/game": {"value": "yes", "ruling": "x"}}}' \
+                'noruling|{"repos": {"orgx/game": {"value": true}}}' \
+                'unknown|{"repos": {"orgx/nowhere": {"value": true, "ruling": "x"}}}'; do
+  n="${bodyname%%|*}"; printf '%s\n' "${bodyname#*|}" > "$tmp/lhr-$n.json"
+  reset; rm -f "$tmp/lmap-$n.json"; LHR_CFG="$tmp/lhr-$n.json" run --emit-map "$tmp/lmap-$n.json" --map-only
+  [ "$rc" -eq 2 ] && [ ! -e "$tmp/lmap-$n.json" ] && pass "lhr $n refused before any map" || bad "lhr $n accepted: rc=$rc"
+done
 
 [ "$fail" -eq 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }

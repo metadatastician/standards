@@ -11,7 +11,8 @@
 #
 # WHAT IT PRODUCES
 #   --emit-map FILE   the class map the applier reads for every owner:
-#                     {"repos": {"owner/name": {"class", "areas", "chora_id", "ring"}}}
+#                     {"repos": {"owner/name": {"class", "areas", "chora_id", "ring",
+#                                                 "linear_history_ready" (only where ruled)}}}
 #   stdout            TSV rows for the native arm (organisations):
 #                     STATE <TAB> repo <TAB> property <TAB> expected <TAB> actual
 #                       DRIFT     property differs (written with --apply)
@@ -51,6 +52,7 @@ SCHEMA="${SCHEMA:-$ROOT/config/settings/properties/schema.json}"
 OWNERS_CFG="${OWNERS_CFG:-$ROOT/config/settings/properties/owners.json}"
 CANARY="${CANARY:-$ROOT/config/settings/canary.txt}"
 GCRYPT="${GCRYPT:-$ROOT/config/rulesets/gcrypt-vault-class.txt}"
+LHR_CFG="${LHR_CFG:-$ROOT/config/settings/properties/linear-history-ready.json}"
 KILL_FILE="${KILL_FILE:-$ROOT/config/settings/APPLY-KILL}"
 DEED_LINT="${DEED_LINT:-$ROOT/1-formats/deed/tools/deed_lint.js}"
 BUN="${BUN:-bun}"
@@ -72,7 +74,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$SEED" ] && [ -f "$SEED" ] || die "--seed needs the registry seed (verisim/seed/chora-registry_praxis.deed)"
 command -v jq >/dev/null || die "jq not found"
-for f in "$SCHEMA" "$OWNERS_CFG" "$CANARY" "$GCRYPT"; do [ -f "$f" ] || die "missing: $f"; done
+for f in "$SCHEMA" "$OWNERS_CFG" "$CANARY" "$GCRYPT" "$LHR_CFG"; do [ -f "$f" ] || die "missing: $f"; done
 
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 
@@ -82,10 +84,16 @@ WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 ALLOWED_CLASSES="$(jq -c '.properties[] | select(.property_name=="estate_class") | .allowed_values' "$SCHEMA")"
 canary_list="$(grep -v '^[[:space:]]*\(#\|$\)' "$CANARY" | jq -R . | jq -sc .)"
 gcrypt_list="$(grep -v '^[[:space:]]*\(#\|$\)' "$GCRYPT" | jq -R . | jq -sc .)"
+# linear_history_ready (O8): each entry a boolean with the ruling that set it.
+jq -e '(.repos | type == "object")
+       and all(.repos[]; (.value | type) == "boolean"
+                         and ((.ruling // "") | type == "string" and length > 0))' "$LHR_CFG" >/dev/null 2>&1 \
+  || die "$LHR_CFG: every repos entry needs a boolean value and a ruling"
+lhr_map="$(jq -c '.repos | map_values(.value)' "$LHR_CFG")" || die "could not read $LHR_CFG"
 
 # ── Read the seed into a flat list ────────────────────────────────────────
 # AST: ["clause", name, [members…]]; a field is ["field", name, [type, value]].
-jq -c --argjson canary "$canary_list" --argjson gcrypt "$gcrypt_list" '
+jq -c --argjson canary "$canary_list" --argjson gcrypt "$gcrypt_list" --argjson lhr "$lhr_map" '
   def fields: map(select(.[0]=="field") | {(.[1]): .[2][1]}) | add // {};
   def clauses($n): map(select(.[0]=="clause" and .[1]==$n) | .[2]);
   (.items | clauses("scheme") | map(fields) | map(select(.id=="settings-class"))) as $sc
@@ -100,7 +108,8 @@ jq -c --argjson canary "$canary_list" --argjson gcrypt "$gcrypt_list" '
                  classes: [$p[] | select(.scheme=="settings-class") | .category],
                  areas: ([ (if any($p[]; .scheme=="clade-12" and .category=="fv") then "proof" else empty end),
                            (if ($gcrypt | index($full)) then "gcrypt-vault" else empty end) ]),
-                 ring: (if ($canary | index($full)) then "canary" else "all" end)} ] }
+                 ring: (if ($canary | index($full)) then "canary" else "all" end),
+                 lhr: ($lhr[$full])} ] }
 ' "$WORK/seed.json" > "$WORK/flat.json" || die "could not read the seed AST"
 
 # ── Validate the scheme (strict, single, known categories) ────────────────
@@ -119,13 +128,17 @@ multi="$(jq -r '.repos[] | select((.classes | length) > 1) | .repo' "$WORK/flat.
 undeclared="$(jq -r '. as $d | .repos[] | select((.classes | length) == 1) | .classes[0] as $c | select(($d.categories | index($c)) == null) | .repo' "$WORK/flat.json")" \
   || die "could not check settings-class placements"
 [ -z "$undeclared" ] || die "placement in a settings-class category the scheme does not declare: $(tr '\n' ' ' <<<"$undeclared")"
+stray_lhr="$(jq -r --argjson l "$lhr_map" '[.repos[].repo] as $have | $l | keys[] | . as $k | select(any($have[]; . == $k) | not)' "$WORK/flat.json")" \
+  || die "could not check $LHR_CFG against the registry"
+[ -z "$stray_lhr" ] || die "linear_history_ready names a repository the registry does not hold: $(tr '\n' ' ' <<<"$stray_lhr")"
 
 # ── The class map (every owner) ───────────────────────────────────────────
 if [ -n "$MAP" ]; then
   jq --arg seed "$SEED" --arg sha "$(sha256sum "$SEED" | cut -d' ' -f1)" '
     {version: 1, generated_from: {seed: $seed, sha256: $sha},
      repos: (.repos | map(select((.repo | split("/")[1]) != "007"))
-             | map({key: .repo, value: {class: (.classes[0] // null), areas, chora_id, ring}}) | from_entries)}
+             | map({key: .repo, value: ({class: (.classes[0] // null), areas, chora_id, ring}
+                                         + (if .lhr == null then {} else {linear_history_ready: .lhr} end))}) | from_entries)}
   ' "$WORK/flat.json" > "$MAP" || die "could not write $MAP"
 fi
 
@@ -193,6 +206,13 @@ for o in "${owner_list[@]}"; do
         jq -nc --arg o "$o" --arg r "$name" --arg p "$prop" --arg v "$v" '{owner:$o, repo:$r, property:$p, value:$v}' >> "$PLAN"
       fi
     done
+    # linear_history_ready: only where config/settings/properties/
+    # linear-history-ready.json rules it; an unruled repository is left as is.
+    v="$(jq -r '.lhr | if . == null then "" else tostring end' <<<"$rec")"
+    if [ -n "$v" ] && [ "$(cur linear_history_ready)" != "$v" ]; then
+      row DRIFT "$r" linear_history_ready "$v" "$(cur linear_history_ready)"
+      jq -nc --arg o "$o" --arg r "$name" --arg v "$v" '{owner:$o, repo:$r, property:"linear_history_ready", value:$v}' >> "$PLAN"
+    fi
   done < <(jq -c --arg o "$o" '.repos[] | select(.repo | startswith($o + "/"))' "$WORK/flat.json")
 done
 

@@ -32,6 +32,16 @@ repository admin cannot declassify their own repository. None is `required` and
 none has a default: an unclassified repository stays visibly unclassified and
 the applier holds it, instead of a default silently putting it in a class.
 
+`linear_history_ready` (O8) does not come from the registry. Each value is
+recorded, with the ruling that set it, in
+`config/settings/properties/linear-history-ready.json`, for example
+`hyperpolymath/nexia-list: true` (owner ruling 2026-12-15: squash-only from now
+on, existing merge commits stay in history). `sync-class-properties.sh` carries
+it into the class map, which serves both arms, and into this property for
+organisations. An entry without a boolean value and a ruling, or naming a
+repository the registry does not hold, is refused. An unlisted repository is
+unknown, and the applier holds `allow_merge_commit` for it.
+
 The three properties already defined on `metadatastician` (`active`,
 `deploys_to_production`, `open_source`; measured on `standards` 2026-12-15)
 are kept and never redefined.
@@ -145,6 +155,9 @@ start by accident.
   idempotence; both kill switches; owner-type mismatch; non-strict scheme, two
   placements, undeclared category and a seed failing `deed_lint` all refused.
   Mutants on the 007 skip and the kill switch were run and killed.
+  `linear_history_ready`: ruled values reach the map (both arms) and the org
+  property, unruled repositories are left alone, and a non-boolean value, a
+  missing ruling or an unknown repository is refused (two mutants killed).
 * `tests/test_plan_org_rulesets.sh`: exclusions; no narrowing of an existing
   ruleset (mutant killed); live bypass held; bypassable canon refused; user
   account refused; `gate-change-approved` refused; no `gh` call.
