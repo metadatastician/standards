@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# sync-class-properties.sh -- carry each repository's settings class from
+# chora-registry to the places that act on it.
+#
+# ONE SOURCE OF TRUTH
+#   Class comes only from the registry seed, as placements in the strict,
+#   single-membership scheme `settings-class` (docs/settings/BASELINE-REVIEW.adoc
+#   section 2, O-13). The rollout ring comes only from config/settings/canary.txt.
+#   This script copies; it never decides a class.
+#
+# WHAT IT PRODUCES
+#   --emit-map FILE   the class map the applier reads for every owner:
+#                     {"repos": {"owner/name": {"class", "areas", "chora_id", "ring"}}}
+#   stdout            TSV rows for the native arm (organisations):
+#                     STATE <TAB> repo <TAB> property <TAB> expected <TAB> actual
+#                       DRIFT     property differs (written with --apply)
+#                       UNCLASSIFIED  no settings-class placement in the registry
+#                       SKIP      never touched (007, out-of-scope)
+#                       FIXED / FAIL  results of --apply
+#   The user account (per-repo arm) has no custom properties; its repositories
+#   appear only in the map.
+#
+# FAIL CLOSED
+#   * the seed must pass deed_lint --ast-json, or exit 2;
+#   * a settings-class scheme that is not strict and single, a category that is
+#     not an allowed value of estate_class, or a repository with two
+#     settings-class placements: exit 2, nothing written;
+#   * an owner whose live owner.type disagrees with config/settings/properties/
+#     owners.json: exit 2 before any write;
+#   * a property read that fails: exit 2 before any write.
+#
+# NEVER
+#   reads or writes 007 or an out-of-scope repository; writes a property not in
+#   config/settings/properties/schema.json; deletes a property or a value.
+#
+# KILL SWITCH
+#   config/settings/APPLY-KILL present, or SETTINGS_APPLY_KILL=1: --apply is
+#   refused (exit 0 with a KILLED row); the report still runs.
+#
+# USAGE
+#   scripts/sync-class-properties.sh --seed PATH [--emit-map FILE] [--owners a,b] [--apply]
+#
+# EXIT  0 report printed or every write read back; 1 a write failed; 2 refused.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$HERE/.."
+SCHEMA="${SCHEMA:-$ROOT/config/settings/properties/schema.json}"
+OWNERS_CFG="${OWNERS_CFG:-$ROOT/config/settings/properties/owners.json}"
+CANARY="${CANARY:-$ROOT/config/settings/canary.txt}"
+GCRYPT="${GCRYPT:-$ROOT/config/rulesets/gcrypt-vault-class.txt}"
+KILL_FILE="${KILL_FILE:-$ROOT/config/settings/APPLY-KILL}"
+DEED_LINT="${DEED_LINT:-$ROOT/1-formats/deed/tools/deed_lint.js}"
+BUN="${BUN:-bun}"
+WRITE_PAUSE="${WRITE_PAUSE:-1}"
+
+die() { echo "sync-class-properties: $*" >&2; exit 2; }
+
+SEED="" MAP="" OWNERS="" APPLY=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --seed) SEED="${2:-}"; shift 2 ;;
+    --emit-map) MAP="${2:-}"; shift 2 ;;
+    --owners) OWNERS="${2:-}"; shift 2 ;;
+    --apply) APPLY=1; shift ;;
+    -h|--help) sed -n '3,/^set -uo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+    *) die "unknown argument: $1" ;;
+  esac
+done
+[ -n "$SEED" ] && [ -f "$SEED" ] || die "--seed needs the registry seed (verisim/seed/chora-registry_praxis.deed)"
+command -v jq >/dev/null || die "jq not found"
+for f in "$SCHEMA" "$OWNERS_CFG" "$CANARY" "$GCRYPT"; do [ -f "$f" ] || die "missing: $f"; done
+
+WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+
+"$BUN" "$DEED_LINT" --ast-json "$SEED" > "$WORK/seed.json" 2>"$WORK/lint.err" \
+  || die "seed fails deed_lint: $(head -3 "$WORK/lint.err" | tr '\n' ' ')"
+
+ALLOWED_CLASSES="$(jq -c '.properties[] | select(.property_name=="estate_class") | .allowed_values' "$SCHEMA")"
+canary_list="$(grep -v '^[[:space:]]*\(#\|$\)' "$CANARY" | jq -R . | jq -sc .)"
+gcrypt_list="$(grep -v '^[[:space:]]*\(#\|$\)' "$GCRYPT" | jq -R . | jq -sc .)"
+
+# ── Read the seed into a flat list ────────────────────────────────────────
+# AST: ["clause", name, [members…]]; a field is ["field", name, [type, value]].
+jq -c --argjson canary "$canary_list" --argjson gcrypt "$gcrypt_list" '
+  def fields: map(select(.[0]=="field") | {(.[1]): .[2][1]}) | add // {};
+  def clauses($n): map(select(.[0]=="clause" and .[1]==$n) | .[2]);
+  (.items | clauses("scheme") | map(fields) | map(select(.id=="settings-class"))) as $sc
+  | {scheme: ($sc[0] // null),
+     categories: (.items | clauses("scheme") | map(select(fields.id=="settings-class")) | .[0] // []
+                  | clauses("category") | map(fields.id)),
+     repos: [ .items | clauses("repo")[] as $r
+              | ($r | fields) as $f
+              | ($r | clauses("placement") | map(fields)) as $p
+              | ($f.owner + "/" + $f.name) as $full
+              | {repo: $full, chora_id: $f.uuid,
+                 classes: [$p[] | select(.scheme=="settings-class") | .category],
+                 areas: ([ (if any($p[]; .scheme=="clade-12" and .category=="fv") then "proof" else empty end),
+                           (if ($gcrypt | index($full)) then "gcrypt-vault" else empty end) ]),
+                 ring: (if ($canary | index($full)) then "canary" else "all" end)} ] }
+' "$WORK/seed.json" > "$WORK/flat.json" || die "could not read the seed AST"
+
+# ── Validate the scheme (strict, single, known categories) ────────────────
+if [ "$(jq '.scheme != null' "$WORK/flat.json")" = true ]; then
+  [ "$(jq -r '.scheme.kind' "$WORK/flat.json")" = strict ] || die "scheme settings-class must be :kind strict"
+  [ "$(jq -r '.scheme.membership' "$WORK/flat.json")" = single ] || die "scheme settings-class must be :membership single"
+  bad="$(jq -r --argjson a "$ALLOWED_CLASSES" '.categories[] | select(($a | index(.)) == null)' "$WORK/flat.json")"
+  [ -z "$bad" ] || die "settings-class category not an allowed estate_class value: $bad"
+fi
+multi="$(jq -r '.repos[] | select((.classes | length) > 1) | .repo' "$WORK/flat.json")"
+[ -z "$multi" ] || die "repository with more than one settings-class placement (strict single): $(tr '\n' ' ' <<<"$multi")"
+undeclared="$(jq -r '. as $d | .repos[] | select((.classes | length) == 1 and ($d.categories | index(.classes[0])) == null) | .repo' "$WORK/flat.json")"
+[ -z "$undeclared" ] || die "placement in a settings-class category the scheme does not declare: $(tr '\n' ' ' <<<"$undeclared")"
+
+# ── The class map (every owner) ───────────────────────────────────────────
+if [ -n "$MAP" ]; then
+  jq --arg seed "$SEED" --arg sha "$(sha256sum "$SEED" | cut -d' ' -f1)" '
+    {version: 1, generated_from: {seed: $seed, sha256: $sha},
+     repos: (.repos | map(select((.repo | split("/")[1]) != "007"))
+             | map({key: .repo, value: {class: (.classes[0] // null), areas, chora_id, ring}}) | from_entries)}
+  ' "$WORK/flat.json" > "$MAP" || die "could not write $MAP"
+fi
+
+# ── Native arm: compare (and with --apply write) org properties ───────────
+row() { printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "${4:-}" "${5:-}"; }
+printf 'state\trepo\tproperty\texpected\tactual\n'
+[ -n "$OWNERS" ] || OWNERS="$(jq -r '.owners | to_entries[] | select(.value.arm=="native") | .key' "$OWNERS_CFG" | paste -sd, -)"
+PLAN="$WORK/plan.jsonl"; : > "$PLAN"
+IFS=',' read -r -a owner_list <<<"$OWNERS"
+for o in "${owner_list[@]}"; do
+  [ -n "$o" ] || continue
+  arm="$(jq -r --arg o "$o" '.owners[$o].arm // "unknown"' "$OWNERS_CFG")"
+  [ "$arm" = native ] || { echo "Owner $o is $arm: class map only" >&2; continue; }
+  want_type="$(jq -r --arg o "$o" '.owners[$o].type' "$OWNERS_CFG")"
+  checked_type=0
+  while IFS= read -r rec; do
+    r="$(jq -r .repo <<<"$rec")"
+    name="${r#*/}"
+    [ "$name" = 007 ] && { row SKIP "$r" "-" "" "never touched (007)"; continue; }
+    cls="$(jq -r '.classes[0] // empty' <<<"$rec")"
+    [ "$cls" = out-of-scope ] && { row SKIP "$r" "-" "" "never touched (out-of-scope)"; continue; }
+    live="$(gh api "repos/$r")" || die "could not read $r"
+    if [ "$checked_type" -eq 0 ]; then
+      t="$(jq -r .owner.type <<<"$live")"
+      [ "$t" = "$want_type" ] || die "owner $o is $t live, $want_type in owners.json"
+      checked_type=1
+    fi
+    vals="$(gh api "repos/$r/properties/values")" || die "could not read properties of $r"
+    cur() { jq -r --arg p "$1" '(map(select(.property_name==$p))[0].value) // "UNSET" | if type=="array" then (sort|join(",")) else tostring end' <<<"$vals"; }
+    if [ -z "$cls" ]; then
+      row UNCLASSIFIED "$r" estate_class "" "$(cur estate_class)"
+    elif [ "$(cur estate_class)" != "$cls" ]; then
+      row DRIFT "$r" estate_class "$cls" "$(cur estate_class)"
+      jq -nc --arg o "$o" --arg r "$name" --arg v "$cls" '{owner:$o, repo:$r, property:"estate_class", value:$v}' >> "$PLAN"
+    fi
+    areas="$(jq -r '.areas | sort | join(",")' <<<"$rec")"
+    if [ -n "$areas" ] && [ "$(cur estate_area)" != "$areas" ]; then
+      row DRIFT "$r" estate_area "$areas" "$(cur estate_area)"
+      jq -nc --arg o "$o" --arg r "$name" --argjson v "$(jq -c '.areas | sort' <<<"$rec")" '{owner:$o, repo:$r, property:"estate_area", value:$v}' >> "$PLAN"
+    fi
+    for p in ring chora_id; do
+      prop="$p"; [ "$p" = ring ] && prop=settings_ring
+      v="$(jq -r --arg p "$p" '.[$p]' <<<"$rec")"
+      if [ "$(cur "$prop")" != "$v" ]; then
+        row DRIFT "$r" "$prop" "$v" "$(cur "$prop")"
+        jq -nc --arg o "$o" --arg r "$name" --arg p "$prop" --arg v "$v" '{owner:$o, repo:$r, property:$p, value:$v}' >> "$PLAN"
+      fi
+    done
+  done < <(jq -c --arg o "$o" '.repos[] | select(.repo | startswith($o + "/"))' "$WORK/flat.json")
+done
+
+n="$(wc -l < "$PLAN" | tr -d ' ')"
+echo "Property writes planned: $n" >&2
+[ "$APPLY" -eq 1 ] || exit 0
+if [ -e "$KILL_FILE" ] || [ "${SETTINGS_APPLY_KILL:-0}" = 1 ]; then
+  row KILLED "-" "-" "" "kill switch set: no property written"; exit 0
+fi
+
+# Every planned property must be one the schema defines.
+known="$(jq -c '[.properties[].property_name]' "$SCHEMA")"
+jq -e --argjson k "$known" -s 'all(.[]; .property as $p | $k | index($p))' "$PLAN" >/dev/null \
+  || die "plan names a property the schema does not define"
+
+failed=0
+while IFS= read -r w; do
+  o="$(jq -r .owner <<<"$w")"; name="$(jq -r .repo <<<"$w")"; p="$(jq -r .property <<<"$w")"
+  jq -c '{repository_names: [.repo], properties: [{property_name: .property, value: .value}]}' <<<"$w" \
+    | gh api -X PATCH "orgs/$o/properties/values" --input - >/dev/null 2>"$WORK/err" \
+    || { row FAIL "$o/$name" "$p" "" "PATCH rejected: $(tr '\n' ' ' < "$WORK/err")"; failed=1; continue; }
+  sleep "$WRITE_PAUSE"
+  got="$(gh api "repos/$o/$name/properties/values" --jq "map(select(.property_name==\"$p\"))[0].value | if type==\"array\" then (sort|join(\",\")) else tostring end")" \
+    || { row FAIL "$o/$name" "$p" "" "could not read back"; failed=1; continue; }
+  exp="$(jq -r '.value | if type=="array" then (sort|join(",")) else tostring end' <<<"$w")"
+  if [ "$got" = "$exp" ]; then row FIXED "$o/$name" "$p" "$exp" "$got"
+  else row FAIL "$o/$name" "$p" "$exp" "read back $got"; failed=1; fi
+done < "$PLAN"
+exit "$failed"

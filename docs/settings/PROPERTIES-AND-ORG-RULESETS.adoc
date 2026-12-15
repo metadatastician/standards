@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Settings class: custom properties, org rulesets and the registry sync
+:toc: macro
+:status: DRAFT v0.1 (2026-12-15). Implements the MECHANISM ruling of 2026-12-15. Depends on O-12 and O-13 in BASELINE-REVIEW section 9.
+
+toc::[]
+
+== 1. One source each
+
+[cols="2,3,3",options="header"]
+|===
+| Fact | Source of truth | Copied to
+| Settings class (`estate_class`) | chora-registry seed, scheme `settings-class` (strict, single) | org custom property; the applier's class map
+| Proof area | chora-registry, `clade-12:fv` placement | `estate_area=proof`
+| Vault area | `config/rulesets/gcrypt-vault-class.txt` (D50, explicit list) | `estate_area=gcrypt-vault`
+| Product / template / org-meta | live GitHub facts (`deploys_to_production`, `is_template`, name `.github`) | read live; written to `estate_area` only so org rulesets can target them
+| Rollout ring | `config/settings/canary.txt` | `settings_ring`
+| Chora id | chora-registry `:uuid` | `chora_id` (opaque; never reminted, U1)
+| Values of settings | `config/settings/` and `config/rulesets/` | nowhere else
+|===
+
+`scripts/sync-class-properties.sh` is the only writer of these properties. It
+copies; it never decides a class.
+
+== 2. Property schema
+
+`config/settings/properties/schema.json` is the body for
+`PATCH /orgs/{org}/properties/schema`. Five properties are added:
+`estate_class`, `estate_area`, `settings_ring`, `chora_id`,
+`linear_history_ready`. All are `values_editable_by: org_actors`, so a
+repository admin cannot declassify their own repository. None is `required` and
+none has a default: an unclassified repository stays visibly unclassified and
+the applier holds it, instead of a default silently putting it in a class.
+
+The three properties already defined on `metadatastician` (`active`,
+`deploys_to_production`, `open_source`; measured on `standards` 2026-12-15)
+are kept and never redefined.
+
+== 3. Which owner takes which arm
+
+`config/settings/properties/owners.json`:
+
+[cols="2,1,1,3",options="header"]
+|===
+| Owner | Type | Arm | Evidence
+| `hyperpolymath` | User | per-repo | measured: `gh api user` returns `hyperpolymath`
+| `metadatastician` | Organization | native | measured: `owner.type` on `standards`; properties exist
+| `catachresis-colloquium` | Organization | native | *unverified* from this session; every script re-reads `owner.type` and refuses on a mismatch
+| `stuff-of-awe` | Organization | native | *unverified*, same guard
+|===
+
+== 4. The org ruleset plan
+
+`config/settings/properties/org-rulesets.json`, rendered by
+`scripts/plan-org-rulesets.sh` into bodies for `/orgs/{org}/rulesets`. The
+renderer never calls GitHub.
+
+[cols="2,2,2,3",options="header"]
+|===
+| Canon file | Includes | Excludes | Note
+| `branch-floor.json` | all | `third-party`, `out-of-scope`, area `gcrypt-vault` | updates live `Branch-Floor`
+| `tag-floor.json` | all | `third-party`, `out-of-scope` | updates live `Tag-Floor`
+| `require-signed-commits.json` | `sole-mpl`, `palimpsest` | as above | collaborators must sign first
+| `require-linear-history.json` | `linear_history_ready=true` | as above | coupled to O8
+|===
+
+`gates.json` and `base.json` stay per repository: required contexts are per
+repository, and `base.json` carries bypass actors and merge methods that wait
+on O8 and O-10.
+
+=== 4.1 Rules the renderer enforces
+
+* *No narrowing.* A ring condition is put only on a *new* org ruleset. An
+  existing one (all four above) already covers the whole organisation; gating
+  it on `settings_ring=canary` would remove protection from every other
+  repository. The test suite pins this with a killed mutant.
+* *Bypass actors are never changed.* With `--live`, the live list is carried
+  verbatim and reported `BYPASS-HELD`. A canon with bypass actors and no live
+  object is refused: it would create a bypassable floor.
+* *Exclusion is by property.* An org ruleset takes `ref_name` plus one
+  repository selector [D: probe with `?dry-run=true`], so the exclusion of
+  `third-party` and `out-of-scope` is by `estate_class`, and a plan that does
+  not exclude `out-of-scope` is refused. `007` is on the user account and is
+  skipped by every script by name.
+* `gate-change-approved` anywhere in a ruleset is refused.
+
+=== 4.2 What the update does to coverage
+
+Adding the exclusions to the live floors takes `third-party` repositories out
+of them. That follows the ruling "third-party forks: never normalise", but it
+*is* a reduction of protection on those repositories. It happens only once
+they are tagged `third-party`, so nothing changes until the registry says so.
+
+== 5. The registry change this needs (proposal, for chora-registry)
+
+The seed has one scheme today, `clade-12` (`judgement`, `multiple`). This
+proposes a second, strict one. It belongs in
+`hyperpolymath/chora-registry` `verisim/seed/chora-registry_praxis.deed`, not
+here; this session can read that repository but not push to it.
+
+[source,lisp]
+----
+(scheme :id settings-class :kind strict :membership single :link see-also
+  (category :id sole-mpl       :name "Sole owner, MPL-2.0 (LICENCE-POLICY Rule 1)")
+  (category :id shared-joshua  :name "Shared with Joshua (Rule 3): his scheme")
+  (category :id palimpsest     :name "Palimpsest register (Rule 2)")
+  (category :id collaborative  :name "Working with others")
+  (category :id third-party    :name "Third-party or fork: never normalised")
+  (category :id out-of-scope   :name "Out of scope (007)"))
+
+;; one per repo, e.g.
+(repo :name "idaptik" :owner "hyperpolymath" …
+      (placement :scheme settings-class :category shared-joshua :primary #t))
+----
+
+It is `strict`, not `judgement`: the classes come from LICENCE-POLICY's rules,
+and a placement that "will kind of do" would apply the wrong settings
+(CLAUDE.md, CLADE.deed schemes). The registry's gate should check each
+`shared-joshua` and `palimpsest` placement against the LICENCE-POLICY
+registers.
+
+Until the scheme lands, every repository is `UNCLASSIFIED`. The applier holds
+unclassified repositories, so a nightly run writes nothing: the rollout cannot
+start by accident.
+
+== 6. Tests
+
+* `tests/test_sync_class_properties.sh`: map contents; DRIFT, UNCLASSIFIED and
+  SKIP rows; 007 never read; no write without `--apply`; apply with read-back;
+  idempotence; both kill switches; owner-type mismatch; non-strict scheme, two
+  placements, undeclared category and a seed failing `deed_lint` all refused.
+  Mutants on the 007 skip and the kill switch were run and killed.
+* `tests/test_plan_org_rulesets.sh`: exclusions; no narrowing of an existing
+  ruleset (mutant killed); live bypass held; bypassable canon refused; user
+  account refused; `gate-change-approved` refused; no `gh` call.
+
+Not yet measured live: the org properties endpoints, the
+`repository_property` condition shape, and whether a `true_false` property's
+value reads back as `"true"`. Each is a probe for the first canary run.

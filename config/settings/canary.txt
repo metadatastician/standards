@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+# config/settings/canary.txt -- repositories in the canary ring, one owner/name per line.
+# The scheduled applier writes only to these while its stage is canary.
+metadatastician/standards

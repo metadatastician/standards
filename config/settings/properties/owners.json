@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "purpose": "Which arm of the settings mechanism reaches each owner. native: custom properties plus org rulesets plus an org code security configuration. per-repo: the user account, which has none of those; the applier reads class from chora-registry and applies the same ruleset bodies per repository. Every script re-reads owner.type live and refuses when it disagrees with this file.",
+  "owners": {
+    "hyperpolymath":          { "type": "User",         "arm": "per-repo", "evidence": "measured 2026-12-15: gh api user returns login hyperpolymath" },
+    "metadatastician":        { "type": "Organization", "arm": "native",   "evidence": "measured 2026-12-15: repos/metadatastician/standards owner.type Organization; custom properties active, deploys_to_production, open_source exist" },
+    "catachresis-colloquium": { "type": "Organization", "arm": "native",   "evidence": "UNVERIFIED: not readable from this session; scripts check owner.type before any write" },
+    "stuff-of-awe":           { "type": "Organization", "arm": "native",   "evidence": "UNVERIFIED: not readable from this session; scripts check owner.type before any write" }
+  },
+  "never_touched": {
+    "names": ["007"],
+    "classes": ["out-of-scope"],
+    "note": "007 is excluded by repository name in every org ruleset condition as well as by class, so an untagged 007 is still excluded."
+  }
+}

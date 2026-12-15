@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell
+#
+# test_plan_org_rulesets.sh -- scripts/plan-org-rulesets.sh renders org ruleset
+# bodies and never calls GitHub. Cases:
+#   1. bodies exclude third-party and out-of-scope by property, and the vault
+#      class from Branch-Floor (D50);
+#   2. an EXISTING org ruleset never gets a ring condition (no narrowing);
+#      a NEW one does, at stage canary;
+#   3. live bypass actors are carried verbatim (never added, never removed) and
+#      reported BYPASS-HELD;
+#   4. a canon with bypass actors and no live object is refused;
+#   5. the user account (per-repo arm) is refused;
+#   6. gate-change-approved anywhere in a ruleset is refused;
+#   7. it makes no gh call at all.
+set -euo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+script="$here/scripts/plan-org-rulesets.sh"
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+fail=0
+pass() { echo "  PASS: $1"; }
+bad() { echo "  FAIL: $1"; fail=1; }
+mkdir -p "$tmp/bin"; printf '#!/bin/sh\necho "gh $*" >> "%s/gh.log"; exit 1\n' "$tmp" > "$tmp/bin/gh"; chmod +x "$tmp/bin/gh"
+export PATH="$tmp/bin:$PATH"
+run() { set +e; bash "$script" "$@" > "$tmp/out" 2> "$tmp/err"; rc=$?; set -e; }
+
+echo "1-2. exclusions and no narrowing"
+run --owner metadatastician --out "$tmp/o" --stage canary
+[ "$rc" -eq 0 ] && pass "exit 0" || bad "exit $rc: $(cat "$tmp/err")"
+bf="$tmp/o/metadatastician/Branch-Floor.json"
+jq -e '.conditions.repository_property.exclude | any(.name=="estate_class" and (.property_values|index("out-of-scope")) and (.property_values|index("third-party")))' "$bf" >/dev/null \
+  && pass "third-party and out-of-scope excluded" || bad "class exclusion missing"
+jq -e '.conditions.repository_property.exclude | any(.name=="estate_area" and (.property_values|index("gcrypt-vault")))' "$bf" >/dev/null \
+  && pass "gcrypt vault excluded from Branch-Floor" || bad "vault exclusion missing"
+jq -e '.conditions.repository_property.include | any(.name=="settings_ring") | not' "$bf" >/dev/null \
+  && pass "existing ruleset has no ring condition" || bad "existing ruleset narrowed to a ring"
+grep -q $'^UPDATE-NO-NARROW\tmetadatastician\tBranch-Floor' "$tmp/out" && pass "UPDATE-NO-NARROW reported" || bad "no UPDATE-NO-NARROW row"
+jq '.rulesets[0].existing_org_ruleset = null' "$here/config/settings/properties/org-rulesets.json" > "$tmp/plan-new.json"
+PLAN="$tmp/plan-new.json" run --owner metadatastician --out "$tmp/n" --stage canary
+jq -e '.conditions.repository_property.include | any(.name=="settings_ring" and .property_values==["canary"])' "$tmp/n/metadatastician/Branch-Floor.json" >/dev/null \
+  && pass "new ruleset gated on the canary ring" || bad "new ruleset not gated"
+
+echo "3. bypass actors held"
+mkdir -p "$tmp/live"; jq '. + {id: 1, bypass_actors: [{actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "always"}]}' "$here/config/rulesets/branch-floor.json" > "$tmp/live/Branch-Floor.json"
+run --owner metadatastician --out "$tmp/l" --live "$tmp/live"
+[ "$(jq -c '.bypass_actors' "$tmp/l/metadatastician/Branch-Floor.json")" = '[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"}]' ] \
+  && pass "live bypass kept verbatim" || bad "live bypass changed"
+grep -q $'^BYPASS-HELD\tmetadatastician\tBranch-Floor' "$tmp/out" && pass "BYPASS-HELD reported" || bad "no BYPASS-HELD"
+[ "$(jq '.bypass_actors|length' "$tmp/l/metadatastician/Tag-Floor.json")" -eq 0 ] && pass "no actor added elsewhere" || bad "actor added"
+
+echo "4. bypassable canon refused"
+jq '.bypass_actors = [{actor_id: 9, actor_type: "Integration", bypass_mode: "always"}]' "$here/config/rulesets/branch-floor.json" > "$tmp/bp.json"
+jq --arg f "$(realpath --relative-to="$here" "$tmp/bp.json")" '.rulesets = [.rulesets[0] | .canon = $f]' \
+  "$here/config/settings/properties/org-rulesets.json" > "$tmp/plan-bp2.json"
+PLAN="$tmp/plan-bp2.json" run --owner metadatastician --out "$tmp/b"
+[ "$rc" -eq 2 ] && grep -q "bypass actors" "$tmp/err" && pass "bypassable canon refused" || bad "bypassable canon accepted ($rc)"
+
+echo "5. user account refused"
+run --owner hyperpolymath --out "$tmp/u"; [ "$rc" -eq 2 ] && pass "per-repo arm refused" || bad "user account rendered ($rc)"
+
+echo "6. gate-change-approved refused"
+jq '.rulesets[0].note = "gate-change-approved"' "$here/config/settings/properties/org-rulesets.json" > "$tmp/plan-g.json"
+PLAN="$tmp/plan-g.json" run --owner metadatastician --out "$tmp/g"; [ "$rc" -eq 2 ] && pass "refused" || bad "accepted ($rc)"
+
+echo "7. no GitHub call"
+[ ! -s "$tmp/gh.log" ] && pass "gh never called" || bad "gh called: $(cat "$tmp/gh.log")"
+[ "$fail" -eq 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }
