@@ -338,7 +338,9 @@ cat > "$lay/map.json" <<'EOF'
   "me/l-stale":   {"class": "sole-mpl", "areas": [], "ring": "all"},
   "me/l-badlint": {"class": "sole-mpl", "areas": [], "ring": "all"},
   "me/l-noreason":{"class": "sole-mpl", "areas": [], "ring": "all"},
-  "me/l-extra":   {"class": "sole-mpl", "areas": [], "ring": "all"}
+  "me/l-extra":   {"class": "sole-mpl", "areas": [], "ring": "all"},
+  "me/l-parent":  {"class": "sole-mpl", "areas": [], "ring": "all"},
+  "me/l-posture": {"class": "palimpsest", "areas": [], "ring": "all"}
 }}
 EOF
 L=(--class-map "$lay/map.json")
@@ -429,5 +431,30 @@ mk me/l-fork3p "$drifted"
 : > "$STUB_LOG"; run --apply --repo me/l-fork3p "${L[@]}"
 [ "$(writes)" -eq 0 ] && pass "third-party class not written" || bad "third-party written"
 grep -q 'repos/me/l-fork3p/' "$STUB_LOG" && bad "third-party read beyond the repo object" || pass "third-party not read further"
+
+echo "23. a parent-key exception covers its children"
+mk me/l-parent '.live.security_and_analysis.secret_scanning.status = "disabled"'
+jq --arg d "$(deed "$(exc security_and_analysis 2027-06-01)")" '.deed = $d' "$state/me__l-parent.json" > "$state/x" && mv "$state/x" "$state/me__l-parent.json"
+: > "$STUB_LOG"; run --apply --repo me/l-parent "${L[@]}"
+[ "$(live me/l-parent '.live.security_and_analysis.secret_scanning.status')" = disabled ] \
+  && pass "security_and_analysis exception holds secret_scanning" || bad "child key written despite a parent exception"
+rows EXEMPT me/l-parent | grep -q 'security_and_analysis.secret_scanning' && pass "child reported EXEMPT" || bad "no EXEMPT row for the child"
+
+echo "24. an overlay's Actions posture is what is written and read back"
+printf '{"actions_permissions": {"allowed_actions": "all"}}\n' > "$lay/ov/class/palimpsest.json"
+mk me/l-posture '.'
+: > "$STUB_LOG"; run --apply --repo me/l-posture "${L[@]}"
+[ "$rc" -eq 0 ] && [ "$(live me/l-posture '.perms.allowed_actions')" = all ] \
+  && pass "allowed_actions=all written" || bad "rc=$rc posture=$(live me/l-posture '.perms.allowed_actions') $(rows FAIL me/l-posture | tr '\t' ' ')"
+: > "$STUB_LOG"; run --apply --repo me/l-posture "${L[@]}"
+[ "$(writes)" -eq 0 ] && pass "second apply writes nothing (no false FIXED loop)" || bad "second apply wrote: $(grep -E '^api -X' "$STUB_LOG")"
+rm -f "$lay/ov/class/palimpsest.json"
+
+echo "25. an overlay the apply path cannot write is refused"
+printf '{"actions_permissions": {"sha_pinning_required": false}}\n' > "$lay/ov/class/palimpsest.json"
+: > "$STUB_LOG"; run --apply --repo me/l-posture "${L[@]}"
+[ "$rc" -eq 2 ] && [ "$(writes)" -eq 0 ] && grep -q "cannot write" "$tmp/err" \
+  && pass "sha_pinning_required overlay refused before any write" || bad "rc=$rc writes=$(writes) $(cat "$tmp/err")"
+rm -f "$lay/ov/class/palimpsest.json"
 
 exit "$fail"

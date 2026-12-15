@@ -209,6 +209,11 @@ if [ -n "$CLASS_MAP" ]; then
       | map(select(. as $p | ($p[0] as $t | $s | index($t)) == null or ($b[0] | getpath($p)) == null))
       | map(map(tostring) | join(".")) | .[]' "$ov")"
     [ -z "$stray" ] || die "overlay $ov names keys the baseline does not model: $(tr '\n' ' ' <<<"$stray")"
+    # Modelled, but not writable through the apply path: set-allowed-actions.sh
+    # always writes sha_pinning_required=true, and switching Actions on or off
+    # is held for a person. An overlay value here would report FIXED forever.
+    unwritable="$(jq -r '[(.actions_permissions // {}) | keys[] | select(. == "enabled" or . == "sha_pinning_required")] | .[]' "$ov")"
+    [ -z "$unwritable" ] || die "overlay $ov sets actions_permissions.$(head -1 <<<"$unwritable"), which the apply path cannot write"
   done
   shopt -u nullglob
 fi
@@ -282,7 +287,7 @@ read_exceptions() {
   return 0
 }
 # exempt KEY -> 0 when an honoured exception covers KEY.
-exempt() { jq -e --arg k "$1" 'any(.[]; . == $k or ($k | startswith(. + ".")))' <<<"$EXEMPT_KEYS" >/dev/null; }
+exempt() { jq -e --arg k "$1" 'any(.[]; . as $e | ($e == $k) or ($k | startswith($e + ".")))' <<<"$EXEMPT_KEYS" >/dev/null; }
 exempt_row() { row EXEMPT "$1" "$2" "${3:-}" "${4:-} (deed exception)"; }
 
 # HTTP status of a GET that answers with a status code rather than a body.
@@ -505,7 +510,7 @@ for r in "${REPOS[@]}"; do
   elif [ "$need" -eq 1 ]; then
     n_rows=$((n_rows + 1))
     # The payload is built at apply time from a fresh read (see ACTIONS below).
-    plan "$r" ACTIONS "-"
+    plan "$r" ACTIONS "$AP_ALLOWED"
   fi
 done
 
@@ -608,6 +613,11 @@ apply_step() {
       # payload from being written to a whole organisation.
       # The union is built from a read made immediately before the write, so
       # a pattern added to the repository since pass 1 is not dropped.
+      # The plan carries this repository's EFFECTIVE posture (baseline ⊕
+      # overlays), so an overlay's allowed_actions is what gets written and
+      # read back, not the helper's default.
+      local posture="$arg"
+      case "$posture" in all|selected) ;; *) fail "$r" actions "plan carries posture '$posture', not all or selected"; return ;; esac
       live="$(gh api "repos/$r/actions/permissions")" \
         || { fail "$r" actions "could not re-read Actions permissions"; return; }
       got='{}'
@@ -621,10 +631,10 @@ apply_step() {
          verified_allowed: $c.verified_allowed,
          patterns_allowed: (reduce (($c.patterns_allowed // []) + ($l.patterns_allowed // []))[] as $p
                               ([]; if index($p) then . else . + [$p] end))}' > "$arg"
-      ACTIONS_NO_ESCALATE=1 bash "$SET_ACTIONS" "$r" "$arg" >"$WORK/act" 2>&1
+      ACTIONS_POSTURE="$posture" ACTIONS_NO_ESCALATE=1 bash "$SET_ACTIONS" "$r" "$arg" >"$WORK/act" 2>&1
       rc=$?
       case "$rc" in
-        0) ok "$r" "actions policy (canon allow-list unioned with live)" ;;
+        0) ok "$r" "actions policy allowed_actions=$posture (canon allow-list unioned with live)" ;;
         3) row GOVERNED "$r" actions "" "policy set at organisation or enterprise level; not escalated"; failed=1 ;;
         *) fail "$r" actions "set-allowed-actions.sh exit $rc: $(tail -3 "$WORK/act" | tr '\n' ' ')" ;;
       esac
