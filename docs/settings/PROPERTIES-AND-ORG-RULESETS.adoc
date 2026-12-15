@@ -86,6 +86,11 @@ on O8 and O-10.
   not exclude `out-of-scope` is refused. `007` is on the user account and is
   skipped by every script by name.
 * `gate-change-approved` anywhere in a ruleset is refused.
+* *Report-only classes keep what they have.* `shared-joshua` follows his
+  scheme, so no ruleset changes under it. A *new* org ruleset excludes it (it
+  never starts applying); an *existing* one keeps its live coverage (adding the
+  exclusion would remove protection those repositories already have).
+  `report_only_classes` in `org-rulesets.json` names the classes.
 
 === 4.2 What the update does to coverage
 

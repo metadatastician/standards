@@ -45,6 +45,10 @@ jq '.rulesets[0].existing_org_ruleset = null' "$here/config/settings/properties/
 PLAN="$tmp/plan-new.json" run --owner metadatastician --out "$tmp/n" --stage canary
 jq -e '.conditions.repository_property.include | any(.name=="settings_ring" and .property_values==["canary"])' "$tmp/n/metadatastician/Branch-Floor.json" >/dev/null \
   && pass "new ruleset gated on the canary ring" || bad "new ruleset not gated"
+jq -e '.conditions.repository_property.exclude | any(.name=="estate_class" and (.property_values|index("shared-joshua")))' "$tmp/n/metadatastician/Branch-Floor.json" >/dev/null \
+  && pass "new ruleset excludes the report-only class shared-joshua" || bad "new ruleset would start applying to shared-joshua"
+jq -e '.conditions.repository_property.exclude | any(.name=="estate_class" and (.property_values|index("shared-joshua"))) | not' "$bf" >/dev/null \
+  && pass "existing ruleset keeps its live coverage of shared-joshua (no removal)" || bad "existing ruleset would strip protection from shared-joshua"
 
 echo "3. bypass actors held"
 mkdir -p "$tmp/live"; cp "$tmp/live0"/*.json "$tmp/live/"; jq '. + {id: 1, bypass_actors: [{actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "always"}]}' "$here/config/rulesets/branch-floor.json" > "$tmp/live/Branch-Floor.json"

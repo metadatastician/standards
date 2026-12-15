@@ -56,5 +56,9 @@
   "not_org_rulesets": {
     "config/rulesets/gates.json": "required contexts are per repository (a phantom context blocks every merge); stays with apply-branch-gates.sh",
     "config/rulesets/base.json": "carries bypass actors and per-repo merge methods (O8); stays per repository until O8 and O-10 are ruled"
-  }
+  },
+  "report_only_classes": [
+    "shared-joshua"
+  ],
+  "report_only_note": "A NEW org ruleset excludes these classes, so it never starts applying to them; an EXISTING ruleset keeps its live coverage of them (adding the exclusion would remove protection they already have). Either way, nothing changes under a report-only class until its scheme is stated."
 }

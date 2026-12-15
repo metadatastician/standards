@@ -107,8 +107,16 @@ for i in $(seq 0 $((n - 1))); do
     state=UPDATE-NO-NARROW
     detail="existing org ruleset: no ring condition (never narrows); stage=$STAGE"
   fi
+  # Report-only classes (shared-joshua: his scheme) must not have rules
+  # change under them. A NEW ruleset therefore excludes them, so it never
+  # starts applying to them; an EXISTING one keeps its live coverage of them,
+  # because adding the exclusion would remove protection they already have.
   exclude="$(jq -c --argjson plan "$(cat "$PLAN")" '
-      [ {name: "estate_class", property_values: $plan.always_exclude.estate_class, source: "custom"},
+      ((.existing_org_ruleset // null) == null) as $new
+      | [ {name: "estate_class",
+           property_values: ($plan.always_exclude.estate_class
+                             + (if $new then ($plan.report_only_classes // []) else [] end) | unique),
+           source: "custom"},
         (if (.exclude_areas // []) | length > 0 then {name: "estate_area", property_values: .exclude_areas, source: "custom"} else empty end) ]' <<<"$entry")"
   body="$(jq -c --argjson inc "$include" --argjson exc "$exclude" '
       .conditions = {ref_name: (.conditions.ref_name // {include: ["~ALL"], exclude: []}),
