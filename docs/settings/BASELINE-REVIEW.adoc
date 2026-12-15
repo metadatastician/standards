@@ -391,6 +391,10 @@ nothing; they read as dead bypass surface. Reported (O-10), not touched.
 
 === 4.2a O-10 ruled (a), 2026-12-15: the plan (the owner applies it)
 
+*Confirmed by the owner the same day as a documented procedure:* no standing
+bypass anywhere; emergency use is to disable the one floor, act, re-enable it,
+and every use is logged.
+
 Nothing here is written by any script or workflow in this repository. Each
 step is an owner action, in this order, on `metadatastician`:
 
@@ -659,7 +663,8 @@ Ruled 2026-12-15, by selector via the settings hub:
 * *O-10: (a).* Remove the bypass from the floors, with one documented
   break-glass. Plan in 4.2a; the owner applies it.
 * *O-13: (a).* A strict, single `settings-class` scheme in chora-registry,
-  drafted as hyperpolymath/chora-registry#136.
+  drafted as hyperpolymath/chora-registry#136. Placements are evidence-only and
+  batch-confirmed by the owner, with no defaults (ruled the same day).
 
 *Not ruled: O-12.* The owner is reconsidering how repositories are spread across
 organisations, and whether to use an enterprise account. Both arms stay. The
