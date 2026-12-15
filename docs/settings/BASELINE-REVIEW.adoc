@@ -332,11 +332,11 @@ Settings pages: *Rules → Rulesets*, *Branches* (classic protection), *Tags*.
 | repos with local merge commits: excluded until O8
 | org ruleset with a property `linear_history_ready=true`
 
-| `base.json` (`pull_request`, `required_status_checks`, …)
-| active; `required_approving_review_count: 0` (single maintainer), `required_review_thread_resolution: true`, `allowed_merge_methods` per O8
+| `base.json` (`deletion`, `non_fast_forward`, `required_signatures`, `required_linear_history`, `pull_request`, `required_status_checks`)
+| active; `required_approving_review_count: 0` (single maintainer), `required_review_thread_resolution: true`. *O8:* on a repository whose `linear_history_ready` is `false`, the body applied must drop `required_linear_history` and add `merge` to `allowed_merge_methods`. Rulesets aggregate, so leaving the rule here would undo D216 even though the standalone `Require-Linear-History` excludes that repository. Unknown `linear_history_ready`: hold the repository, as the settings applier does
 | A required review a sole owner cannot give is a lockout, not a control.
 | `collaborative`: count stays 0 unless the collaborators ask; `shared-joshua`: his scheme
-| org ruleset
+| *per repository*, not an org ruleset: its merge methods and linear-history rule depend on each repository's history (O8), and it carries bypass actors pending O-10 (`config/settings/properties/org-rulesets.json`, `not_org_rulesets`). No committed script applies it yet (`config/rulesets/README.adoc`)
 
 | `gates.json` / `gates-only.json` (required contexts)
 | per repo: only contexts that the repo's workflows emit
