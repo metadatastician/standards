@@ -340,7 +340,8 @@ cat > "$lay/map.json" <<'EOF'
   "me/l-noreason":{"class": "sole-mpl", "areas": [], "ring": "all"},
   "me/l-extra":   {"class": "sole-mpl", "areas": [], "ring": "all"},
   "me/l-parent":  {"class": "sole-mpl", "areas": [], "ring": "all"},
-  "me/l-posture": {"class": "palimpsest", "areas": [], "ring": "all"}
+  "me/l-posture": {"class": "palimpsest", "areas": [], "ring": "all"},
+  "me/l-unset":   {"class": null, "areas": [], "ring": "all"}
 }}
 EOF
 L=(--class-map "$lay/map.json")
@@ -456,5 +457,21 @@ printf '{"actions_permissions": {"sha_pinning_required": false}}\n' > "$lay/ov/c
 [ "$rc" -eq 2 ] && [ "$(writes)" -eq 0 ] && grep -q "cannot write" "$tmp/err" \
   && pass "sha_pinning_required overlay refused before any write" || bad "rc=$rc writes=$(writes) $(cat "$tmp/err")"
 rm -f "$lay/ov/class/palimpsest.json"
+
+echo "26. an overlay may not switch security alerts off"
+for k in vulnerability_alerts automated_security_fixes; do
+  printf '{"%s": {"enabled": false}}\n' "$k" > "$lay/ov/class/palimpsest.json"
+  : > "$STUB_LOG"; run --apply --repo me/l-posture "${L[@]}"
+  [ "$rc" -eq 2 ] && [ "$(writes)" -eq 0 ] && grep -q "$k.enabled=false" "$tmp/err" \
+    && pass "$k.enabled=false overlay refused" || bad "$k: rc=$rc writes=$(writes) $(cat "$tmp/err")"
+done
+rm -f "$lay/ov/class/palimpsest.json"
+
+echo "27. unclassified in the registry beats a stale property"
+mk me/l-unset "$drifted | .live.custom_properties = {estate_class: \"sole-mpl\"}"
+: > "$STUB_LOG"; run --apply --repo me/l-unset "${L[@]}" --default-class sole-mpl
+[ "$(writes)" -eq 0 ] && [ "$(live me/l-unset '.live.delete_branch_on_merge')" = false ] \
+  && pass "nothing written" || bad "wrote: $(grep -E '^api -X|^pr merge' "$STUB_LOG")"
+rows HOLD me/l-unset | grep -q 'stale property sole-mpl ignored' && pass "HOLD names the stale property" || bad "no HOLD row: $out"
 
 exit "$fail"

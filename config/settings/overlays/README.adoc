@@ -19,6 +19,8 @@ Rules (enforced by the applier, exit 2 before any read):
   `actions_permissions.sha_pinning_required`: the apply path cannot write them
   (switching Actions is held for a person; pinning is always `true`), so such a
   value would report `FIXED` on every run. `allowed_actions` is carried through.
+* An overlay may not set `vulnerability_alerts.enabled` or
+  `automated_security_fixes.enabled` to `false`: the applier only switches them on.
 * Keys starting with `_` are metadata. `"_mode": "report-only"` in a class
   overlay makes the applier report that class and write nothing.
 * A missing overlay file means "no change from the layer below".

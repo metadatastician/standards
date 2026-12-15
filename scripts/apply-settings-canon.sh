@@ -64,8 +64,11 @@
 #   Each repository gets baseline ⊕ class overlay ⊕ area overlays
 #   (config/settings/overlays/), minus the keys a deed exception covers.
 #   * class: from the map (scripts/sync-class-properties.sh --emit-map), or
-#     the live estate_class property; if both exist and differ: HOLD. No class
-#     (and no --default-class): HOLD, nothing applied. third-party and
+#     the live estate_class property; if both exist and differ: HOLD. A repo
+#     the map lists with no class is HOLD whatever the property or
+#     --default-class says (the registry decides); the property and
+#     --default-class only stand in for a repo the map does not list. No
+#     class at all: HOLD, nothing applied. third-party and
 #     out-of-scope: skipped. A class overlay with "_mode": "report-only"
 #     (shared-joshua): reported, nothing written.
 #   * overlays may name only keys the baseline models, or the run stops (2).
@@ -214,6 +217,12 @@ if [ -n "$CLASS_MAP" ]; then
     # is held for a person. An overlay value here would report FIXED forever.
     unwritable="$(jq -r '[(.actions_permissions // {}) | keys[] | select(. == "enabled" or . == "sha_pinning_required")] | .[]' "$ov")"
     [ -z "$unwritable" ] || die "overlay $ov sets actions_permissions.$(head -1 <<<"$unwritable"), which the apply path cannot write"
+    # Vulnerability alerts and automated security fixes are only ever switched
+    # ON; turning either off is not modelled, so an overlay may not ask for it.
+    for k in vulnerability_alerts automated_security_fixes; do
+      [ "$(jq -r --arg k "$k" '(.[$k] // {}) | if type == "object" and has("enabled") then (.enabled | tostring) else "unset" end' "$ov")" != false ] \
+        || die "overlay $ov sets $k.enabled=false, which the apply path cannot write (it only enables)"
+    done
   done
   shopt -u nullglob
 fi
@@ -354,6 +363,15 @@ for r in "${REPOS[@]}"; do
     prop_cls="$(jq -r '.custom_properties.estate_class // empty' <<<"$live")"
     if [ -n "$map_cls" ] && [ -n "$prop_cls" ] && [ "$map_cls" != "$prop_cls" ]; then
       row HOLD "$r" estate_class "$map_cls (registry)" "$prop_cls (property): disagree; run sync-class-properties.sh"
+      n_rows=$((n_rows + 1)); n_hold=$((n_hold + 1)); continue
+    fi
+    # A repository the registry lists with no class is UNCLASSIFIED, whatever
+    # an older property or --default-class says: the registry is the source of
+    # truth, so the property is only a fallback for a repository it does not
+    # list at all.
+    if [ "$(jq -r --arg r "$r" '.repos | has($r)' "$CLASS_MAP")" = true ] && [ -z "$map_cls" ]; then
+      row HOLD "$r" estate_class "a settings-class placement in chora-registry" \
+        "UNCLASSIFIED in the registry${prop_cls:+ (stale property $prop_cls ignored)}: nothing applied"
       n_rows=$((n_rows + 1)); n_hold=$((n_hold + 1)); continue
     fi
     cls="${map_cls:-${prop_cls:-$DEFAULT_CLASS}}"
