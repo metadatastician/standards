@@ -39,7 +39,7 @@ avoids that, at the cost of another account to keep.
 Other options: a separate human-held reviewer account; a reviewer bot/App (approval would
 no longer mean human review); a ruleset policy for agent-opened docs-only PRs. Needs an
 inventory of which repos carry a required-review rule.
-* *Required up-to-date + required CI before merge — proposed, not yet ruled.* Stale or
+* *Required up-to-date + required CI before merge — proposed (owner asked to list it, 2026-12-15; which form to adopt is not yet ruled).* Stale or
 pre-CI merges broke main: plasma #115 (merged before #121–#123 / CI; main red until
 #128), template #548/#550/#551. Alternative: merge queue estate-wide (proven-cicd #240
 already gates merge-queue commits). Matches the strict-PR ruling in proven-cicd #215.
