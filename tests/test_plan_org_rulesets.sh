@@ -119,4 +119,18 @@ jq -e '.conditions.repository_property.exclude | any(.name=="estate_class" and a
   && pass "a live exclusion of a report-only class is kept" || bad "Tag-Floor would start covering shared-joshua: $(jq -c .conditions "$tmp/o10/metadatastician/Tag-Floor.json")"
 
 
+# A live exclusion on another property the render would drop: held.
+jq '.conditions.repository_property = {include: [], exclude: [{name: "estate_area", property_values: ["product"], source: "custom"}]}' \
+  "$tmp/live0/Tag-Floor.json" > "$tmp/live10/Tag-Floor.json"
+run --owner metadatastician --out "$tmp/o11" --stage canary --live "$tmp/live10"
+grep -q $'^HELD-COVERAGE\tmetadatastician\tTag-Floor' "$tmp/out" && [ ! -e "$tmp/o11/metadatastician/Tag-Floor.json" ] \
+  && pass "a live area exclusion the render would drop: held, no body" || bad "Tag-Floor rendered without the live product exclusion"
+# The same kind of exclusion that the render keeps (Branch-Floor's vault) is fine.
+jq '.conditions.repository_property = {include: [], exclude: [{name: "estate_area", property_values: ["gcrypt-vault"], source: "custom"}]}' \
+  "$tmp/live0/Branch-Floor.json" > "$tmp/live10/Branch-Floor.json"
+run --owner metadatastician --out "$tmp/o12" --stage canary --live "$tmp/live10"
+[ -e "$tmp/o12/metadatastician/Branch-Floor.json" ] && ! grep -q $'^HELD-COVERAGE\tmetadatastician\tBranch-Floor' "$tmp/out" \
+  && pass "a live exclusion the render keeps is not held" || bad "Branch-Floor held though its vault exclusion is kept"
+
+
 [ "$fail" -eq 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }

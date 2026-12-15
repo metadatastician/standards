@@ -125,7 +125,7 @@ for i in $(seq 0 $((n - 1))); do
   # include on another property (linear_history_ready) cannot keep it, since
   # include conditions are ANDed, so that ruleset is held for the owner.
   if [ "$(jq -r '.existing_org_ruleset // empty' <<<"$entry")" != "" ]; then
-    cov="$(jq -c --argjson ro "$(jq -c '.report_only_classes // []' "$PLAN")" '
+    cov="$(jq -c --argjson ro "$(jq -c '.report_only_classes // []' "$PLAN")" --argjson exc "$exclude" '
       .conditions as $k
       | def cov($c):
           if $k.repository_id then "unknown"
@@ -135,6 +135,10 @@ for i in $(seq 0 $((n - 1))); do
           elif $k.repository_property then
             ($k.repository_property.include // []) as $i | ($k.repository_property.exclude // []) as $e
             | if any($e[]; .name == "estate_class" and any(.property_values[]; . == $c)) then "no"
+              # A live exclusion on another property (an area) makes coverage vary
+              # within the class; unless the render keeps it, the update would
+              # newly enforce on those repositories.
+              elif any($e[]; .name != "estate_class" and (. as $x | any($exc[]; .name == $x.name and (($x.property_values - .property_values) | length == 0)) | not)) then "unknown"
               elif any($i[]; .name != "estate_class") then "unknown"
               elif any($i[]; .name == "estate_class") then
                 (if any($i[]; .name == "estate_class" and any(.property_values[]; . == $c)) then "yes" else "no" end)
