@@ -144,6 +144,21 @@ reset; SEED="$tmp/f_praxis.deed" run --apply
 grep -q $'^PROPERTY-NEEDED\torgx/loose\testate_class\tout-of-scope' "$tmp/out" && pass "PROPERTY-NEEDED reported" || bad "no PROPERTY-NEEDED row: $(cat "$tmp/out" "$tmp/err")"
 grep -q 'orgx/loose' "$tmp/gh.log" && bad "out-of-scope repo read or written" || pass "out-of-scope repo not read or written"
 
+echo "6c. areas sourced elsewhere are kept"
+reset
+mk orgx/proofy '[{"property_name":"estate_class","value":"sole-mpl"},{"property_name":"estate_area","value":["product"]}]'
+run --apply
+[ "$(jq -c '.props[] | select(.property_name=="estate_area") | .value | sort' "$tmp/state/orgx__proofy.json")" = '["product","proof"]' ] \
+  && pass "product kept, proof added" || bad "areas now $(jq -c '.props' "$tmp/state/orgx__proofy.json")"
+: > "$tmp/gh.log"; run --apply
+grep -q 'PATCH' "$tmp/gh.log" && bad "second run rewrote areas" || pass "[product, proof] is in sync: no write"
+
+echo "6d. a repository recorded twice is refused"
+sed 's/(repo :name "game" :owner "orgx"/(repo :name "proofy" :owner "orgx"/' "$seed" > "$tmp/g_praxis.deed"
+reset; SEED="$tmp/g_praxis.deed" run --emit-map "$tmp/gmap.json" --map-only
+[ "$rc" -eq 2 ] && grep -q "recorded more than once" "$tmp/err" && [ ! -e "$tmp/gmap.json" ] \
+  && pass "duplicate refused before any map is written" || bad "duplicate accepted: rc=$rc $(cat "$tmp/err")"
+
 echo "7. map only"
 reset; run --emit-map "$tmp/map.json"; reset
 run --emit-map "$tmp/map2.json" --map-only
