@@ -108,6 +108,8 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  merge_group:
+    types: [checks_requested]
   # Deliberately no workflow_dispatch: the upload action needs a pull request
   # number for any non-default branch and skips uploads it cannot attribute, so
   # a manual run would appear to work and publish nothing.

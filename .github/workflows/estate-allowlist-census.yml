@@ -20,6 +20,8 @@ on:
       - scripts/estate-allowlist-census.sh
       - scripts/tests/estate-allowlist-census-test.sh
       - .github/workflows/estate-allowlist-census.yml
+  merge_group:
+    types: [checks_requested]
   schedule:
     - cron: '29 3 * * 2'
   workflow_dispatch:
@@ -32,8 +34,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # merge_group cannot carry a paths: filter, so without this the census (a network
+  # walk of every public repository, up to 30 minutes) would run on EVERY queued
+  # commit. This job re-applies the trigger's paths: filter to the queue commit.
+  # pull_request, schedule and workflow_dispatch are unchanged: relevant=true.
+  # It uses no `uses:` (like lock-sync-gate) so actions.lock is unaffected.
+  # KEEP the pattern in step with the `paths:` list under pull_request above.
+  scope:
+    name: Scope (merge_group path filter)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      relevant: ${{ steps.scope.outputs.relevant }}
+    steps:
+      - name: Decide whether this run is in scope
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != merge_group ]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Fail closed: no base means no way to tell, and a guess either way is wrong.
+          : "${BASE_SHA:?no merge_group base_sha}"
+          git init -q .
+          git remote add origin "https://github.com/${REPO}.git"
+          git fetch -q --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"
+          changed="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
+          if printf '%s\n' "$changed" | grep -Eq '^(rhodium-standard-repositories/actions-allowlist/allowed-actions\.json|scripts/check-allowed-actions\.sh|scripts/estate-allowlist-census\.sh|scripts/tests/estate-allowlist-census-test\.sh|\.github/workflows/estate-allowlist-census\.yml)$'; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::no allowlist file changed in this queue commit; census not needed"
+          fi
+
   census:
     name: Estate allowlist census
+    needs: scope
+    if: needs.scope.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

@@ -47,6 +47,9 @@ on:
       - 'scripts/check-canon-lockstep.sh'
       - 'scripts/check-standards-map.sh'
       - '.github/workflows/canon-spine-lockstep.yml'
+  # merge_group cannot carry a paths: filter, so this runs on every queued commit.
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
     inputs:
       qualify_release:
@@ -96,9 +99,14 @@ jobs:
 
       - name: Determine base ref for the version-bump assertion
         id: base
+        env:
+          MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             echo "ref=origin/$GITHUB_BASE_REF" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = "merge_group" ]; then
+            # The queue's own base; fail closed if the payload carries none.
+            echo "ref=${MG_BASE_SHA:?no merge_group base_sha}" >> "$GITHUB_OUTPUT"
           else
             echo "ref=HEAD~1" >> "$GITHUB_OUTPUT"
           fi

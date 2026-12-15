@@ -5,6 +5,8 @@ on:
     paths:
       - '3-practice/provisioning/**'
       - '.github/workflows/provisioning-portability.yml'
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
     paths:
@@ -14,7 +16,46 @@ on:
 permissions:
   contents: read
 jobs:
+  # merge_group cannot carry a paths: filter, so without this the three-OS matrix
+  # would run on every queued commit. This job re-applies the trigger's paths:
+  # filter to the queue commit; pull_request, push and workflow_dispatch are
+  # unchanged (relevant=true). It uses no `uses:`, so actions.lock is unaffected.
+  # KEEP the pattern in step with the `paths:` lists above.
+  scope:
+    name: Scope (merge_group path filter)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      relevant: ${{ steps.scope.outputs.relevant }}
+    steps:
+      - name: Decide whether this run is in scope
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != merge_group ]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          : "${BASE_SHA:?no merge_group base_sha}"
+          git init -q .
+          git remote add origin "https://github.com/${REPO}.git"
+          git fetch -q --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"
+          changed="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
+          if printf '%s\n' "$changed" | grep -Eq '^(3-practice/provisioning/|\.github/workflows/provisioning-portability\.yml$)'; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::no provisioning file changed in this queue commit; portability matrix not needed"
+          fi
+
   language-detection:
+    needs: scope
+    if: needs.scope.outputs.relevant == 'true'
     strategy:
       fail-fast: false
       matrix:
