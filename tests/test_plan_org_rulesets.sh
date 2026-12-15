@@ -153,4 +153,16 @@ grep -q $'^HELD-COVERAGE\tmetadatastician\tRequire-Signed-Commits' "$tmp/out" &&
   && pass "a changed ref selector over covered report-only repos: held, no body" || bad "Require-Signed-Commits rendered with ~DEFAULT_BRANCH over a live ~ALL"
 
 
+# Any change to what the rule does over covered report-only repos is held:
+# enforcement (live disabled, canon active) and the rules themselves.
+cp "$tmp/live0"/*.json "$tmp/live10/"
+jq '.enforcement = "disabled"' "$tmp/live0/Tag-Floor.json" > "$tmp/live10/Tag-Floor.json"
+jq '.rules = (.rules[:-1])' "$tmp/live0/Require-Signed-Commits.json" > "$tmp/live10/Require-Signed-Commits.json"
+run --owner metadatastician --out "$tmp/o15" --stage canary --live "$tmp/live10"
+grep -q $'^HELD-COVERAGE\tmetadatastician\tTag-Floor\t.*enforcement' "$tmp/out" && [ ! -e "$tmp/o15/metadatastician/Tag-Floor.json" ] \
+  && pass "an enforcement change over covered report-only repos: held" || bad "Tag-Floor rendered active over a live disabled ruleset"
+grep -q $'^HELD-COVERAGE\tmetadatastician\tRequire-Signed-Commits\t.*rules' "$tmp/out" && [ ! -e "$tmp/o15/metadatastician/Require-Signed-Commits.json" ] \
+  && pass "a rule change over covered report-only repos: held" || bad "Require-Signed-Commits rendered with different rules"
+
+
 [ "$fail" -eq 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }

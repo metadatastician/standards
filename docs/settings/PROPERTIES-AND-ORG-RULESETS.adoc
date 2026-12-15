@@ -111,9 +111,12 @@ on O8 and O-10.
   owner decides. The same holds for an exclusion on another property that
   the render adds and the live ruleset lacks, such as Branch-Floor's
   `gcrypt-vault` (D50): it would take the floor from the report-only
-  repositories that carry it. And for a ref selector that differs from the
-  live one (a live `~ALL` rendered as the canon's `~DEFAULT_BRANCH`): it would
-  change which branches or tags the rule reaches in every covered repository. Live coverage that cannot be read by class (repository names
+  repositories that carry it. More generally, nothing about what the rule
+  does may change under a covered report-only class: a ref selector, an
+  enforcement level or a rule that differs from the live ruleset (a live `~ALL`
+  rendered as the canon's `~DEFAULT_BRANCH`, a live `disabled` rendered
+  `active`, a rule added or removed) also holds it.
+  Live coverage that cannot be read by class (repository names
   or ids, an include on another property, or an exclusion on another property,
   such as an area, that the render would drop) is also `HELD-COVERAGE`, never
   guessed.
