@@ -48,6 +48,7 @@ Open work before it can be switched on: every required check in a queued repo mu
 on the `merge_group` event, or the queue waits forever (inventory needed per repo); enabling
 the queue is a ruleset change, so an owner action per repo; decide the order (standards,
 rsr-template-repo and plasma-parser-writer first, where the breaks happened).
+Inventory of the first four repos: see xref:2026-12-15-merge-group-inventory.adoc[2026-12-15-merge-group-inventory.adoc].
 * *`Co-authored-by: Claude` trailer vs standing rule SR-010 — open.* The thread on
 standards #1820 reports SR-010 forbids the trailer; GitHub adds it to squash messages
 from the commit author. Agent commit attribution and SR-010 need reconciling at source.
