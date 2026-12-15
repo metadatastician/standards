@@ -26,7 +26,12 @@ export PATH="$tmp/bin:$PATH"
 run() { set +e; bash "$script" "$@" > "$tmp/out" 2> "$tmp/err"; rc=$?; set -e; }
 
 echo "1-2. exclusions and no narrowing"
-run --owner metadatastician --out "$tmp/o" --stage canary
+# Live objects for the four existing rulesets, zero bypass (the canon shape).
+mkdir -p "$tmp/live0"
+for c in branch-floor tag-floor require-signed-commits require-linear-history; do
+  jq ". + {id: 1}" "$here/config/rulesets/$c.json" > "$tmp/live0/$(jq -r .name "$here/config/rulesets/$c.json").json"
+done
+run --owner metadatastician --out "$tmp/o" --stage canary --live "$tmp/live0"
 [ "$rc" -eq 0 ] && pass "exit 0" || bad "exit $rc: $(cat "$tmp/err")"
 bf="$tmp/o/metadatastician/Branch-Floor.json"
 jq -e '.conditions.repository_property.exclude | any(.name=="estate_class" and (.property_values|index("out-of-scope")) and (.property_values|index("third-party")))' "$bf" >/dev/null \
@@ -42,16 +47,25 @@ jq -e '.conditions.repository_property.include | any(.name=="settings_ring" and 
   && pass "new ruleset gated on the canary ring" || bad "new ruleset not gated"
 
 echo "3. bypass actors held"
-mkdir -p "$tmp/live"; jq '. + {id: 1, bypass_actors: [{actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "always"}]}' "$here/config/rulesets/branch-floor.json" > "$tmp/live/Branch-Floor.json"
+mkdir -p "$tmp/live"; cp "$tmp/live0"/*.json "$tmp/live/"; jq '. + {id: 1, bypass_actors: [{actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "always"}]}' "$here/config/rulesets/branch-floor.json" > "$tmp/live/Branch-Floor.json"
 run --owner metadatastician --out "$tmp/l" --live "$tmp/live"
 [ "$(jq -c '.bypass_actors' "$tmp/l/metadatastician/Branch-Floor.json")" = '[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"}]' ] \
   && pass "live bypass kept verbatim" || bad "live bypass changed"
 grep -q $'^BYPASS-HELD\tmetadatastician\tBranch-Floor' "$tmp/out" && pass "BYPASS-HELD reported" || bad "no BYPASS-HELD"
 [ "$(jq '.bypass_actors|length' "$tmp/l/metadatastician/Tag-Floor.json")" -eq 0 ] && pass "no actor added elsewhere" || bad "actor added"
 
+echo "3b. an existing ruleset without its live object is not rendered"
+run --owner metadatastician --out "$tmp/nl"
+[ "$rc" -eq 0 ] && grep -q $'^NEEDS-LIVE\tmetadatastician\tBranch-Floor' "$tmp/out" && [ ! -e "$tmp/nl/metadatastician/Branch-Floor.json" ] \
+  && pass "NEEDS-LIVE, no body" || bad "rendered without live: rc=$rc $(cat "$tmp/out")"
+mkdir -p "$tmp/live1"; cp "$tmp/live0/Tag-Floor.json" "$tmp/live1/"
+run --owner metadatastician --out "$tmp/nl1" --live "$tmp/live1"
+grep -q $'^NEEDS-LIVE\tmetadatastician\tBranch-Floor' "$tmp/out" && [ -e "$tmp/nl1/metadatastician/Tag-Floor.json" ] \
+  && pass "a missing live file holds only that ruleset" || bad "partial live dir mishandled"
+
 echo "4. bypassable canon refused"
 jq '.bypass_actors = [{actor_id: 9, actor_type: "Integration", bypass_mode: "always"}]' "$here/config/rulesets/branch-floor.json" > "$tmp/bp.json"
-jq --arg f "$(realpath --relative-to="$here" "$tmp/bp.json")" '.rulesets = [.rulesets[0] | .canon = $f]' \
+jq --arg f "$(realpath --relative-to="$here" "$tmp/bp.json")" '.rulesets = [.rulesets[0] | .canon = $f | .existing_org_ruleset = null]' \
   "$here/config/settings/properties/org-rulesets.json" > "$tmp/plan-bp2.json"
 PLAN="$tmp/plan-bp2.json" run --owner metadatastician --out "$tmp/b"
 [ "$rc" -eq 2 ] && grep -q "bypass actors" "$tmp/err" && pass "bypassable canon refused" || bad "bypassable canon accepted ($rc)"

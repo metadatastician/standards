@@ -107,12 +107,15 @@ jq -c --argjson canary "$canary_list" --argjson gcrypt "$gcrypt_list" '
 if [ "$(jq '.scheme != null' "$WORK/flat.json")" = true ]; then
   [ "$(jq -r '.scheme.kind' "$WORK/flat.json")" = strict ] || die "scheme settings-class must be :kind strict"
   [ "$(jq -r '.scheme.membership' "$WORK/flat.json")" = single ] || die "scheme settings-class must be :membership single"
-  bad="$(jq -r --argjson a "$ALLOWED_CLASSES" '.categories[] | select(($a | index(.)) == null)' "$WORK/flat.json")"
+  # Bind each value before switching jq input; a jq failure is a refusal, never "nothing found".
+  bad="$(jq -r --argjson a "$ALLOWED_CLASSES" '.categories[] as $c | select(($a | index($c)) == null) | $c' "$WORK/flat.json")" \
+    || die "could not check settings-class categories"
   [ -z "$bad" ] || die "settings-class category not an allowed estate_class value: $bad"
 fi
-multi="$(jq -r '.repos[] | select((.classes | length) > 1) | .repo' "$WORK/flat.json")"
+multi="$(jq -r '.repos[] | select((.classes | length) > 1) | .repo' "$WORK/flat.json")" || die "could not check placements"
 [ -z "$multi" ] || die "repository with more than one settings-class placement (strict single): $(tr '\n' ' ' <<<"$multi")"
-undeclared="$(jq -r '. as $d | .repos[] | select((.classes | length) == 1 and ($d.categories | index(.classes[0])) == null) | .repo' "$WORK/flat.json")"
+undeclared="$(jq -r '. as $d | .repos[] | select((.classes | length) == 1) | .classes[0] as $c | select(($d.categories | index($c)) == null) | .repo' "$WORK/flat.json")" \
+  || die "could not check settings-class placements"
 [ -z "$undeclared" ] || die "placement in a settings-class category the scheme does not declare: $(tr '\n' ' ' <<<"$undeclared")"
 
 # ── The class map (every owner) ───────────────────────────────────────────
@@ -147,7 +150,13 @@ for o in "${owner_list[@]}"; do
     name="${r#*/}"
     [ "$name" = 007 ] && { row SKIP "$r" "-" "" "never touched (007)"; continue; }
     cls="$(jq -r '.classes[0] // empty' <<<"$rec")"
-    [ "$cls" = out-of-scope ] && { row SKIP "$r" "-" "" "never touched (out-of-scope)"; continue; }
+    if [ "$cls" = out-of-scope ]; then
+      # Never written: out-of-scope means "never touch, surface only". The org
+      # rulesets exclude by this property, so until a person sets it the
+      # repository stays under them. Surfaced so that is never silent.
+      row PROPERTY-NEEDED "$r" estate_class out-of-scope "set by a person (never written by this script); until then org rulesets still apply"
+      continue
+    fi
     live="$(gh api "repos/$r")" || die "could not read $r"
     if [ "$checked_type" -eq 0 ]; then
       t="$(jq -r .owner.type <<<"$live")"

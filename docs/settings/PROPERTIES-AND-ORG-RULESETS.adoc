@@ -74,9 +74,12 @@ on O8 and O-10.
   existing one (all four above) already covers the whole organisation; gating
   it on `settings_ring=canary` would remove protection from every other
   repository. The test suite pins this with a killed mutant.
-* *Bypass actors are never changed.* With `--live`, the live list is carried
-  verbatim and reported `BYPASS-HELD`. A canon with bypass actors and no live
-  object is refused: it would create a bypassable floor.
+* *Bypass actors are never changed.* An *existing* org ruleset is rendered only
+  from its live object (`--live`): the live list is carried verbatim and
+  reported `BYPASS-HELD`. Without the live file the ruleset is `NEEDS-LIVE` and
+  no body is written, because a body built from the canon would drop the live
+  actors. A *new* ruleset whose canon carries bypass actors is refused: it would
+  create a bypassable floor.
 * *Exclusion is by property.* An org ruleset takes `ref_name` plus one
   repository selector [D: probe with `?dry-run=true`], so the exclusion of
   `third-party` and `out-of-scope` is by `estate_class`, and a plan that does
@@ -90,6 +93,12 @@ Adding the exclusions to the live floors takes `third-party` repositories out
 of them. That follows the ruling "third-party forks: never normalise", but it
 *is* a reduction of protection on those repositories. It happens only once
 they are tagged `third-party`, so nothing changes until the registry says so.
+
+An `out-of-scope` repository is the other way round. The ruling is "never
+touch, surface only", so the sync never writes its property, and until a person
+sets `estate_class=out-of-scope` by hand the org rulesets still apply to it. The
+sync reports such a repository as `PROPERTY-NEEDED` every run, so the gap is
+never silent.
 
 == 5. The registry change this needs (proposal, for chora-registry)
 

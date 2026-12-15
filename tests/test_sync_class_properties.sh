@@ -128,13 +128,21 @@ grep -q PATCH "$tmp/gh.log" && bad "wrote despite mismatch" || pass "no write"
 
 echo "6. refusals"
 sed 's/:id settings-class :kind strict/:id settings-class :kind judgement/' "$seed" > "$tmp/a_praxis.deed"
-SEED="$tmp/a_praxis.deed" run; [ "$rc" -eq 2 ] && pass "non-strict scheme refused" || bad "non-strict accepted ($rc)"
+SEED="$tmp/a_praxis.deed" run; [ "$rc" -eq 2 ] && grep -q "must be :kind strict" "$tmp/err" && pass "non-strict scheme refused" || bad "non-strict accepted ($rc)"
 sed 's/(placement :scheme settings-class :category shared-joshua :primary #t))/(placement :scheme settings-class :category shared-joshua :primary #t) (placement :scheme settings-class :category sole-mpl :primary #f))/' "$seed" > "$tmp/b_praxis.deed"
-SEED="$tmp/b_praxis.deed" run; [ "$rc" -eq 2 ] && pass "two placements refused" || bad "two placements accepted ($rc)"
+SEED="$tmp/b_praxis.deed" run; [ "$rc" -eq 2 ] && grep -q "more than one settings-class placement" "$tmp/err" && pass "two placements refused" || bad "two placements accepted ($rc)"
 sed 's/(category :id out-of-scope :name "Out of scope")/(category :id out-of-scope :name "Out of scope") (category :id kinda :name "Kinda")/' "$seed" > "$tmp/c_praxis.deed"
-SEED="$tmp/c_praxis.deed" run; [ "$rc" -eq 2 ] && pass "unknown category refused" || bad "unknown category accepted ($rc)"
+SEED="$tmp/c_praxis.deed" run; [ "$rc" -eq 2 ] && grep -q "not an allowed estate_class value: kinda" "$tmp/err" && pass "unknown category refused" || bad "unknown category accepted ($rc)"
 printf '(praxis-deed :schema-version "1.0.0"\n' > "$tmp/d_praxis.deed"
-SEED="$tmp/d_praxis.deed" run; [ "$rc" -eq 2 ] && pass "seed failing lint refused" || bad "bad seed accepted ($rc)"
+SEED="$tmp/d_praxis.deed" run; [ "$rc" -eq 2 ] && grep -q "fails deed_lint" "$tmp/err" && pass "seed failing lint refused" || bad "bad seed accepted ($rc)"
+sed 's/(placement :scheme settings-class :category shared-joshua :primary #t))/(placement :scheme settings-class :category palimpsest :primary #t))/' "$seed" > "$tmp/e_praxis.deed"
+SEED="$tmp/e_praxis.deed" run; [ "$rc" -eq 2 ] && grep -q "category the scheme does not declare" "$tmp/err" && pass "placement in an undeclared category refused" || bad "undeclared placement: rc=$rc $(cat "$tmp/err")"
+
+echo "6b. an out-of-scope org repo is surfaced, never written"
+sed 's/:description "unclassified"/:description "unclassified"\n        (placement :scheme settings-class :category out-of-scope :primary #t)/' "$seed" > "$tmp/f_praxis.deed"
+reset; SEED="$tmp/f_praxis.deed" run --apply
+grep -q $'^PROPERTY-NEEDED\torgx/loose\testate_class\tout-of-scope' "$tmp/out" && pass "PROPERTY-NEEDED reported" || bad "no PROPERTY-NEEDED row: $(cat "$tmp/out" "$tmp/err")"
+grep -q 'orgx/loose' "$tmp/gh.log" && bad "out-of-scope repo read or written" || pass "out-of-scope repo not read or written"
 
 echo "7. map only"
 reset; run --emit-map "$tmp/map.json"; reset
