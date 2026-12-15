@@ -13,7 +13,7 @@ vcl-ut, lithoglyph and gnpl, quandledb and krl, vocarium and hermeneia).
 
 === Where it stands
 
-The plan, a 74-record obligations register and three checked Agda experiments
+The plan, a 75-record obligations register and three checked Agda experiments
 are in `docs/audits/database-proof-plan-2026-12-07/`. Nothing in the eight
 database repositories was changed. The handover is
 `docs/handover/2026-12-08-database-proof-plan.adoc`.

@@ -73,3 +73,10 @@ core reject a floor of `Attenuated(inf)` that exact addition and the Idris
 reference accept. That differs from the `MaxPlusTop` reading recorded in the
 overall plan and needs the owner's ruling. The other four defects in the
 table above are unchanged.
+
+TR-P0-2 is new and open (tested 2026-12-15 on trope-checker main `e4ba2b4`).
+The Rust checker returns `p-sufficient` for a `fuse` edge whose merge is `Single`, which the IR schema forbids.
+It refuses the neighbouring cases (an untagged `Fused` merge, a `Conflated` merge).
+The Idris reference was not run.
+
+The hermeneia defects (pull request 98) and two further vocarium defects (pull request 84) were merged by the owner on 2026-12-15.
