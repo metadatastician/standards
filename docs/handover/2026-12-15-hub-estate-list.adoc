@@ -39,10 +39,15 @@ avoids that, at the cost of another account to keep.
 Other options: a separate human-held reviewer account; a reviewer bot/App (approval would
 no longer mean human review); a ruleset policy for agent-opened docs-only PRs. Needs an
 inventory of which repos carry a required-review rule.
-* *Required up-to-date + required CI before merge — proposed (owner asked to list it, 2026-12-15; which form to adopt is not yet ruled).* Stale or
+* *Merge guard — ruled 2026-12-15: merge queue estate-wide* (chosen over per-repo required up-to-date + required CI). Stale or
 pre-CI merges broke main: plasma #115 (merged before #121–#123 / CI; main red until
-#128), template #548/#550/#551. Alternative: merge queue estate-wide (proven-cicd #240
-already gates merge-queue commits). Matches the strict-PR ruling in proven-cicd #215.
+#128), template #548/#550/#551. The queue tests each PR against current main before it lands;
+proven-cicd #240 already gates merge-queue commits. Serves the strict-PR ruling in proven-cicd #215.
++
+Open work before it can be switched on: every required check in a queued repo must also run
+on the `merge_group` event, or the queue waits forever (inventory needed per repo); enabling
+the queue is a ruleset change, so an owner action per repo; decide the order (standards,
+rsr-template-repo and plasma-parser-writer first, where the breaks happened).
 * *`Co-authored-by: Claude` trailer vs standing rule SR-010 — open.* The thread on
 standards #1820 reports SR-010 forbids the trailer; GitHub adds it to squash messages
 from the commit author. Agent commit attribution and SR-010 need reconciling at source.
