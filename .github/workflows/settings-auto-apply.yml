@@ -139,12 +139,14 @@ jobs:
           jq -r '.repos | to_entries | group_by(.value.class // "UNCLASSIFIED")
                  | map("\(.[0].value.class // "UNCLASSIFIED"): \(length)") | .[]' class-map.json
 
+      # Ruling (2026-12-15): the existing APP_ID, widened with Administration rw
+      # and Custom properties rw. It is never a ruleset bypass actor.
       - name: Mint an App installation token for ${{ matrix.owner }}
         id: tok
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
-          app-id: ${{ vars.SETTINGS_APP_ID || vars.APP_ID }}
-          private-key: ${{ secrets.SETTINGS_APP_PRIVATE_KEY || secrets.APP_PRIVATE_KEY }}
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
           owner: ${{ matrix.owner }}
 
       - name: Apply (or report) for ${{ matrix.owner }}

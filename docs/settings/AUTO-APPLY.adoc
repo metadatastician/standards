@@ -25,7 +25,8 @@ toc::[]
 |===
 | Stage (`SETTINGS_APPLY_STAGE`) | What it writes | Move on when
 | `dry-run` (default) | nothing; a full report per owner | two nightly reports agree with expectations, and every `HOLD` has an owner answer
-| `canary` | `config/settings/canary.txt` only | a canary run is `FIXED` throughout and the next night writes nothing (idempotent)
+| `canary` | `config/settings/canary.txt` only: *empty until the owner picks one of the P8 candidates*, so it writes nothing | a canary run is `FIXED` throughout and the next night writes nothing (idempotent)
+| `canary` + `metadatastician/standards` | standards, added to `canary.txt` as a second ring (O-11 (a)): its 7 armed auto-merges are disarmed first, then the settings are switched off; `allow_merge_commit` follows `linear_history_ready` (O8) | standards reads back clean twice
 | `class:sole-mpl` | the default class | one clean week
 | `class:palimpsest`, `class:collaborative` | those classes | one clean week each
 | `all` | everything the class map reaches | —
@@ -58,10 +59,11 @@ In `.machine_readable/descriptiles/AGENTIC.deed`:
   `deed_lint`, holds the *whole* repository.
 * An exception only stops a write. It never supplies a value.
 * Expired: honoured one more cycle (`EXPIRED-HELD`), then enforced (`EXPIRED`).
-* The clause is a proposal (O-9). `deed_lint --agentic` refuses it today, so
-  the `agentic` profile must gain it before any repository's CI lints
-  `AGENTIC.deed` strictly. The applier reads it through the generic
-  `deed_lint --ast-json`, which accepts it.
+* O-9 ruled (a) on 2026-12-15. The grammar and `deed_lint --agentic` support
+  are in standards#1826. Until that lands, `deed_lint --agentic` refuses the
+  clause, so a repository that lints `AGENTIC.deed` strictly must wait for it.
+  The applier reads the clause through the generic `deed_lint --ast-json`,
+  which accepts it, and checks the five members itself.
 
 == 4. Owner prerequisites (deliverable 5)
 
@@ -70,14 +72,25 @@ Nothing in this list is done by this work. Each item is for the owner.
 [cols="1,4,2",options="header"]
 |===
 | # | Prerequisite | Where
-| P1 | *A GitHub App for settings*, installed on `hyperpolymath`, `metadatastician`, `catachresis-colloquium` and `stuff-of-awe`, with repository permissions *Administration: read and write*, *Contents: read*, *Pull requests: read and write* (to disarm auto-merge), *Actions: read*, and organisation permission *Custom properties: read and write* (orgs only). It is never added as a ruleset bypass actor. Either grant these to the existing App (`APP_ID`) or create a separate one and set `SETTINGS_APP_ID` / `SETTINGS_APP_PRIVATE_KEY` (the workflow prefers those). A separate App keeps the blast radius of the admin permission apart from the pin-bumping App. | GitHub → Settings → Developer settings
+| P1 a| *Widen the existing App (`APP_ID`)*: ruled 2026-12-15. It is installed on `hyperpolymath`, `metadatastician` and `catachresis-colloquium` (the installations `action-pins-applier.yml` already mints tokens for); `stuff-of-awe` needs an installation. The permission diff to apply on the App's settings page, as the level each must *reach* (raise, never lower; this session cannot read the App's current grants, so compare on that page):
+
+* Repository permissions:
+** *Administration*: *Read and write*. Needed for the merge, auto-merge and security settings (`PATCH /repos`), workflow permissions, the Actions policy, vulnerability alerts and automated security fixes, and repository rulesets.
+** *Custom properties*: *Read and write* (to write `estate_class`, `settings_ring` and the rest on a repository) [D: name as GitHub lists it; confirm on the page].
+** *Pull requests*: *Read and write* (to disarm armed auto-merge before switching it off).
+** *Contents*: *Read* (to read `AGENTIC.deed` exceptions).
+* Organisation permissions:
+** *Custom properties*: *Admin* only to create the five properties of `schema.json`; *Read and write* is enough afterwards for values [D: confirm the levels on the page]. Granting Admin for the one-off schema write and lowering it after is the narrower path.
+* Never: the App is never added as a ruleset bypass actor, and nothing here adds one.
+
+*Risk.* `APP_ID` already holds tokens for pin bumping on three owners. Widening it means one compromised key, or one bad workflow run, can now change any setting the applier models on every repository it is installed on, and disarm auto-merge. Mitigations in place: the token is minted per owner per job and lives for one hour; the applier writes only modelled keys and reads every write back; the kill switch and the stage variable sit outside the App; `APP_PRIVATE_KEY` is a repository secret on standards only. Worth adding: restrict the installation to *selected repositories* where an owner allows it, and rotate the private key after widening. | GitHub → Settings → Developer settings → GitHub Apps → the App → Permissions & events
 | P2 | *Repository variables on `metadatastician/standards`*: `SETTINGS_APPLY_STAGE=dry-run`, `SETTINGS_APPLY_KILL=0`, `CHORA_REGISTRY_REF=<40-hex commit of chora-registry>`, and optionally `CHORA_REGISTRY_REPO` (default `hyperpolymath/chora-registry`) should the registry move. The workflow refuses to run without a full SHA. | standards → Settings → Variables
 | P3 | *Custom properties* in each organisation: create the five properties of `config/settings/properties/schema.json` (`PATCH /orgs/{org}/properties/schema`, or the org settings page). `metadatastician` already has the feature (three properties exist); `catachresis-colloquium` and `stuff-of-awe` are unverified from here. | each org → Settings → Custom properties
 | P4 | *The `settings-class` scheme in chora-registry*: O-13 ruled (a) 2026-12-15; drafted as hyperpolymath/chora-registry#136 with the four placements LICENCE-POLICY names. The remaining ~328 placements need a ruled method (a strict scheme cannot be filled by guessing). Until a repository is placed it is held and nothing is written to it. Also needed for O8: `linear_history_ready` per repository (a census of local merge commits); unknown holds `allow_merge_commit`. | `hyperpolymath/chora-registry` seed
 | P5 | *The `repo-settings` clause* in the `agentic` deed profile (O-9). | standards `1-formats/deed`
-| P6 | *Rulings*. Ruled 2026-12-15: O8 (a), O-10 (a), O-13 (a). Not ruled: O-12 (the owner is reconsidering organisations and an enterprise account; both arms stay and the owner list is read from `config/settings/properties/owners.json`, so a move is configuration, not code). Still to rule: O-9, O-11, P8, the App (P1). | BASELINE-REVIEW section 9
+| P6 | *Rulings*. Ruled 2026-12-15: O8 (a), O-10 (a), O-13 (a). Not ruled: O-12 (the owner is reconsidering organisations and an enterprise account; both arms stay and the owner list is read from `config/settings/properties/owners.json`, so a move is configuration, not code). Ruled later the same day: O-9 (a) (standards#1826), O-11 (a) (standards converges in a later ring, not as the first canary), P8 (a) (a small MPL sole-owner repository; candidates in P8) and the App (P1). | BASELINE-REVIEW section 9
 | P7 | *Plan limits to confirm by probe* on each owner: org rulesets on private repositories (Team and up), secret scanning on private repositories (paid), `evaluate` mode (Enterprise). | first dry-run report
-| P8 | *The canary*: confirm or replace `metadatastician/standards` in `config/settings/canary.txt`. A smaller, low-traffic repository is the safer first write. Measured 2026-12-15 (report-only, this session): standards has 7 open PRs with auto-merge armed and drifts on `allow_merge_commit`, `allow_rebase_merge` and `allow_auto_merge`, so a canary write there would disarm those PRs and *switch merge commits off*. O8 is ruled (a): with `linear_history_ready` unknown, the applier holds `allow_merge_commit` rather than switching merge commits off. *No canary until P8 and the App (P1) are ruled* (hub, 2026-12-15). | this repository
+| P8 | *The canary*: ruled (a) 2026-12-15, a small, low-traffic MPL-2.0 sole-owner repository; *the owner picks one*. Candidates, measured 2026-12-15 (each standalone in the registry, `LICENSE` MPL-2.0, authors over the last 60 commits, tracked files): `hyperpolymath/unified-dataset-vocab` (only the owner and dependabot; 121 files; the smallest, so the recommended pick); `hyperpolymath/empty-linter` (the owner, dependabot and agent bots; 205 files); `hyperpolymath/nexia-list` (the same mix; 199 files). Not measured from here: open PRs, armed auto-merge, and current settings, which the first dry-run report shows. The pick must also be placed `settings-class sole-mpl` in chora-registry, or the applier holds it. `config/settings/canary.txt` is empty until then, so the canary stage writes nothing. `metadatastician/standards` is a later ring (O-11). | this repository and chora-registry
 |===
 
 == 5. When the rollout gets repetitive
