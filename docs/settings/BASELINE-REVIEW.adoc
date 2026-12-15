@@ -2,7 +2,7 @@
 = Repository settings baseline: page-by-page review
 :toc: macro
 :toclevels: 3
-:status: DRAFT v0.2 (2026-12-15). Owner rulings of 2026-12-15: mechanism, apply, exceptions, scope (section 1); O8, O-10, O-13 (section 9). O-12 not ruled. O-9, O-11, P8 and the App still open. Not ratified.
+:status: DRAFT v0.3 (2026-12-15). Owner rulings of 2026-12-15: mechanism, apply, exceptions, scope (section 1); O8, O-10, O-13, O-9, O-11, P8 and the App (section 9). O-12 not ruled. Not ratified.
 
 toc::[]
 
@@ -648,8 +648,21 @@ organisations, and whether to use an enterprise account. Both arms stay. The
 owner list lives in `config/settings/properties/owners.json`, so a move is a
 configuration change, not a code change.
 
-*Still to rule:* O-9, O-11, P8 (the canary) and the App. There is no canary
-until P8 and the App are ruled.
+Ruled later the same day:
+
+* *O-9: (a).* The sibling clause `(repo-settings (exception …))` in
+  `AGENTIC.deed`. Grammar and `deed_lint` support are in standards#1826; the
+  applier in standards#1824 reads it.
+* *O-11: (a).* The canary converges standards' drift after O8: its seven armed
+  auto-merges are disarmed first, then the settings are switched off. Standards
+  is a later ring, not the first canary.
+* *P8: (a).* A small, low-traffic MPL sole-owner repository; the owner picks
+  from the candidates in `docs/settings/AUTO-APPLY.adoc` (P8).
+* *App:* widen the existing `APP_ID` with Administration and Custom
+  properties read and write, never as a bypass actor (AUTO-APPLY P1).
+
+No live write happens until the owner has widened the App and picked the
+canary.
 
 The options as they were put:
 
