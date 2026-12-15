@@ -134,6 +134,7 @@ grep -q $'^SKIP\torgx/game\t.*out-of-scope' "$tmp/out" && ! grep -q 'orgx/game' 
 [ "$(val orgx/proofy)" = true ] && [ "$(val orgx/loose)" = null ] && pass "class map keys read (unclassified too; missing remote -> null)" || bad "map census: $(cat "$tmp/census.json")"
 
 echo "4. read-only"
+[ -x "$census" ] && pass "census is executable (the workflow runs it directly)" || bad "census is not executable"
 [ ! -s "$GH_LOG" ] && pass "gh never called" || bad "gh called: $(cat "$GH_LOG")"
 verbs="$(awk '{ if ($1 == "-C") print $3; else print $1 }' "$GIT_LOG" | sort -u | paste -sd, -)"
 [ "$verbs" = "clone,log,rev-list,rev-parse" ] || [ "$verbs" = "clone,rev-list,rev-parse" ] \

@@ -14,7 +14,7 @@ toc::[]
 | `scripts/sync-class-properties.sh` | Registry → class map (and, in organisations, → custom properties).
 | `scripts/census-linear-history.sh` | Read-only census of merge commits on each default branch → `{"owner/name": true\|false\|null}` for `linear_history_ready` (O8; section 4a).
 | `scripts/plan-org-rulesets.sh` | Org ruleset bodies, dry-run only.
-| `.github/workflows/settings-auto-apply.yml` | Nightly, staged, one owner at a time, one apply log per owner.
+| `.github/workflows/settings-auto-apply.yml` | Nightly, staged, one owner at a time, one apply log per owner, with the linear-history census before each apply (section 4a).
 | `.github/workflows/settings-drift-detect.yml` | Weekly, report-only, independent of the applier.
 | `config/settings/overlays/` | Class and area overlays.
 | `config/settings/canary.txt` | The canary ring.
@@ -139,6 +139,15 @@ scripts/sync-class-properties.sh --seed SEED --emit-map map.json --map-only --li
   merges (latest 2026-09-15), `hyperpolymath/nexia-list` 4 (latest 2026-12-06;
   ruled `true` regardless), `hyperpolymath/unified-dataset-vocab` 1. All three
   are `false` by measurement.
+* *Nightly.* `settings-auto-apply.yml` runs the census in each owner's job,
+  over the repositories the stage selects (never `out-of-scope`), with that
+  owner's App token as the git credential (`gh auth setup-git`; Contents: read,
+  P1), `--timeout 120`. It then rebuilds the class map with
+  `--linear-history`, so the applier sees the measured value. A refused census
+  (exit 2) fails the job before any apply. `census-OWNER.tsv` and
+  `census-OWNER.json` are uploaded with the apply log, and the step summary
+  counts `LINEAR`, `MERGES` and `UNKNOWN`. The census writes nothing, so it runs
+  at every stage, `dry-run` included, and ignores the kill switch.
 * *Tests.* `tests/test_census_linear_history.sh` uses real fixture
   repositories over `file://`, a logging git and a `gh` that fails if called.
 
