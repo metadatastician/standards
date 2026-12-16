@@ -302,13 +302,17 @@ runs_on_pr() { # FILE -> 0 if an available publisher can run before merge
 #     inner job of a reusable it calls (local or fetched). Step-level `if:` and
 #     `needs:` chains are not followed: a job that `needs:` a skipped job is
 #     skipped too, and this does not see that.
-#   * An `if:` is not evaluated, it is classified. One that mentions the event
-#     (github.event_name, github.event.pull_request, github.event.number,
-#     github.head_ref, github.base_ref) and never the word merge_group is
-#     treated as skipping, because those are exactly the expressions that go
-#     false or null on a queue commit. Fail closed: the repair is to add an
-#     explicit merge_group alternative, which also documents the intent.
-#     `github.event_name != 'x'` clauses are true on merge_group and are ignored.
+#   * An `if:` is evaluated for event_name == 'merge_group' (if_expr_skips_merge_group,
+#     below). Values are true, false or unknown, and only a definite false is a
+#     skip. The pull request payload, github.event.number, github.head_ref,
+#     github.base_ref and the literal null are null-like: a comparison, truth
+#     test or negation over one is false (deliberately stricter than GitHub's
+#     loose equality, so the guard can only err towards flagging). Inputs, needs,
+#     matrix, vars and function calls are unknown. An expression the evaluator
+#     cannot read is a skip: the repair is to write it in a form it can show
+#     runs, ideally with an explicit merge_group alternative.
+#     scripts/tests/mg-if-eval-property-test.sh holds the evaluator to an
+#     independent reference over seeded random expressions.
 #   * `merge_group: types:` must include checks_requested (the default).
 #   * A context bound to a third-party app is the app's to publish and is not
 #     checked here (it keeps the verdict app-owned).
@@ -382,16 +386,25 @@ job_ifs_of() {
 # The expression is EVALUATED for event_name == merge_group by the awk below: a
 # substring rule cannot tell `event_name != merge_group` (a skip) from an
 # alternative that keeps the job running. Values are true, false or unknown, and
-# unknown survives negation (`!cancelled()` is not a skip). An expression it cannot
-# parse falls back to the textual rule at the end, which fails closed.
+# unknown survives negation (`!cancelled()` is not a skip). An expression the
+# evaluator cannot parse is a skip: the guard cannot show it runs on the queue, and
+# the earlier textual fallback was provably fail-open (a merge_group mention
+# anywhere counted as an alternative). The differential property test
+# scripts/tests/mg-if-eval-property-test.sh holds this function to an independent
+# reference.
+# MG_EVAL_VERDICT records the evaluator's answer (SKIP | RUN | ERR) for that test.
+MG_EVAL_VERDICT=""
 MG_EVAL_AWK=$(cat <<'AWK_EOF'
 # Evaluates a job-level `if:` on a merge_group run. Output: RUN | SKIP | ERR.
-# github.event_name is 'merge_group'. PR-only references (github.event.pull_request*,
-# github.event.number, github.head_ref, github.base_ref) are null there: a comparison
-# or truth test on one is FALSE, and so is a negation over one (conservative, as the
-# earlier textual rule was). Anything else (inputs, matrix, needs, functions) is
-# and only a definite false counts as a skip.
-function lex(s,   i, c, j, t) {
+# github.event_name is 'merge_group'. Values are true, false or unknown, and unknown
+# survives !, && and ||: only a definite false is a skip. PR-only references
+# (github.event.pull_request*, github.event.number, github.head_ref, github.base_ref)
+# and the literal null are null-like here: a comparison or truth test on one is
+# FALSE, and so is a negation over one (deliberately stricter than the GitHub
+# coercion rules, so the guard can only err towards flagging). Everything else
+# (inputs, matrix, needs, vars, functions) is unknown. ERR means the expression is
+# outside what is modelled; the caller treats that as a skip.
+function lex(s,   i, c, j, t, d) {
   n = 0
   i = 1
   while (i <= length(s)) {
@@ -406,10 +419,11 @@ function lex(s,   i, c, j, t) {
       if (j > length(s)) return 0
       tk[++n] = "S:" tolower(t); i = j + 1; continue
     }
-    if (substr(s, i, 2) == "&&" || substr(s, i, 2) == "||" || substr(s, i, 2) == "==" || substr(s, i, 2) == "!=") {
-      tk[++n] = substr(s, i, 2); i += 2; continue
+    d = substr(s, i, 2)
+    if (d == "&&" || d == "||" || d == "==" || d == "!=" || d == "<=" || d == ">=") {
+      tk[++n] = d; i += 2; continue
     }
-    if (c == "(" || c == ")" || c == "!" || c == ",") { tk[++n] = c; i++; continue }
+    if (c == "(" || c == ")" || c == "!" || c == "," || c == "<" || c == ">") { tk[++n] = c; i++; continue }
     if (c ~ /[A-Za-z_0-9]/) {
       j = i
       while (j <= length(s) && substr(s, j, 1) ~ /[A-Za-z0-9_.*-]/) j++
@@ -436,7 +450,7 @@ function operand(   t, p, depth) {
       ot = "U"; ov = ""; return 1
     }
     if (p == "true" || p == "false") { ot = "B"; ov = p; return 1 }
-    if (p == "null") { ot = "N"; ov = ""; return 1 }
+    if (p == "null") { prc++; ot = "N"; ov = ""; return 1 }
     if (p == "github.event_name") { ot = "S"; ov = "merge_group"; return 1 }
     if (p ~ /^github\.event\.pull_request/ || p ~ /^github\.event\.number/ || p ~ /^github\.head_ref/ || p ~ /^github\.base_ref/) {
       prc++; ot = "N"; ov = ""; return 1
@@ -445,7 +459,17 @@ function operand(   t, p, depth) {
   }
   return 0
 }
-function primary(   v, c0, op, lt, lv, ok) {
+function truth(t, v) {
+  if (t == "N") return 0
+  if (t == "U") return 2
+  if (t == "B") return (v == "true") ? 1 : 0
+  return (v != "") ? 1 : 0
+}
+function iscmp(t) { return t == "==" || t == "!=" || t == "<" || t == ">" || t == "<=" || t == ">=" }
+# unary: a group, a negation or a bare operand. No comparison is read here, because
+# `!` binds tighter than `==` (`!a == b` is `(!a) == b`), so a comparison after a
+# group or a negation is outside the model.
+function unary(   v, c0) {
   if (bad) return 0
   if (tk[pos] == "(") {
     pos++; v = orx()
@@ -453,12 +477,32 @@ function primary(   v, c0, op, lt, lv, ok) {
     pos++; return v
   }
   if (tk[pos] == "!") {
-    pos++; c0 = prc; v = primary()
+    pos++; c0 = prc; v = unary()
     if (prc > c0) return 0
     return (v == 2) ? 2 : (v ? 0 : 1)
   }
   if (!operand()) { bad = 1; return 0 }
+  return truth(ot, ov)
+}
+function primary(   v, op, lt, lv, ok) {
+  if (bad) return 0
+  if (tk[pos] == "(" || tk[pos] == "!") {
+    v = unary()
+    if (iscmp(tk[pos])) { bad = 1; return 0 }
+    return v
+  }
+  if (!operand()) { bad = 1; return 0 }
   lt = ot; lv = ov
+  if (tk[pos] == "<" || tk[pos] == ">" || tk[pos] == "<=" || tk[pos] == ">=") {
+    # Relational: modelled only against an unknown (a run number, a count). Two
+    # known operands, or a comparison chained after it, are outside the model.
+    pos++
+    if (!operand()) { bad = 1; return 0 }
+    if (tk[pos] == "==" || tk[pos] == "!=") { bad = 1; return 0 }
+    if (lt == "N" || ot == "N") return 0
+    if (lt == "U" || ot == "U") return 2
+    bad = 1; return 0
+  }
   if (tk[pos] == "==" || tk[pos] == "!=") {
     op = tk[pos]; pos++
     if (!operand()) { bad = 1; return 0 }
@@ -486,20 +530,14 @@ BEGIN {
 AWK_EOF
 )
 if_expr_skips_merge_group() {
-  local e="$1" verdict
+  local e="$1"
+  MG_EVAL_VERDICT=""
   [ -n "$e" ] || return 1
-  verdict="$(awk -v EXPR="$e" "$MG_EVAL_AWK" 2>/dev/null)" || verdict=ERR
-  case "$verdict" in
-    SKIP) return 0 ;;
+  MG_EVAL_VERDICT="$(awk -v EXPR="$e" "$MG_EVAL_AWK" 2>/dev/null)" || MG_EVAL_VERDICT=ERR
+  case "$MG_EVAL_VERDICT" in
     RUN)  return 1 ;;
+    *)    return 0 ;;   # SKIP, and ERR (cannot be shown to run) fails closed
   esac
-  # Fallback (unparsable expression): an exclusion of merge_group skips; any other
-  # mention of the word is taken as an alternative; otherwise an event reference
-  # with no merge_group in it skips. `event_name != <other>` is true on merge_group.
-  if grep -Eq "!=[[:space:]]*['\"]merge_group['\"]|![[:space:]]*\\([^)]*merge_group" <<<"$e"; then return 0; fi
-  case "$e" in *merge_group*) return 1 ;; esac
-  e="$(printf '%s' "$e" | sed -E "s/github\.event_name[[:space:]]*!=[[:space:]]*['\"][A-Za-z_]*['\"]//g")"
-  grep -Eq 'github\.event_name|github\.event\.pull_request|github\.event\.number|github\.head_ref|github\.base_ref' <<<"$e"
 }
 
 # mq_classify CONTEXT -> sets MQ_VERDICT (ok | MQ-UNPRODUCIBLE | MQ-SKIPPED) and
@@ -1516,8 +1554,8 @@ YML
 "
   mq "positive twin: an exclusion beside an affirmative merge_group alternative runs"  0 mq-mixed         producible
   mq "NEGATIVE: the same exclusion with no merge_group alternative is skipped"         1 mq-mixed-skip    MQ-SKIPPED
-  mq "NEGATIVE: an unparsable if: with an event gate and no alternative is skipped"    1 mq-unparsed-skip MQ-SKIPPED
-  mq "positive twin: an unparsable if: with a merge_group alternative runs"            0 mq-unparsed-alt  producible
+  mq "NEGATIVE: a relational if: with an event gate and no alternative is skipped"    1 mq-unparsed-skip MQ-SKIPPED
+  mq "positive twin: a relational if: with a merge_group alternative runs"            0 mq-unparsed-alt  producible
 
   # Codex review (round 3): unknown values (functions, inputs, needs) stay unknown
   # through negation. `!cancelled()` is not a skip; only a definite false is.
@@ -1530,6 +1568,24 @@ YML
   mq "positive twin: if: !cancelled() is unknown, not a skip"                          0 mq-notcancelled      producible
   mq "NEGATIVE: !cancelled() AND a definite pull_request gate is skipped"              1 mq-notcancelled-skip MQ-SKIPPED
   mq "positive twin: a pull_request gate OR an unknown stays possibly true"            0 mq-unk-or            producible
+
+  # Found by the differential property test (scripts/tests/mg-if-eval-property-test.sh)
+  # against the evaluator as committed in 7b31ac6; each was a fail-open there.
+  mq_wf mq-nullneg   'MQ NullNeg'   '[pull_request, merge_group]' "    if: !(github.event_name != null)
+"
+  mq_wf mq-nullfalse 'MQ NullFalse' '[pull_request, merge_group]' "    if: null && github.run_number <= 10
+"
+  mq_wf mq-relhead   'MQ RelHead'   '[pull_request, merge_group]' "    if: github.event_name == 'merge_group' && github.head_ref && github.run_number > 10
+"
+  mq_wf mq-stray     'MQ Stray'     '[pull_request, merge_group]' "    if: github.event_name == 'merge_group' @
+"
+  mq_wf mq-notbind   'MQ NotBind'   '[pull_request, merge_group]' "    if: !github.event_name == 'x'
+"
+  mq "NEGATIVE: a negated comparison with the literal null is a skip"                  1 mq-nullneg   MQ-SKIPPED
+  mq "NEGATIVE: the literal null is false, so null && x is a skip"                     1 mq-nullfalse MQ-SKIPPED
+  mq "NEGATIVE: a null-like head_ref beside a relational is a skip, not a fall-through" 1 mq-relhead  MQ-SKIPPED
+  mq "NEGATIVE: an expression with an unreadable token cannot be shown to run"         1 mq-stray     MQ-SKIPPED
+  mq "NEGATIVE: ! binds tighter than ==, so !a == b is outside the model and a skip"   1 mq-notbind   MQ-SKIPPED
 
   # An app-owned context is the app's to publish; the queue check leaves it alone.
   printf '[{"context":"SonarCloud Code Analysis","app_id":12345,"source":"ruleset"}]' >"$work/mq-app.json"
