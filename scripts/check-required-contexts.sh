@@ -369,17 +369,39 @@ job_ifs_of() {
       }
       return out
     }
+    # The first line of a plain or quoted YAML scalar. A plain scalar ends at a
+    # whitespace-then-hash comment. In a quoted scalar a hash is content, and only
+    # what follows the closing quote can be a comment. A quote that is still open at
+    # the end of the line runs on, and the lines after it keep their hashes (nostrip).
+    function firstline(v,   q, i, c, n) {
+      q = substr(v, 1, 1)
+      if (q == "\047" || q == "\"") {
+        n = length(v)
+        for (i = 2; i <= n; i++) {
+          c = substr(v, i, 1)
+          if (q == "\047" && c == "\047") { if (substr(v, i + 1, 1) == "\047") { i++; continue } return substr(v, 1, i) }
+          if (q == "\"" && c == "\\") { i++; continue }
+          if (q == "\"" && c == "\"") return substr(v, 1, i)
+        }
+        nostrip = 1
+        return v
+      }
+      sub(/[[:space:]]+#.*$/, "", v)
+      return v
+    }
     function flush() {
       if (job != "" && have) {
         sub(/^[[:space:]]+/, "", expr); sub(/[[:space:]]+$/, "", expr)
         # A quoted YAML scalar is decoded first: the evaluator must see the
         # expression, not one string literal (`if: \047a == \047\047b\047\047\047`).
-        if (expr ~ /^\047.*\047$/ && length(expr) >= 2) { expr = substr(expr, 2, length(expr) - 2); gsub(/\047\047/, "\047", expr) }
+        # A block scalar (| >) is not quoted, whatever its first and last characters.
+        if (blk) { }
+        else if (expr ~ /^\047.*\047$/ && length(expr) >= 2) { expr = substr(expr, 2, length(expr) - 2); gsub(/\047\047/, "\047", expr) }
         else if (expr ~ /^".*"$/ && length(expr) >= 2) { expr = substr(expr, 2, length(expr) - 2); gsub(/\\"/, "\"", expr); gsub(/\\\\/, "\\", expr) }
         expr = squash(expr); sub(/^ /, "", expr); sub(/ $/, "", expr)
         printf "%s\t%s\n", job, expr
       }
-      have = 0; expr = ""
+      have = 0; expr = ""; blk = 0; nostrip = 0
     }
     /^jobs:[[:space:]]*$/ { injobs=1; next }
     /^[^[:space:]#]/      { if (injobs) flush(); injobs=0; inif=0; next }
@@ -387,12 +409,14 @@ job_ifs_of() {
     /^  [A-Za-z0-9_.-]+:[[:space:]]*$/ { flush(); inif=0; job=$1; sub(/:$/,"",job); next }
     /^    if:[[:space:]]*/ {
       flush(); inif=1; have=1
-      v=$0; sub(/^    if:[[:space:]]*/,"",v); sub(/[[:space:]]+#[[:space:]].*$/,"",v)
-      if (v ~ /^[|>][-+]?[[:space:]]*$/) v=""
+      v=$0; sub(/^    if:[[:space:]]*/,"",v)
+      # A block scalar: its header may carry a comment, its lines never do (a hash is content).
+      if (v ~ /^[|>][-+0-9]*[[:space:]]*(#.*)?$/) { v=""; blk=1; nostrip=1 }
+      else v=firstline(v)
       expr=v; next
     }
     inif && /^[[:space:]]*$/ { next }
-    inif && /^     / { v=$0; sub(/[[:space:]]+#[[:space:]].*$/,"",v); expr=expr " " v; next }
+    inif && /^     / { v=$0; if (!nostrip) sub(/[[:space:]]+#.*$/,"",v); expr=expr " " v; next }
     /^    [^[:space:]]/ || /^  [^[:space:]]/ { inif=0; next }
     END { flush() }
   ' "$1"
@@ -1655,6 +1679,26 @@ YML
   mq "positive twin: the same literal compared with itself is true"                    0 mq-spaces-eq producible
   mq "NEGATIVE: false != '' is false (both coerce to 0), so the job is skipped"        1 mq-fneq      MQ-SKIPPED
   mq "positive twin: false == '' is true (both coerce to 0)"                           0 mq-feq       producible
+
+  # Codex review (round 6): a hash is content inside a block scalar and inside a
+  # quoted scalar; only a plain scalar, or what follows a closing quote, has comments.
+  mq_wf mq-blk-hash   'MQ BlkHash'    '[pull_request, merge_group]' "    if: >-
+      github.event_name == 'merge_group' || contains(github.ref, ' # ')
+"
+  mq_wf mq-blk-quote  'MQ BlkQuote'   '[pull_request, merge_group]' "    if: >-
+      'a' == 'b'
+"
+  mq_wf mq-q-hash     'MQ QuotedHash' '[pull_request, merge_group]' "    if: 'github.event_name == ''merge_group'' || contains(github.ref, '' # '')'
+"
+  mq_wf mq-q-comment  'MQ QuotedNote' '[pull_request, merge_group]' "    if: 'github.event_name == ''pull_request''' # a trailing YAML comment
+"
+  mq_wf mq-plain-note 'MQ PlainNote'  '[pull_request, merge_group]' "    if: github.event_name == 'pull_request' #note without a space after the hash
+"
+  mq "positive: a hash inside a block scalar is content, so the merge_group alternative is seen" 0 mq-blk-hash producible
+  mq "NEGATIVE: a block scalar that merely looks quoted is not decoded as a YAML scalar"          1 mq-blk-quote  MQ-SKIPPED
+  mq "positive: a hash inside a quoted scalar is content"                                       0 mq-q-hash     producible
+  mq "NEGATIVE: a comment after a closing quote is dropped, the condition is still evaluated"   1 mq-q-comment  MQ-SKIPPED
+  mq "NEGATIVE: a plain-scalar comment needs no space after the hash"                            1 mq-plain-note MQ-SKIPPED
 
   # An app-owned context is the app's to publish; the queue check leaves it alone.
   printf '[{"context":"SonarCloud Code Analysis","app_id":12345,"source":"ruleset"}]' >"$work/mq-app.json"
