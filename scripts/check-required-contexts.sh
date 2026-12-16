@@ -389,6 +389,21 @@ job_ifs_of() {
       sub(/[[:space:]]+#.*$/, "", v)
       return v
     }
+    # A double-quoted YAML scalar, decoded left to right. Only \" \\ and \/ are
+    # modelled; any other escape (a, \n, \x41 ...) could change the expression,
+    # so it is returned with a leading @ that no expression can parse: the evaluator
+    # cannot show the condition runs on the queue, and fails closed.
+    function dqdecode(s,   i, c, n, out) {
+      out = ""; n = length(s)
+      for (i = 1; i <= n; i++) {
+        c = substr(s, i, 1)
+        if (c != "\\") { out = out c; continue }
+        i++; c = substr(s, i, 1)
+        if (c == "\"" || c == "\\" || c == "/") out = out c
+        else return "@ unsupported YAML escape in: " s
+      }
+      return out
+    }
     function flush() {
       if (job != "" && have) {
         sub(/^[[:space:]]+/, "", expr); sub(/[[:space:]]+$/, "", expr)
@@ -397,7 +412,7 @@ job_ifs_of() {
         # A block scalar (| >) is not quoted, whatever its first and last characters.
         if (blk) { }
         else if (expr ~ /^\047.*\047$/ && length(expr) >= 2) { expr = substr(expr, 2, length(expr) - 2); gsub(/\047\047/, "\047", expr) }
-        else if (expr ~ /^".*"$/ && length(expr) >= 2) { expr = substr(expr, 2, length(expr) - 2); gsub(/\\"/, "\"", expr); gsub(/\\\\/, "\\", expr) }
+        else if (expr ~ /^".*"$/ && length(expr) >= 2) expr = dqdecode(substr(expr, 2, length(expr) - 2))
         expr = squash(expr); sub(/^ /, "", expr); sub(/ $/, "", expr)
         printf "%s\t%s\n", job, expr
       }
@@ -1699,6 +1714,24 @@ YML
   mq "positive: a hash inside a quoted scalar is content"                                       0 mq-q-hash     producible
   mq "NEGATIVE: a comment after a closing quote is dropped, the condition is still evaluated"   1 mq-q-comment  MQ-SKIPPED
   mq "NEGATIVE: a plain-scalar comment needs no space after the hash"                            1 mq-plain-note MQ-SKIPPED
+
+  # Codex review (round 7): a double-quoted YAML scalar is decoded left to right, and
+  # an escape that is not modelled (a unicode escape, a newline escape ...) cannot be
+  # shown to leave the condition unchanged, so it fails closed. The backslash is built
+  # at run time so that no layer between here and the fixture file can rewrite it.
+  local bs; bs="$(printf '\\')"
+  mq_wf mq-dq-uni     'MQ DqUnicode'  '[pull_request, merge_group]' "    if: \"github.event_name == 'pull_request' || '${bs}u0061' != 'a'\"
+"
+  mq_wf mq-dq-uni-alt 'MQ DqUniAlt'   '[pull_request, merge_group]' "    if: \"github.event_name == 'merge_group' || '${bs}u0061' != 'a'\"
+"
+  mq_wf mq-dq-bs      'MQ DqBackslash' '[pull_request, merge_group]' "    if: \"github.event_name == 'merge_group' || 'a${bs}${bs}b' != 'x'\"
+"
+  mq_wf mq-dq-bs-skip 'MQ DqBsSkip'   '[pull_request, merge_group]' "    if: \"github.event_name == 'pull_request' || 'a${bs}${bs}b' == 'a${bs}${bs}b' && false\"
+"
+  mq "NEGATIVE: a double-quoted if: with a unicode escape cannot be shown to run"      1 mq-dq-uni      MQ-SKIPPED
+  mq "NEGATIVE: the same, even with a merge_group alternative (not modelled, fails closed)" 1 mq-dq-uni-alt MQ-SKIPPED
+  mq "positive: an escaped backslash inside a double-quoted scalar is decoded"         0 mq-dq-bs       producible
+  mq "NEGATIVE: ... and a decoded condition that is false is still a skip"             1 mq-dq-bs-skip  MQ-SKIPPED
 
   # An app-owned context is the app's to publish; the queue check leaves it alone.
   printf '[{"context":"SonarCloud Code Analysis","app_id":12345,"source":"ruleset"}]' >"$work/mq-app.json"
