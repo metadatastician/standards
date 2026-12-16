@@ -33,6 +33,13 @@ set -eo pipefail
 
 cmd_selftest() {
   set +e
+  # The self-test's K9-E007 assertions need the coordination validator, and
+  # this step runs before `validate`: without it they SKIP, which the grid
+  # grades indeterminate.
+  if ! install_coord; then
+    echo "::warning::the coordination validator could not be installed; the self-test's coordination-grammar assertions will SKIP"
+    [ -f "$RUNNER_TEMP/coord-install.log" ] && cat "$RUNNER_TEMP/coord-install.log"
+  fi
   bash "$CANON/1-formats/k9/tools/k9-validate.sh" --self-test > "$RUNNER_TEMP/selftest.log" 2>&1
   echo "SELFTEST_CODE=$?" >> "$GITHUB_ENV"
   tail -n 5 "$RUNNER_TEMP/selftest.log"

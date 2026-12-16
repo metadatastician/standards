@@ -1026,9 +1026,12 @@ EOF
   # body, so a malformed coordination file passed every caller that trusted
   # the exit code. Now the coordination validator decides; when it cannot,
   # the file is SKIPPED, and --no-route refuses the file outright.
-  local cbad cempty saved_coord="$COORD_DIR" saved_route="$ROUTE"
-  local cgood="$K9_DIR/../../2-protocols/k9-coordination/examples/minimal.k9"
+  local cbad cgood cempty saved_coord="$COORD_DIR" saved_route="$ROUTE"
   cbad="$(mktemp --suffix=.k9)"
+  # A known-good file written here, not read from examples/: a caller's sparse
+  # standards checkout carries the validator but not the examples.
+  cgood="$(mktemp --suffix=.k9)"
+  printf 'K9!\n# SPDX-License-Identifier: MPL-2.0\nmetadata:\n  schema: k9-coordination\nproject:\n  deed_ref: self-test.deed\ninvariants:\n' > "$cgood"
   printf 'K9!\n# SPDX-License-Identifier: MPL-2.0\n---\n' > "$cbad"
   cempty="$(mktemp -d)"
   COORD_DIR="$cempty"
@@ -1042,16 +1045,16 @@ EOF
     "$(printf '%s\n' ${FINDINGS+"${FINDINGS[@]}"} | grep -c '^error|K9-E007|' || true)"
   ROUTE="$saved_route"
   if [ -f "$COORD_DIR/validate.js" ] && [ -d "$COORD_DIR/node_modules/apg-js" ] \
-    && command -v bun >/dev/null 2>&1 && [ -f "$cgood" ]; then
+    && command -v bun >/dev/null 2>&1; then
     QUIET=1 validate_one "$cbad" >/dev/null 2>&1
     t "a malformed coordination file ('---') fails K9-E007" "1" \
       "$(printf '%s\n' ${FINDINGS+"${FINDINGS[@]}"} | grep -c '^error|K9-E007|' || true)"
     QUIET=1 validate_one "$cgood" >/dev/null 2>&1
-    t "examples/minimal.k9 passes the coordination grammar" "0 0" "$ERRORS $SKIPS"
+    t "a minimal well-formed coordination file passes the coordination grammar" "0 0" "$ERRORS $SKIPS"
   else
     echo -e "${YEL}SKIP${NC} coordination-grammar assertions: the coordination validator is not installed"
   fi
-  rm -f "$cbad"
+  rm -f "$cbad" "$cgood"
 
   echo "== no Nickel reserved word is used as an identifier =="
   # D173 gives the body to Nickel's grammar rather than restating it in an
