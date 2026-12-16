@@ -114,7 +114,7 @@ list_pages() { # endpoint-with-query -> repo lines on stdout; dies on failure
 : > "$WORK/list.tsv"
 if [ -n "$REPOS_FILE" ]; then
   [ -f "$REPOS_FILE" ] || die "--repos-file not found: $REPOS_FILE"
-  { grep -Ev '^\s*(#|$)' "$REPOS_FILE" || true; } | awk '{print $1 "\tfalse\tfalse\t"}' >> "$WORK/list.tsv"
+  { grep -Ev '^\s*(#|$)' "$REPOS_FILE" || true; } | awk '{print $1 "\tnull\tnull\t"}' >> "$WORK/list.tsv"
 else
   me=""
   me_body="$(get user 2>/dev/null)" && me="$(jq -r '.login // ""' <<<"$me_body")" || true
@@ -135,9 +135,10 @@ sort -t$'\t' -k1,1f -u "$WORK/list.tsv" -o "$WORK/list.tsv"
 [ -s "$WORK/list.tsv" ] || die "no repositories found"
 
 # ---- 2. per-repo live read --------------------------------------------------
-row_unknown() { # repo fork private stage code
-  jq -cnS --arg r "$1" --argjson f "$2" --argjson p "$3" --arg s "$4" --arg c "$5" \
-    '{repo:$r, fork:$f, private:$p, status:"unknown", failed_stage:$s, http_status:$c}'
+row_unknown() { # repo fork private stage code [raw-value]
+  jq -cnS --arg r "$1" --argjson f "$2" --argjson p "$3" --arg s "$4" --arg c "$5" --arg raw "${6:-}" \
+    '{repo:$r, fork:$f, private:$p, status:"unknown", failed_stage:$s, http_status:$c}
+     + (if $raw == "" then {} else {raw_value:$raw} end)'
 }
 
 : > "$OUT/census.jsonl.tmp"
@@ -147,8 +148,10 @@ while IFS=$'\t' read -r repo priv fork _; do
   if ! perm="$(get "repos/$repo/actions/permissions")"; then
     row_unknown "$repo" "$fork" "$priv" permissions "$(code)" >> "$OUT/census.jsonl.tmp"; continue
   fi
-  if ! jq -e 'type=="object" and ((.allowed_actions|type)=="string" or .enabled==false)' <<<"$perm" >/dev/null 2>&1; then
-    row_unknown "$repo" "$fork" "$priv" permissions_shape 200 >> "$OUT/census.jsonl.tmp"; continue
+  # Only the documented postures are accepted; anything else is UNKNOWN with the raw value.
+  if ! jq -e 'type=="object" and ((.enabled|type)=="boolean" or .enabled==null) and (.enabled==false or (.allowed_actions|IN("all","local_only","selected")))' <<<"$perm" >/dev/null 2>&1; then
+    raw="$(jq -rc '(.allowed_actions // .) | tostring | .[0:200]' <<<"$perm" 2>/dev/null || echo unparseable)"
+    row_unknown "$repo" "$fork" "$priv" permissions_shape 200 "${raw:-empty}" >> "$OUT/census.jsonl.tmp"; continue
   fi
   posture="$(jq -r 'if .enabled == false then "disabled" else .allowed_actions end' <<<"$perm")"
   sha="$(jq -c 'if (.sha_pinning_required|type)=="boolean" then .sha_pinning_required else null end' <<<"$perm")"

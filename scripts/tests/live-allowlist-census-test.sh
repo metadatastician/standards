@@ -42,6 +42,7 @@ cat <<'L' | put "user__repos"
  {"full_name":"owner1/allpos","private":false,"fork":false,"archived":false,"owner":{"login":"owner1"}},
  {"full_name":"owner1/denied","private":false,"fork":false,"archived":false,"owner":{"login":"owner1"}},
  {"full_name":"owner1/badshape","private":false,"fork":false,"archived":false,"owner":{"login":"owner1"}},
+ {"full_name":"owner1/weird","private":false,"fork":false,"archived":false,"owner":{"login":"owner1"}},
  {"full_name":"owner1/selfail","private":false,"fork":true,"archived":false,"owner":{"login":"owner1"}},
  {"full_name":"owner1/old","private":false,"fork":false,"archived":true,"owner":{"login":"owner1"}},
  {"full_name":"other/foreign","private":false,"fork":false,"archived":false,"owner":{"login":"other"}}]
@@ -55,6 +56,7 @@ perm owner1/allpos all
 echo 'gh: Forbidden (HTTP 403)' > "$FIX/repos__owner1__denied__actions__permissions.err"
 echo '{"enabled":true,"allowed_actions":"selected"}' | put repos__owner1__badshape__actions__permissions
 echo '{"github_owned_allowed":true}' | put repos__owner1__badshape__actions__permissions__selected-actions
+echo '{"enabled":true,"allowed_actions":"unexpected"}' | put repos__owner1__weird__actions__permissions
 perm owner1/selfail selected
 echo 'gh: Forbidden (HTTP 403)' > "$FIX/repos__owner1__selfail__actions__permissions__selected-actions.err"
 
@@ -65,7 +67,7 @@ rc=0; bash "$root/scripts/live-allowlist-census.sh" --owner owner1 --delay 0 --o
 grep -Eq ' (-X|--method|--input)' "$CALLS" && fail "non-GET call recorded"
 
 row() { jq -c --arg r "$1" 'select(.repo==$r)' "$out/census.jsonl"; }
-n=$(grep -c . "$out/census.jsonl"); [ "$n" -eq 7 ] || fail "expected 7 rows (archived and foreign repos excluded), got $n"
+n=$(grep -c . "$out/census.jsonl"); [ "$n" -eq 8 ] || fail "expected 8 rows (archived and foreign repos excluded), got $n"
 grep -q 'owner1/old\|other/foreign' "$out/census.jsonl" && fail "archived/foreign repo listed"
 
 row owner1/full | jq -e '.status=="covered" and .missing_canon==[] and .posture=="selected" and .sha_pinning_required==true' >/dev/null || fail "full not covered"
@@ -78,10 +80,12 @@ row owner1/allpos | jq -e '.status=="not_selected" and .posture=="all" and .miss
 row owner1/plasma | jq -e '.status=="drift" and (.missing_canon|sort)==(["Swatinem/rust-cache@*","metadatastician/standards/.github/workflows/*@*","swatinem/rust-cache@*"]|sort)' >/dev/null || fail "plasma missing set"
 # broad: metadatastician/* covers the standards reusable -> ONLY rust-cache missing
 row owner1/broad | jq -e '.status=="drift" and (.missing_canon|sort)==["Swatinem/rust-cache@*","swatinem/rust-cache@*"]' >/dev/null || fail "broad repo must be missing rust-cache only"
+# unsupported posture value: UNKNOWN with the raw value, never not_selected
+row owner1/weird | jq -e '.status=="unknown" and .failed_stage=="permissions_shape" and .raw_value=="unexpected"' >/dev/null || fail "unsupported posture must be UNKNOWN with raw value"
 # JCS-style: compact, sorted keys, ordered by repo
 jq -c -S . "$out/census.jsonl" | diff -q - "$out/census.jsonl" >/dev/null || fail "census.jsonl not canonical (sorted compact)"
 sort -c "$out/census.jsonl" || fail "census.jsonl not ordered"
-jq -e '.verdict=="INCOMPLETE" and .repos_total==7 and .covered==1 and .drift==2 and .not_selected==1 and .unknown==3 and (.unknown_repos|length==3)' "$out/summary.json" >/dev/null || fail "summary counts: $(cat "$out/summary.json")"
+jq -e '.verdict=="INCOMPLETE" and .repos_total==8 and .covered==1 and .drift==2 and .not_selected==1 and .unknown==4 and (.unknown_repos|length==4)' "$out/summary.json" >/dev/null || fail "summary counts: $(cat "$out/summary.json")"
 
 # ---- classifier ----
 cl="$tmp/classified.md"
@@ -97,6 +101,21 @@ awk '/^## Missing the standards/{f=1} /^## Other/{f=0} f' "$cl" | grep -q 'owner
 awk '/^## Missing the standards/{f=1} /^## Other/{f=0} f' "$cl" | grep -q 'owner1/plasma' || fail "plasma missing from standards list"
 grep -q 'owner1/denied — stage permissions, HTTP 403' "$cl" || fail "UNKNOWN not listed"
 grep -q '%' "$cl" && fail "percentage in output"
+
+# custom canon is forwarded, quoted, into each widen command
+bash "$root/scripts/classify-allowlist-census.sh" "$out/census.jsonl" --canon "$tmp/my canon.json" > "$tmp/c2.md"
+grep -Fxq "scripts/widen-actions-allowlist.sh owner1/plasma '$tmp/my canon.json'" "$tmp/c2.md" || fail "canon not forwarded (quoted)"
+grep -q -- '--apply' "$tmp/c2.md" && fail "--apply with canon"
+
+# a lone unsupported posture alone must still exit 2 (INCOMPLETE)
+printf 'owner1/weird\n' > "$tmp/rw.txt"; rc=0
+bash "$root/scripts/live-allowlist-census.sh" --repos-file "$tmp/rw.txt" --delay 0 --out "$tmp/out3" >/dev/null 2>&1 || rc=$?
+[ "$rc" -eq 2 ] || fail "unsupported posture alone must exit 2, got $rc"
+
+# --repos-file: private/fork are unknown (null), never false
+printf 'owner1/full\n' > "$tmp/rf.txt"
+bash "$root/scripts/live-allowlist-census.sh" --repos-file "$tmp/rf.txt" --delay 0 --out "$tmp/out2" >/dev/null 2>&1 || fail "repos-file run"
+jq -e '.private==null and .fork==null and .status=="covered"' "$tmp/out2/census.jsonl" >/dev/null || fail "repos-file private/fork must be null"
 
 # empty/garbage input must not classify
 : > "$tmp/empty"; if bash "$root/scripts/classify-allowlist-census.sh" "$tmp/empty" >/dev/null 2>&1; then fail "empty input accepted"; fi

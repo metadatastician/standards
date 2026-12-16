@@ -8,17 +8,21 @@
 # one DRY-RUN widen command per drifted repo. Read-only; never emits an apply flag
 # (applying is the owner's decision).
 #
-# USAGE  bash scripts/classify-allowlist-census.sh census.jsonl   (markdown on stdout)
+# USAGE  bash scripts/classify-allowlist-census.sh census.jsonl [--canon canon.json]
+#        (markdown on stdout). Pass the same --canon the census used so the emitted
+#        widen commands address the drift that was measured.
+
 # EXIT   0 classified   1 usage error   2 unreadable/invalid input
 set -euo pipefail
-IN="${1:-}"
-[ -n "$IN" ] && [ -f "$IN" ] || { echo "usage: classify-allowlist-census.sh census.jsonl" >&2; exit 1; }
+IN="${1:-}"; CANON=""
+if [ "${2:-}" = --canon ]; then CANON="${3:?--canon needs a path}"; elif [ -n "${2:-}" ]; then echo "unknown argument: $2" >&2; exit 1; fi
+[ -n "$IN" ] && [ -f "$IN" ] || { echo "usage: classify-allowlist-census.sh census.jsonl [--canon canon.json]" >&2; exit 1; }
 command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
 jq -e -s 'length > 0 and all(.[]; type=="object" and (.repo|type)=="string"
           and (.status|IN("covered","drift","not_selected","unknown")))' "$IN" >/dev/null 2>&1 ||
   { echo "classify: $IN is empty or not valid census.jsonl" >&2; exit 2; }
 
-jq -r -s '
+jq -r -s --arg canon "$CANON" '
   def lc: ascii_downcase;
   def rust: select(lc | startswith("swatinem/rust-cache@"));
   def stdp: select(. == "metadatastician/standards/.github/workflows/*@*");
@@ -64,5 +68,5 @@ jq -r -s '
       ($u[] | "- \(.repo) — stage \(.failed_stage), HTTP \(.http_status)") ),
     "",
     "## Dry-run widen commands (one per drifted repo; dry runs only; applying is the owner decision)",
-    ( ($d | map(.repo) | sort[]) | "scripts/widen-actions-allowlist.sh \(.)" )
+    ( ($d | map(.repo) | sort[]) | "scripts/widen-actions-allowlist.sh \(.)" + (if $canon == "" then "" else " " + ($canon|@sh) end) )
 ' "$IN"
