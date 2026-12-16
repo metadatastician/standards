@@ -379,16 +379,124 @@ job_ifs_of() {
 
 # if_expr_skips_merge_group EXPR -> 0 when the expression can be false on a
 # merge_group run (see the classification rules above), 1 when it cannot.
+# The expression is EVALUATED for event_name == merge_group by the awk below: a
+# substring rule cannot tell `event_name != merge_group` (a skip) from an
+# alternative that keeps the job running. An expression it cannot parse falls back
+# to the textual rule at the end, which fails closed.
+MG_EVAL_AWK=$(cat <<'AWK_EOF'
+# Evaluates a job-level `if:` on a merge_group run. Output: RUN | SKIP | ERR.
+# github.event_name is 'merge_group'. PR-only references (github.event.pull_request*,
+# github.event.number, github.head_ref, github.base_ref) are null there: a comparison
+# or truth test on one is FALSE, and so is a negation over one (conservative, as the
+# earlier textual rule was). Anything else (inputs, matrix, needs, functions) is
+# unknown and counts as possibly true, so it never makes a job look skipped.
+function lex(s,   i, c, j, t) {
+  n = 0
+  i = 1
+  while (i <= length(s)) {
+    c = substr(s, i, 1)
+    if (c ~ /[ \t]/) { i++; continue }
+    if (c == "'") {
+      j = i + 1; t = ""
+      while (j <= length(s)) {
+        if (substr(s, j, 1) == "'") { if (substr(s, j + 1, 1) == "'") { t = t "'"; j += 2; continue } break }
+        t = t substr(s, j, 1); j++
+      }
+      if (j > length(s)) return 0
+      tk[++n] = "S:" tolower(t); i = j + 1; continue
+    }
+    if (substr(s, i, 2) == "&&" || substr(s, i, 2) == "||" || substr(s, i, 2) == "==" || substr(s, i, 2) == "!=") {
+      tk[++n] = substr(s, i, 2); i += 2; continue
+    }
+    if (c == "(" || c == ")" || c == "!" || c == ",") { tk[++n] = c; i++; continue }
+    if (c ~ /[A-Za-z_0-9]/) {
+      j = i
+      while (j <= length(s) && substr(s, j, 1) ~ /[A-Za-z0-9_.*-]/) j++
+      tk[++n] = "I:" tolower(substr(s, i, j - i)); i = j; continue
+    }
+    return 0
+  }
+  tk[n + 1] = "EOF"
+  return 1
+}
+function operand(   t, p, depth) {
+  t = tk[pos]
+  if (t ~ /^S:/) { pos++; ot = "S"; ov = substr(t, 3); return 1 }
+  if (t ~ /^I:/) {
+    p = substr(t, 3); pos++
+    if (tk[pos] == "(") {                       # function call: skip balanced parens
+      depth = 0
+      while (tk[pos] != "EOF") {
+        if (tk[pos] == "(") depth++
+        else if (tk[pos] == ")") { depth--; if (depth == 0) { pos++; break } }
+        pos++
+      }
+      if (depth != 0) return 0
+      ot = "U"; ov = ""; return 1
+    }
+    if (p == "true" || p == "false") { ot = "B"; ov = p; return 1 }
+    if (p == "null") { ot = "N"; ov = ""; return 1 }
+    if (p == "github.event_name") { ot = "S"; ov = "merge_group"; return 1 }
+    if (p ~ /^github\.event\.pull_request/ || p ~ /^github\.event\.number/ || p ~ /^github\.head_ref/ || p ~ /^github\.base_ref/) {
+      prc++; ot = "N"; ov = ""; return 1
+    }
+    ot = "U"; ov = ""; return 1
+  }
+  return 0
+}
+function primary(   v, c0, op, lt, lv, ok) {
+  if (bad) return 0
+  if (tk[pos] == "(") {
+    pos++; v = orx()
+    if (tk[pos] != ")") { bad = 1; return 0 }
+    pos++; return v
+  }
+  if (tk[pos] == "!") {
+    pos++; c0 = prc; v = primary()
+    if (prc > c0) return 0
+    return v ? 0 : 1
+  }
+  if (!operand()) { bad = 1; return 0 }
+  lt = ot; lv = ov
+  if (tk[pos] == "==" || tk[pos] == "!=") {
+    op = tk[pos]; pos++
+    if (!operand()) { bad = 1; return 0 }
+    if (lt == "N" || ot == "N") return 0
+    if (lt == "U" || ot == "U") return 1
+    ok = (lv == ov)
+    return (op == "==") ? (ok ? 1 : 0) : (ok ? 0 : 1)
+  }
+  if (lt == "N") return 0
+  if (lt == "U") return 1
+  if (lt == "B") return (lv == "true") ? 1 : 0
+  return (lv != "") ? 1 : 0
+}
+function andx(   v, w) { v = primary(); while (!bad && tk[pos] == "&&") { pos++; w = primary(); v = (v && w) ? 1 : 0 } return v }
+function orx(   v, w)  { v = andx();    while (!bad && tk[pos] == "||") { pos++; w = andx();    v = (v || w) ? 1 : 0 } return v }
+BEGIN {
+  e = EXPR
+  sub(/^[ \t]*\$\{\{/, "", e); sub(/\}\}[ \t]*$/, "", e)
+  if (!lex(e)) { print "ERR"; exit }
+  pos = 1; prc = 0; bad = 0
+  r = orx()
+  if (bad || tk[pos] != "EOF") { print "ERR"; exit }
+  print (r ? "RUN" : "SKIP")
+}
+AWK_EOF
+)
 if_expr_skips_merge_group() {
-  local e="$1"
+  local e="$1" verdict
   [ -n "$e" ] || return 1
-  # An expression that EXCLUDES merge_group is the skip itself, not an alternative:
-  # `github.event_name != 'merge_group'` and `!(... merge_group ...)` are false on a
-  # queue run. Check that before treating the word as an affirmative mention.
+  verdict="$(awk -v EXPR="$e" "$MG_EVAL_AWK" 2>/dev/null)" || verdict=ERR
+  case "$verdict" in
+    SKIP) return 0 ;;
+    RUN)  return 1 ;;
+  esac
+  # Fallback (unparsable expression): an exclusion of merge_group skips; any other
+  # mention of the word is taken as an alternative; otherwise an event reference
+  # with no merge_group in it skips. `event_name != <other>` is true on merge_group.
   if grep -Eq "!=[[:space:]]*['\"]merge_group['\"]|![[:space:]]*\\([^)]*merge_group" <<<"$e"; then return 0; fi
   case "$e" in *merge_group*) return 1 ;; esac
-  # `github.event_name != '<other>'` is TRUE on merge_group: drop it before asking
-  # whether any event reference remains.
   e="$(printf '%s' "$e" | sed -E "s/github\.event_name[[:space:]]*!=[[:space:]]*['\"][A-Za-z_]*['\"]//g")"
   grep -Eq 'github\.event_name|github\.event\.pull_request|github\.event\.number|github\.head_ref|github\.base_ref' <<<"$e"
 }
@@ -1393,6 +1501,22 @@ YML
   mq "a queue publisher in its own workflow satisfies a PR-only publisher"     0 mq-split-pr    producible
   rm -f "$work/repo/.github/workflows/mq-split-mg.yml"
   mq "NEGATIVE: with the separate queue publisher gone the same name fails"    1 mq-split-pr    MQ-UNPRODUCIBLE
+
+  # Codex review (round 2): the exclusion rule was applied anywhere in the expression,
+  # so a job that an affirmative merge_group alternative keeps running was flagged.
+  # The if: is now evaluated for event_name == merge_group.
+  mq_wf mq-mixed 'MQ Mixed' '[pull_request, merge_group]' "    if: (github.event_name != 'merge_group' && !github.event.pull_request.draft) || github.event_name == 'merge_group'
+"
+  mq_wf mq-mixed-skip 'MQ Mixed Skip' '[pull_request, merge_group]' "    if: (github.event_name != 'merge_group' && !github.event.pull_request.draft) || github.event_name == 'pull_request'
+"
+  mq_wf mq-unparsed-skip 'MQ Unparsed Skip' '[pull_request, merge_group]' "    if: github.event_name == 'pull_request' && github.run_number >= 3
+"
+  mq_wf mq-unparsed-alt 'MQ Unparsed Alt' '[pull_request, merge_group]' "    if: github.run_number >= 3 || github.event_name == 'merge_group'
+"
+  mq "positive twin: an exclusion beside an affirmative merge_group alternative runs"  0 mq-mixed         producible
+  mq "NEGATIVE: the same exclusion with no merge_group alternative is skipped"         1 mq-mixed-skip    MQ-SKIPPED
+  mq "NEGATIVE: an unparsable if: with an event gate and no alternative is skipped"    1 mq-unparsed-skip MQ-SKIPPED
+  mq "positive twin: an unparsable if: with a merge_group alternative runs"            0 mq-unparsed-alt  producible
 
   # An app-owned context is the app's to publish; the queue check leaves it alone.
   printf '[{"context":"SonarCloud Code Analysis","app_id":12345,"source":"ruleset"}]' >"$work/mq-app.json"
