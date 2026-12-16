@@ -32,9 +32,14 @@ parameters (Aspect, State, Event : Type)
   soundEnd (CheckedDone h)   = h
   soundEnd (CheckedCons _ c) = soundEnd c
 
+  ||| Some event on the route touches aspect a.
+  data Touches : Route s t -> Aspect -> Type where
+    HereT : Touched e a -> Touches (Cons st r) a
+    SkipT : Touches r a -> Touches (Cons st r) a
+
   data Crosses : Route s t -> Aspect -> Aspect -> Type where
     Here  : Touched e a -> Touched e b -> Crosses (Cons st r) a b
-    Later : Touched e a -> Crosses r a b -> Crosses (Cons st r) a b
+    Later : Touched e a -> Touches r b -> Crosses (Cons st r) a b
     Skip  : Crosses r a b -> Crosses (Cons st r) a b
 
   record NegControl (a : Aspect) where

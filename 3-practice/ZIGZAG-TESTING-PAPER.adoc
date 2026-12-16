@@ -496,10 +496,14 @@ observation model.
   intermediate state. This proves the discipline is coherent; it
   does not prove the executor's states were the model's states.
 . *Grade-derivation soundness*: `deriveGrade r = gradeA` implies the
-  conjunction of all nine evidence fields is true. Grade has no
-  constructor accepting a repository-supplied claim, so
-  self-assignment is unrepresentable in the scaffold, not just
-  discouraged in prose.
+  conjunction of all nine evidence fields is true. That is the whole
+  claim: `Grade` still exposes `gradeA` as a public constructor and
+  the nine fields are caller-supplied booleans carrying no evidence
+  witnesses, so the scaffold does not make self-assignment
+  unrepresentable, and it proves neither catalogue ownership of the
+  grade nor the authenticity of any receipt. Catalogue-controlled
+  grading and receipt validation are external obligations (A.4),
+  unless an interface is added that enforces them.
 . *OND residue safety*: if `observe` is noninterfering, any residue
   channel factoring through `observe` (timing, size, error shape as
   functions of the declared observation) is likewise constant over

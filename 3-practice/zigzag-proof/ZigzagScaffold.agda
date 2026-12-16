@@ -112,16 +112,30 @@ module Model
   -- (or same) event touches b.  Coverage denominators are over the
   -- declared inventory only (paper §4.5); an undeclared aspect has
   -- no pair and therefore no coverage claim -- by construction.
+  -- Some event on the route touches aspect a.
+  data Touches : {s t : State} → Route s t → Aspect → Set where
+    here-t : {s s' t : State} {e : Event} {st : Step s e s'} {r : Route s' t} {a : Aspect}
+           → Touched e a → Touches (cons st r) a
+    skip-t : {s s' t : State} {e : Event} {st : Step s e s'} {r : Route s' t} {a : Aspect}
+           → Touches r a → Touches (cons st r) a
+
   data Crosses : {s t : State} → Route s t → Aspect → Aspect → Set where
     here  : {s s' t : State} {e : Event} {st : Step s e s'} {r : Route s' t}
             {a b : Aspect}
           → Touched e a → Touched e b → Crosses (cons st r) a b
     later : {s s' t : State} {e : Event} {st : Step s e s'} {r : Route s' t}
             {a b : Aspect}
-          → Touched e a → Crosses r a b → Crosses (cons st r) a b
+          → Touched e a → Touches r b → Crosses (cons st r) a b
     skip  : {s s' t : State} {e : Event} {st : Step s e s'} {r : Route s' t}
             {a b : Aspect}
           → Crosses r a b → Crosses (cons st r) a b
+
+  -- Cross-event intersection: a at one event, b at a later one.
+  cross-events : {s s1 s2 : State} {e1 e2 : Event} {st1 : Step s e1 s1} {st2 : Step s1 e2 s2}
+                 {a b : Aspect}
+               → Touched e1 a → Touched e2 b
+               → Crosses (cons st1 (cons st2 done)) a b
+  cross-events ta tb = later ta (here-t tb)
 
   --------------------------------------------------------------------
   -- 3. Negative controls (paper §4.4): a control for aspect a is a
