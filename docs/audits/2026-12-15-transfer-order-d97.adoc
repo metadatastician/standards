@@ -15,7 +15,7 @@ The candidate set is the 326 repos in `.machine_readable/repo-catalog.toml`
 with `owner = "hyperpolymath"` and a `visibility_target` other than `archive`
 (archived repos cannot be transferred). One of them, `zerostep`, could not be
 read by this session (GitHub answered "not found or no access"), so 325 were
-measured.
+measured. It is the one row marked `no clone under --estate`.
 
 A repo is a *leaf* when no other candidate depends on it. Level 0 is every
 leaf. Removing them exposes the next level, and so on.
@@ -89,11 +89,22 @@ keep working until another repo takes the old name. This was not tested here.
 
 == Reproducing
 
-The analysis was done with throwaway Python scripts that are not committed,
-because Python is banned in this estate. A Bash port that regenerates the TSV
-from a set of shallow clones is owed before the table is relied on for a
-ruling. The inputs are the catalog filter above, the `uses:` pattern above,
-and the two similarity thresholds above.
+link:../../scripts/derive-transfer-order.sh[`scripts/derive-transfer-order.sh`]
+regenerates the TSV from a directory of shallow clones of the candidates
+(`git clone --depth 1`), using the catalog filter, the `uses:` pattern and the
+two similarity thresholds above:
+
+    scripts/derive-transfer-order.sh --catalog .machine_readable/repo-catalog.toml \
+        --estate DIR_OF_CLONES --alias gv-clade-index=chora-registry \
+        --out docs/audits/2026-12-15-transfer-order-d97.tsv
+
+The table here was first produced by throwaway Python (not committed; Python
+is banned in this estate). The Bash script was then run on the same 325
+clones and wrote a TSV identical byte for byte to that table, which is the
+committed one. `scripts/tests/derive-transfer-order-test.sh` holds fixtures
+for the edge pattern, the two lineage rules and their near misses, the alias,
+a repo with no clone, and a dependency cycle (exit 2). The script was syntax
+checked with `bash -n`; `shellcheck` was not run.
 
 == Notes found while measuring
 

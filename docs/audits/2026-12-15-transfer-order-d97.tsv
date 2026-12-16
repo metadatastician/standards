@@ -79,6 +79,7 @@ level	repo	depends_on	dependents	lineage_parent	tier	visibility_target
 0	cccp	smtp-notify-action	0		B	public
 0	chapeliser	iseriser;smtp-notify-action	0	iseriser	C	public
 0	chimichanga	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
+0	chora-registry (was gv-clade-index)	smtp-notify-action	0		C	public
 0	choreographic-types	proven-cicd-and-workflows;smtp-notify-action	0		B	public
 0	civic-connect	deed-ecosystem;k9-ecosystem;smtp-notify-action	0		C	public
 0	claude-gecko-browser-extension	smtp-notify-action	0		D	private
@@ -137,7 +138,6 @@ level	repo	depends_on	dependents	lineage_parent	tier	visibility_target
 0	gnpl	smtp-notify-action	0		B	public
 0	grim-repo	smtp-notify-action	0		C	public
 0	gsbot	smtp-notify-action	0		C	public
-0	chora-registry (was gv-clade-index)	smtp-notify-action	0		C	public
 0	haec		0		D	private
 0	halideiser	iseriser;smtp-notify-action	0	iseriser	C	public
 0	hermeneia	smtp-notify-action	0		C	public
@@ -324,4 +324,4 @@ level	repo	depends_on	dependents	lineage_parent	tier	visibility_target
 3	k9-ecosystem	proven-cicd-and-workflows;smtp-notify-action	101		B	public
 4	proven-cicd-and-workflows		56		B	public
 4	smtp-notify-action		275		B	public
--	zerostep				?	not accessible to this session
+-	zerostep				?	no clone under --estate
