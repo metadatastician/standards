@@ -100,9 +100,9 @@ analyze() {
 
 # shrink FN FLAVOUR TAG EXPRESSION: greedy minimisation over sub-terms.
 shrink() {
-  local fn="$1" fl="$2" tag="$3" cur="$4" i cand first
+  local fn="$1" fl="$2" tag="$3" cur="$4" cand first
   [ "$tag" = J ] && { printf '... && %s' "${cur##* && }"; return; }
-  for i in $(seq 1 40); do
+  for _ in $(seq 1 40); do
     printf '%s\n' "$cur" | "$TOOL" -v MODE=subs -f "$T/mg-if-eval-ref.awk" | sort -u |
       awk -v n="${#cur}" 'length($0) < n { print length($0) "\t" $0 }' | sort -n | cut -f2- >"$tmp/cands.txt"
     [ -s "$tmp/cands.txt" ] || break
