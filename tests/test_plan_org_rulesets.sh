@@ -165,4 +165,13 @@ grep -q $'^HELD-COVERAGE\tmetadatastician\tRequire-Signed-Commits\t.*rules' "$tm
   && pass "a rule change over covered report-only repos: held" || bad "Require-Signed-Commits rendered with different rules"
 
 
+
+# A changed ruleset target (live branch, canon tag) moves the rules from one ref
+# kind to the other: held over covered report-only repos, like any other change.
+cp "$tmp/live0"/*.json "$tmp/live10/"
+jq '.target = "branch"' "$tmp/live0/Tag-Floor.json" > "$tmp/live10/Tag-Floor.json"
+run --owner metadatastician --out "$tmp/o16" --stage canary --live "$tmp/live10"
+grep -q $'^HELD-COVERAGE\tmetadatastician\tTag-Floor\t.*target' "$tmp/out" && [ ! -e "$tmp/o16/metadatastician/Tag-Floor.json" ] \
+  && pass "a target change over covered report-only repos: held" || bad "Tag-Floor rendered as a tag ruleset over a live branch one"
+
 [ "$fail" -eq 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }

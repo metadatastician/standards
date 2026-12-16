@@ -164,7 +164,9 @@ for i in $(seq 0 $((n - 1))); do
       def rules: (.rules // []) | sort_by(.type);
       $l[0] as $live
       | (.conditions.ref_name // {include: ["~ALL"], exclude: []}) as $mine
-      | [ (if ($mine | norm) != ($live.conditions.ref_name // {} | norm)
+      | [ (if (.target // "") != ($live.target // "")
+           then "target \($live.target // "unset") -> \(.target // "unset")" else empty end),
+          (if ($mine | norm) != ($live.conditions.ref_name // {} | norm)
            then "ref \($live.conditions.ref_name.include // [] | join(",")) -> \($mine.include // [] | join(","))" else empty end),
           (if (.enforcement // "") != ($live.enforcement // "")
            then "enforcement \($live.enforcement // "unset") -> \(.enforcement // "unset")" else empty end),
