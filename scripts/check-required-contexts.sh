@@ -512,6 +512,14 @@ function primary(   v, op, lt, lv, ok) {
   if (tk[pos] == "==" || tk[pos] == "!=") {
     op = tk[pos]; pos++
     if (!operand()) { bad = 1; return 0 }
+    # OWNER RULING 2026-12-16 (standards#1833): STRICT until verified live. A null-like
+    # operand is a definite false here, although GitHub loose equality coerces null
+    # and false to 0 (so `github.event.pull_request.draft == false` is true on a queue
+    # run). Do not loosen this on the documentation alone: the first live merge-queue
+    # check (Task B, a probe job with that if:) decides, and only if the probe job ran
+    # on the queue commit does the evaluator switch to the exact reading (the reference
+    # in scripts/tests/mg-if-eval-ref.awk already has it; P3 then becomes equality).
+    # Authors repair a flagged job with `|| github.event_name == 'merge_group'`.
     if (lt == "N" || ot == "N") return 0
     if (lt == "U" || ot == "U") return 2
     if (lt == "D" || ot == "D") { bad = 1; return 0 }   # a number against a known value: not modelled
