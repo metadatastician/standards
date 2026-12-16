@@ -357,13 +357,26 @@ merge_group_fires() {
 # values are followed while they stay indented deeper than the key.
 job_ifs_of() {
   awk '
+    # Collapse runs of whitespace to one space, but only OUTSIDE single-quoted
+    # expression string literals: `\047a  b\047 == \047a b\047` must stay false.
+    function squash(s,   i, c, out, q, sp) {
+      out = ""; q = 0; sp = 0
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (c == "\047") { q = !q; sp = 0; out = out c }
+        else if (!q && c ~ /[[:space:]]/) { if (!sp) out = out " "; sp = 1 }
+        else { sp = 0; out = out c }
+      }
+      return out
+    }
     function flush() {
       if (job != "" && have) {
-        gsub(/[[:space:]]+/, " ", expr); sub(/^ /, "", expr); sub(/ $/, "", expr)
+        sub(/^[[:space:]]+/, "", expr); sub(/[[:space:]]+$/, "", expr)
         # A quoted YAML scalar is decoded first: the evaluator must see the
         # expression, not one string literal (`if: \047a == \047\047b\047\047\047`).
         if (expr ~ /^\047.*\047$/ && length(expr) >= 2) { expr = substr(expr, 2, length(expr) - 2); gsub(/\047\047/, "\047", expr) }
         else if (expr ~ /^".*"$/ && length(expr) >= 2) { expr = substr(expr, 2, length(expr) - 2); gsub(/\\"/, "\"", expr); gsub(/\\\\/, "\\", expr) }
+        expr = squash(expr); sub(/^ /, "", expr); sub(/ $/, "", expr)
         printf "%s\t%s\n", job, expr
       }
       have = 0; expr = ""
@@ -490,7 +503,15 @@ function unary(   v, c0) {
   if (!operand()) { bad = 1; return 0 }
   return truth(ot, ov)
 }
-function primary(   v, op, lt, lv, ok) {
+function numof(t, v,   s) {
+  if (t == "B") return (v == "true") ? 1 : 0
+  if (t == "D") return v + 0
+  s = v; gsub(/^[ \t]+|[ \t]+$/, "", s)
+  if (s == "") return 0
+  if (s ~ /^[+-]?[0-9]+(\.[0-9]+)?$/) return s + 0
+  return "NaN"
+}
+function primary(   v, op, lt, lv, ok, na, nb) {
   if (bad) return 0
   if (tk[pos] == "(" || tk[pos] == "!") {
     v = unary()
@@ -522,8 +543,11 @@ function primary(   v, op, lt, lv, ok) {
     # Authors repair a flagged job with `|| github.event_name == 'merge_group'`.
     if (lt == "N" || ot == "N") return 0
     if (lt == "U" || ot == "U") return 2
-    if (lt == "D" || ot == "D") { bad = 1; return 0 }   # a number against a known value: not modelled
-    ok = (lv == ov)
+    # Two known values: GitHub loose equality. Two strings compare as text (case
+    # blind); anything else is coerced to a number, where a non-numeric string is
+    # NaN and equals nothing, and an empty string, false and 0 are all 0.
+    if (lt == "S" && ot == "S") ok = (lv == ov)
+    else { na = numof(lt, lv); nb = numof(ot, ov); ok = (na != "NaN" && nb != "NaN" && na + 0 == nb + 0) }
     return (op == "==") ? (ok ? 1 : 0) : (ok ? 0 : 1)
   }
   return truth(lt, lv)
@@ -531,7 +555,7 @@ function primary(   v, op, lt, lv, ok) {
 function andx(   v, w) { v = primary(); while (!bad && tk[pos] == "&&") { pos++; w = primary(); v = (v == 0 || w == 0) ? 0 : ((v == 2 || w == 2) ? 2 : 1) } return v }
 function orx(   v, w)  { v = andx();    while (!bad && tk[pos] == "||") { pos++; w = andx();    v = (v == 1 || w == 1) ? 1 : ((v == 2 || w == 2) ? 2 : 0) } return v }
 BEGIN {
-  e = EXPR
+  e = ENVIRON["MGEXPR"]    # from the environment: awk -v would process backslash escapes
   sub(/^[ \t]*\$\{\{/, "", e); sub(/\}\}[ \t]*$/, "", e)
   if (!lex(e)) { print "ERR"; exit }
   pos = 1; prc = 0; bad = 0
@@ -545,7 +569,7 @@ if_expr_skips_merge_group() {
   local e="$1"
   MG_EVAL_VERDICT=""
   [ -n "$e" ] || return 1
-  MG_EVAL_VERDICT="$(awk -v EXPR="$e" "$MG_EVAL_AWK" 2>/dev/null)" || MG_EVAL_VERDICT=ERR
+  MG_EVAL_VERDICT="$(MGEXPR="$e" awk "$MG_EVAL_AWK" 2>/dev/null)" || MG_EVAL_VERDICT=ERR
   case "$MG_EVAL_VERDICT" in
     RUN)  return 1 ;;
     *)    return 0 ;;   # SKIP, and ERR (cannot be shown to run) fails closed
@@ -1616,6 +1640,21 @@ YML
   mq "NEGATIVE: a double-quoted YAML if: is decoded, then skipped"                    1 mq-yaml-dq     MQ-SKIPPED
   mq "NEGATIVE: event_name gate OR a falsy 0 is a skip"                               1 mq-num0        MQ-SKIPPED
   mq "positive twin: event_name gate OR a truthy 1 runs"                              0 mq-num1        producible
+
+  # Codex review (round 5): whitespace inside a string literal is preserved, and two
+  # known values of different types compare by GitHub's coercion, not as text.
+  mq_wf mq-spaces     'MQ Spaces'     '[pull_request, merge_group]' "    if: github.event_name == 'pull_request' || 'a  b' == 'a b'
+"
+  mq_wf mq-spaces-eq  'MQ SpacesEq'   '[pull_request, merge_group]' "    if: github.event_name == 'pull_request' || 'a  b' == 'a  b'
+"
+  mq_wf mq-fneq       'MQ FalseNeq'   '[pull_request, merge_group]' "    if: github.event_name == 'pull_request' || false != ''
+"
+  mq_wf mq-feq        'MQ FalseEq'    '[pull_request, merge_group]' "    if: github.event_name == 'pull_request' || false == ''
+"
+  mq "NEGATIVE: whitespace inside a literal is kept, so 'a  b' == 'a b' is false"      1 mq-spaces    MQ-SKIPPED
+  mq "positive twin: the same literal compared with itself is true"                    0 mq-spaces-eq producible
+  mq "NEGATIVE: false != '' is false (both coerce to 0), so the job is skipped"        1 mq-fneq      MQ-SKIPPED
+  mq "positive twin: false == '' is true (both coerce to 0)"                           0 mq-feq       producible
 
   # An app-owned context is the app's to publish; the queue check leaves it alone.
   printf '[{"context":"SonarCloud Code Analysis","app_id":12345,"source":"ruleset"}]' >"$work/mq-app.json"

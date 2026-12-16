@@ -27,6 +27,7 @@ function atom(   r, a, b, c) {
   if (r < 0.88) { a = pick(UNK, 6); b = pick(EQ, 2); c = pick(UNKRHS, 4); AP = 3; return a " " b " " c }
   if (r < 0.93) { a = pick(UNK, 6); b = pick(REL, 4); c = pick(NUM, 2); AP = 3; return a " " b " " c }
   if (r < 0.97) { AP = 4; return pick(BOOL, 5) }
+  if (r < 0.985) { AP = 3; return pick(LITCMP, 11) }
   AP = 4; return "null"
 }
 # gen(d, ctx): text of an expression that binds at least as tightly as ctx
@@ -54,6 +55,7 @@ BEGIN {
   split("'x'|'main'|''|true|false|null", LIT, "|")
   split("'success'|'x'|''|true", UNKRHS, "|")
   split("<|<=|>|>=", REL, "|"); split("3|10", NUM, "|"); split("true|false|0|1|3", BOOL, "|")
+  split("false != ''|'' == false|0 == false|1 == '1'|'a  b' == 'a b'|true == 1|'x' == true|0 != ''|3 == 3.0|'abc' == 'ABC'|true != 'true'", LITCMP, "|")
   split("@|?|[0]", JUNK, "|")
   for (i = 1; i <= COUNT; i++) {
     e = gen(DEPTH, 0); r = rnd()
