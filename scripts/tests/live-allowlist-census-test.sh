@@ -93,12 +93,13 @@ bash "$root/scripts/classify-allowlist-census.sh" "$out/census.jsonl" > "$cl" ||
 grep -q -- '--apply' "$cl" && fail "classifier emitted --apply"
 grep -q '^scripts/widen-actions-allowlist.sh owner1/plasma$' "$cl" || fail "no widen command for plasma"
 grep -q '^scripts/widen-actions-allowlist.sh owner1/broad$' "$cl" || fail "no widen command for broad"
-grep -c '^scripts/widen-actions-allowlist.sh ' "$cl" | grep -qx 2 || fail "widen commands must be exactly the drifted repos"
+ncmd=$(grep -c '^scripts/widen-actions-allowlist.sh ' "$cl" || true); [ "$ncmd" = 2 ] || fail "widen commands must be exactly the drifted repos"
 grep -q '^scripts/widen-actions-allowlist.sh owner1/denied' "$cl" && fail "command offered for UNKNOWN repo"
 grep -q '2 of 2 drifted repos' "$cl" || fail "rust-cache denominator"
 grep -q '1 of 2 drifted repos' "$cl" || fail "standards denominator"
-awk '/^## Missing the standards/{f=1} /^## Other/{f=0} f' "$cl" | grep -q 'owner1/broad' && fail "broad repo wrongly listed as missing standards pattern"
-awk '/^## Missing the standards/{f=1} /^## Other/{f=0} f' "$cl" | grep -q 'owner1/plasma' || fail "plasma missing from standards list"
+stdsec=$(awk '/^## Missing the standards/{f=1} /^## Other/{f=0} f' "$cl")
+grep -q 'owner1/broad' <<<"$stdsec" && fail "broad repo wrongly listed as missing standards pattern"
+grep -q 'owner1/plasma' <<<"$stdsec" || fail "plasma missing from standards list"
 grep -q 'owner1/denied — stage permissions, HTTP 403' "$cl" || fail "UNKNOWN not listed"
 grep -q '%' "$cl" && fail "percentage in output"
 
