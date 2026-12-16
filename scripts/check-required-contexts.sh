@@ -381,15 +381,16 @@ job_ifs_of() {
 # merge_group run (see the classification rules above), 1 when it cannot.
 # The expression is EVALUATED for event_name == merge_group by the awk below: a
 # substring rule cannot tell `event_name != merge_group` (a skip) from an
-# alternative that keeps the job running. An expression it cannot parse falls back
-# to the textual rule at the end, which fails closed.
+# alternative that keeps the job running. Values are true, false or unknown, and
+# unknown survives negation (`!cancelled()` is not a skip). An expression it cannot
+# parse falls back to the textual rule at the end, which fails closed.
 MG_EVAL_AWK=$(cat <<'AWK_EOF'
 # Evaluates a job-level `if:` on a merge_group run. Output: RUN | SKIP | ERR.
 # github.event_name is 'merge_group'. PR-only references (github.event.pull_request*,
 # github.event.number, github.head_ref, github.base_ref) are null there: a comparison
 # or truth test on one is FALSE, and so is a negation over one (conservative, as the
 # earlier textual rule was). Anything else (inputs, matrix, needs, functions) is
-# unknown and counts as possibly true, so it never makes a job look skipped.
+# and only a definite false counts as a skip.
 function lex(s,   i, c, j, t) {
   n = 0
   i = 1
@@ -454,7 +455,7 @@ function primary(   v, c0, op, lt, lv, ok) {
   if (tk[pos] == "!") {
     pos++; c0 = prc; v = primary()
     if (prc > c0) return 0
-    return v ? 0 : 1
+    return (v == 2) ? 2 : (v ? 0 : 1)
   }
   if (!operand()) { bad = 1; return 0 }
   lt = ot; lv = ov
@@ -462,17 +463,17 @@ function primary(   v, c0, op, lt, lv, ok) {
     op = tk[pos]; pos++
     if (!operand()) { bad = 1; return 0 }
     if (lt == "N" || ot == "N") return 0
-    if (lt == "U" || ot == "U") return 1
+    if (lt == "U" || ot == "U") return 2
     ok = (lv == ov)
     return (op == "==") ? (ok ? 1 : 0) : (ok ? 0 : 1)
   }
   if (lt == "N") return 0
-  if (lt == "U") return 1
+  if (lt == "U") return 2
   if (lt == "B") return (lv == "true") ? 1 : 0
   return (lv != "") ? 1 : 0
 }
-function andx(   v, w) { v = primary(); while (!bad && tk[pos] == "&&") { pos++; w = primary(); v = (v && w) ? 1 : 0 } return v }
-function orx(   v, w)  { v = andx();    while (!bad && tk[pos] == "||") { pos++; w = andx();    v = (v || w) ? 1 : 0 } return v }
+function andx(   v, w) { v = primary(); while (!bad && tk[pos] == "&&") { pos++; w = primary(); v = (v == 0 || w == 0) ? 0 : ((v == 2 || w == 2) ? 2 : 1) } return v }
+function orx(   v, w)  { v = andx();    while (!bad && tk[pos] == "||") { pos++; w = andx();    v = (v == 1 || w == 1) ? 1 : ((v == 2 || w == 2) ? 2 : 0) } return v }
 BEGIN {
   e = EXPR
   sub(/^[ \t]*\$\{\{/, "", e); sub(/\}\}[ \t]*$/, "", e)
@@ -480,7 +481,7 @@ BEGIN {
   pos = 1; prc = 0; bad = 0
   r = orx()
   if (bad || tk[pos] != "EOF") { print "ERR"; exit }
-  print (r ? "RUN" : "SKIP")
+  print (r == 0 ? "SKIP" : "RUN")
 }
 AWK_EOF
 )
@@ -1517,6 +1518,18 @@ YML
   mq "NEGATIVE: the same exclusion with no merge_group alternative is skipped"         1 mq-mixed-skip    MQ-SKIPPED
   mq "NEGATIVE: an unparsable if: with an event gate and no alternative is skipped"    1 mq-unparsed-skip MQ-SKIPPED
   mq "positive twin: an unparsable if: with a merge_group alternative runs"            0 mq-unparsed-alt  producible
+
+  # Codex review (round 3): unknown values (functions, inputs, needs) stay unknown
+  # through negation. `!cancelled()` is not a skip; only a definite false is.
+  mq_wf mq-notcancelled 'MQ NotCancelled' '[pull_request, merge_group]' "    if: \${{ !cancelled() }}
+"
+  mq_wf mq-notcancelled-skip 'MQ NotCancelled Skip' '[pull_request, merge_group]' "    if: \${{ !cancelled() && github.event_name == 'pull_request' }}
+"
+  mq_wf mq-unk-or 'MQ Unknown Or' '[pull_request, merge_group]' "    if: github.event_name == 'pull_request' || !cancelled()
+"
+  mq "positive twin: if: !cancelled() is unknown, not a skip"                          0 mq-notcancelled      producible
+  mq "NEGATIVE: !cancelled() AND a definite pull_request gate is skipped"              1 mq-notcancelled-skip MQ-SKIPPED
+  mq "positive twin: a pull_request gate OR an unknown stays possibly true"            0 mq-unk-or            producible
 
   # An app-owned context is the app's to publish; the queue check leaves it alone.
   printf '[{"context":"SonarCloud Code Analysis","app_id":12345,"source":"ruleset"}]' >"$work/mq-app.json"
