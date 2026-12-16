@@ -148,8 +148,10 @@ jobs:
           ref: ${{ github.sha }}
       - name: Detect Cargo.toml
         id: detect
+        env:
+          PROJECT_DIR: ${{ inputs.working_directory }}
         run: |
-          if [ -f "${{ inputs.working_directory }}/Cargo.toml" ]; then
+          if [ -f "$PROJECT_DIR/Cargo.toml" ]; then
             echo "has_cargo=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_cargo=false" >> "$GITHUB_OUTPUT"
@@ -203,13 +205,21 @@ jobs:
         # first push it happens, instead of silently re-resolving (which
         # masked the echidna#92 / echidna PR #128 dependabot major-bump
         # break for 24h). See standards#295.
-        run: cargo check --locked ${{ inputs.check_args }}
+        shell: bash
+        env:
+          EXTRA_ARGS: ${{ inputs.check_args }}
+        run: |
+          printf '%s\n' 'check --locked' "$EXTRA_ARGS" | xargs -x cargo
 
       - name: Cargo fmt
         run: cargo fmt --all -- --check
 
       - name: Cargo clippy
-        run: cargo clippy --locked ${{ inputs.clippy_args }}
+        shell: bash
+        env:
+          EXTRA_ARGS: ${{ inputs.clippy_args }}
+        run: |
+          printf '%s\n' 'clippy --locked' "$EXTRA_ARGS" | xargs -x cargo
 
   test:
     timeout-minutes: 20
@@ -251,7 +261,11 @@ jobs:
 
       - name: Run tests
         # `--locked` — see Cargo check above.
-        run: cargo test --locked ${{ inputs.test_args }}
+        shell: bash
+        env:
+          EXTRA_ARGS: ${{ inputs.test_args }}
+        run: |
+          printf '%s\n' 'test --locked' "$EXTRA_ARGS" | xargs -x cargo
 
       - name: Write summary
         if: always()
@@ -291,10 +305,7 @@ jobs:
           toolchain: stable
 
       - name: Install cargo-audit
-        # Use the binstall path when available to skip a from-source rebuild
-        # on every run — was the single biggest contributor to slow CI on
-        # repos that opted in to audit (~3–4 minute install).
-        run: cargo install cargo-audit --locked
+        run: cargo install cargo-audit --version "=0.23.0" --locked
 
       - name: Security audit
         run: cargo audit
@@ -337,7 +348,7 @@ jobs:
           version: ${{ inputs.zig_version }}
 
       - name: Install cargo-llvm-cov
-        run: cargo install cargo-llvm-cov --locked
+        run: cargo install cargo-llvm-cov --version "=0.9.1" --locked
 
       - name: Measure line coverage
         id: cov

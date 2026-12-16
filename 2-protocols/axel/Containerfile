@@ -15,7 +15,7 @@ RUN pip install --no-cache-dir \
     uvicorn==0.29.0
 
 # Runtime stage
-FROM cgr.dev/chainguard/wolfi-base:latest
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:cc7d4006ee760d035bbfb8475cabbed324d2ee400bfce8972742a318608d31fd
 
 # Install runtime dependencies
 RUN apk add --no-cache \

@@ -46,8 +46,13 @@ on:
       - '0-canon/constitution/**'
       - 'scripts/check-canon-lockstep.sh'
       - 'scripts/check-standards-map.sh'
+      - '.github/workflows/canon-spine-lockstep.yml'
   workflow_dispatch:
     inputs:
+      qualify_release:
+        description: 'Run all publication assertions on the selected stable revision, even when canon.lock is unchanged'
+        type: boolean
+        default: false
       strict:
         description: 'Promote lockstep assertions 3/4/5 to FAIL (always on for pull requests and pushes; two-phase lockstep)'
         type: boolean
@@ -78,23 +83,63 @@ jobs:
           # Assertion 2 diffs the canon against its base ref, and assertion 1
           # hashes directories with `git ls-files -s`, so history must be real.
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Checkout spine
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: hyperpolymath/rsr-template-repo
+          ref: main
           path: spine
-          fetch-depth: 1
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Determine base ref for the version-bump assertion
         id: base
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            echo "ref=origin/${{ github.base_ref }}" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            echo "ref=origin/$GITHUB_BASE_REF" >> "$GITHUB_OUTPUT"
           else
             echo "ref=HEAD~1" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Check whether the change proposes a stable release
+        id: publication
+        working-directory: canon
+        env:
+          BASE_REF: ${{ steps.base.outputs.ref }}
+          QUALIFY_RELEASE: ${{ inputs.qualify_release }}
+        run: |
+          set -euo pipefail
+          git rev-parse --verify "$BASE_REF^{commit}" >/dev/null
+          status=$(bash scripts/check-canon-lockstep.sh --print-status)
+          if [[ "$QUALIFY_RELEASE" == true ]]; then
+            [[ "$status" == stable ]] || { echo "::error::Release qualification requires a stable lock"; exit 1; }
+            echo 'stable=true' >> "$GITHUB_OUTPUT"
+          elif ! git diff --quiet "$BASE_REF"...HEAD -- canon.lock && [[ "$status" == stable ]]; then
+            echo 'stable=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up the release oracle runtime
+        if: steps.publication.outputs.stable == 'true'
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: '1.19.4'
+          otp-version: '27.3.4.19'
+
+      - name: Check out the oracle that reads the canon's deed profile
+        if: steps.publication.outputs.stable == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: hyperpolymath/hypatia
+          ref: 2e4a5d3f6a69127390d9d9d8bc821835c408ea8f
+          path: hypatia
+          persist-credentials: false
+
+      - name: Build the release oracle
+        if: steps.publication.outputs.stable == 'true'
+        working-directory: hypatia
+        run: mix deps.get && mix compile
 
       - name: Run Gate A
         id: gate
@@ -107,12 +152,15 @@ jobs:
           # (1-formats/deed/vocabulary/canon.adoc) makes spine-first reachable,
           # so a canon.lock the spine has not adopted is a hard failure. Only a
           # manual dispatch may opt out.
+          BASE_REF: ${{ steps.base.outputs.ref }}
           EVENT: ${{ github.event_name }}
           STRICT_INPUT: ${{ inputs.strict }}
+          QUALIFY_RELEASE: ${{ inputs.qualify_release }}
         run: |
           set +e
-          args=( --canon canon --spine spine --base "${{ steps.base.outputs.ref }}" )
+          args=( --canon canon --spine spine --base "$BASE_REF" )
           if [ "$EVENT" != "workflow_dispatch" ] || [ "$STRICT_INPUT" = "true" ]; then args+=( --strict ); fi
+          if [[ "$QUALIFY_RELEASE" == true ]]; then args+=( --qualify-release ); fi
           bash canon/scripts/check-canon-lockstep.sh "${args[@]}" | tee "$RUNNER_TEMP/gate-a.txt"
           rc=${PIPESTATUS[0]}
           echo "rc=$rc" >> "$GITHUB_OUTPUT"

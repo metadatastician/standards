@@ -33,6 +33,10 @@
 #   --digest PROVER      print the §8.5.1 inputs digest of one leg (agda, rocq,
 #                        lean, or a prover receipt_extra_legs names)
 #   --inputs PROVER      print the §8.5.1 input set of one leg, one path a line
+#   --trusted-base       print the trusted base exactly as receipt_trusted_base
+#                        gives it, the list the receipt writes and binds: the
+#                        --expect of scripts/check-agda-trusted-base.sh, so
+#                        the §8.4 gate checks the list the receipt records
 #   --run-row PROVER --run URL --commit SHA --checker TEXT --reported TEXT
 #                        --axioms none|NAME:c|b|debt[,…]
 #                        [--image NAME@sha256:<64 hex>]
@@ -84,6 +88,13 @@
 #                           same for --write and --check: a receipt written
 #                           with it does not match a check without it.  With
 #                           0 the output is what it was before the option.
+# The checker-image list (PROOF-POLICY §8.2) is
+# $RECEIPT_STD/3-practice/proof-checker-images.json, which the home script
+# fetches and pins by SHA-256 with the other standards files.  No variable
+# selects another list: the reader reads the one beside it.  A row counts
+# toward PWG-1 only when its (prover, image, checker) triple is on the list,
+# digest included.  Without the list no row counts, so a missing list can
+# lower a grade but never raise one.
 # Functions (each prints to stdout):
 #   receipt_claims          the claim list: id | §5 token of the Agda proof |
 #                           kind | Rocq route | Rocq §2.2 state | Lean route |
@@ -121,7 +132,10 @@
 #   receipt_header          the comment lines that open the receipt, after
 #                           nothing (the SPDX lines are the home's to write)
 #   receipt_trusted_base    module | name | binding, one line per Agda
-#                           prover postulate of §8.4
+#                           prover postulate of §8.4.  The home gate checks
+#                           it against what Agda reports with
+#                           scripts/check-agda-trusted-base.sh --expect,
+#                           fed by --trusted-base
 #   receipt_invocation P    the invocation of leg P
 #   receipt_inputs P        the §8.5.1 input set of leg P: paths of files of
 #                           the home repository, one a line (sorted here)
@@ -628,9 +642,28 @@ _receipt_describes_source() {
     c="$img"
   done
 }
-# §8.2 (owner ruling 2026-11-16): a witness counts toward PWG-1 only when its
-# current run recorded the digest-pinned image its checker ran in (field 13).
-_receipt_isolated() { [[ -n "$(_receipt_current_field "$1" 13)" ]]; }
+# §8.2 (owner rulings 2026-11-16, 2026-11-18 and 2026-11-30): a witness counts
+# toward PWG-1 only when its current run recorded the digest-pinned image its
+# checker ran in (field 13), and that image ships the checker the run recorded
+# (field 4): the (prover, image, checker) triple is on the checker-image list,
+# digest included.  The reader parses the list beside it; the generator asks
+# it, so both judge from one file, and no caller can substitute another.
+_receipt_checker_images_file=
+_receipt_load_checker_images() {
+  [[ -z "$_receipt_checker_images_file" ]] || return 0
+  _receipt_checker_images_file="$(mktemp)"; _receipt_tmpfiles+=("$_receipt_checker_images_file")
+  command -v bun >/dev/null || receipt_die 'bun is needed to read the checker-image list'
+  bun "$(_receipt_reader)" --checker-images-lines > "$_receipt_checker_images_file" \
+    || receipt_die "the pinned reader refused the checker-image list $RECEIPT_STD/3-practice/proof-checker-images.json"
+}
+_receipt_isolated() {
+  local img checker
+  img="$(_receipt_current_field "$1" 13)"
+  [[ -n "$img" ]] || return 1
+  checker="$(_receipt_current_field "$1" 4)"
+  _receipt_load_checker_images
+  grep -Fxq -- "$1|$img|$checker" "$_receipt_checker_images_file"
+}
 _receipt_pwg_of() {
   local token="$1" coq_route="$2" coq_state="$3" lean_route="$4" lean_state="$5" n=0 p route state
   [[ "$token" == proven || "$token" == proven-with-postulates ]] || { printf 'ungraded'; return; }
@@ -930,6 +963,9 @@ _receipt_prepare() {
   # derived superseded run may carry one.
   _receipt_derive_states
   _receipt_load_scope
+  # §8.2: the checker-image list, read once here in the parent shell (the
+  # grades are derived in subshells, which would lose a lazily read copy).
+  _receipt_load_checker_images
   while IFS= read -r row; do _receipt_check_echo "$row"; done < "$_receipt_echo_file"
   [[ "$(cut -d'|' -f1 "$_receipt_echo_file" | sort | uniq -d | wc -l)" == 0 ]] || receipt_die 'an echo source has two images'
   # §8.5.2: no echo chain may cycle, whether or not the current receipts use it.
@@ -1212,6 +1248,7 @@ _receipt_main() {
       --write|--check) mode="$1" ;;
       --digest)   mode=--digest; r_prover="${2:-}"; shift ;;
       --inputs)   mode=--inputs; r_prover="${2:-}"; shift ;;
+      --trusted-base) mode=--trusted-base ;;
       --run-row)  mode=--run-row; r_prover="${2:-}"; shift ;;
       --emit-run) mode=--emit-run; _receipt_extra="${2:-}"; _receipt_new_rows="${2:-}"; shift ;;
       --record)   mode=--record; _receipt_new_rows="${2:-}"; shift ;;
@@ -1232,6 +1269,10 @@ _receipt_main() {
   case "$mode" in
     --digest) _receipt_digest "$r_prover" ;;
     --inputs) _receipt_inputs "$r_prover" ;;
+    --trusted-base)
+      tmp="$(mktemp)"; _receipt_tmpfiles+=("$tmp")
+      _receipt_hook "$tmp" receipt_trusted_base
+      cat -- "$tmp" ;;
     --run-row)
       # The axioms are what the run reported, stated by the caller: a gate
       # that refuses every axiom passes "none", and a leg whose kernel admits

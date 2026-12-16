@@ -1,0 +1,1 @@
+{"bypass_actors":[],"conditions":{"ref_name":{"exclude":[],"include":["~ALL"]}},"enforcement":"disabled","name":"Aspect-AllBranches-Signed","rules":[{"type":"required_signatures"}],"target":"branch"}

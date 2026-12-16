@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+# Caches written by `cargo creusot prove` (README.adoc, Verification status).
+/.why3find/
+/why3find.proofs/

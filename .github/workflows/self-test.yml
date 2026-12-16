@@ -19,6 +19,9 @@
 # alone in `tests-heavy`. `tests` keeps the required context name `Repo self-tests` and
 # fails unless both shards pass, so a shard cannot be skipped or forgotten.
 # What belongs in which shard is HEAVY_TESTS in scripts/run-shell-test-suite.sh.
+# Tests that need a toolchain these shards lack (the Agda trusted-base test)
+# are in DEDICATED_TESTS there: neither shard runs them, and both fail if one
+# is missing or the workflow its entry names no longer runs it.
 
 name: Self Test
 
@@ -102,9 +105,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends ripgrep
 
       # scripts/tests/check-ijson-jcs-test.sh needs the real tool; it exits 2
-      # without it. Same pin as ijson-jcs.yml (JSON-POLICY §3).
+      # without it, or with one too old to have `gate`. Same pin as ijson-jcs.yml
+      # (JSON-POLICY §3). governance-reusable.yml and k9-conformance.yml keep an
+      # older pin on purpose: they only run `ijson-jcs canon` for estate callers.
       - name: Install ijson-jcs
-        run: cargo install --git https://github.com/hyperpolymath/ijson-jcs --rev 0fdeea716fd558e9807362acf6f8202d56d8d88f --locked ijson-jcs
+        run: cargo install --git https://github.com/hyperpolymath/ijson-jcs --rev d8325c4c9650fffd248b7a97d532d5990c9ba86f --locked ijson-jcs
 
       # scripts/tests/js-runtimes-test.sh needs all three runtimes; it exits 2
       # without them. Same pins as js-runtimes-reusable.yml (keep in step).
@@ -176,6 +181,8 @@ jobs:
         run: |
           set -euo pipefail
           bash scripts/tests/check-lock-pin-contract-test.sh
+          bash scripts/check-guix-ci-image-pin.sh
+          bash scripts/tests/check-guix-ci-image-pin-test.sh
           bash scripts/tests/check-standards-helper-pins-test.sh
           bash scripts/tests/check-reusable-closure-test.sh
           bash scripts/tests/governance-canary-test.sh
@@ -208,6 +215,7 @@ jobs:
           PATH="$shim:$PATH" bash scripts/tests/check-lock-sync-test.sh
           PATH="$shim:$PATH" bash scripts/tests/uuid-v8-pragma-test.sh
           PATH="$shim:$PATH" bash scripts/tests/pin-uses-from-lock-test.sh
+          PATH="$shim:$PATH" bash scripts/tests/fix-mise-cargo-tasks-test.sh
 
       # KYAML ratchet (YAML-POLICY Y-3, §5 step 5, standards#1024): every file
       # already converted must stay KYAML. A file joins this list in the PR that
@@ -312,9 +320,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends ripgrep
 
       # scripts/tests/check-ijson-jcs-test.sh needs the real tool; it exits 2
-      # without it. Same pin as ijson-jcs.yml (JSON-POLICY §3).
+      # without it, or with one too old to have `gate`. Same pin as ijson-jcs.yml
+      # (JSON-POLICY §3). governance-reusable.yml and k9-conformance.yml keep an
+      # older pin on purpose: they only run `ijson-jcs canon` for estate callers.
       - name: Install ijson-jcs
-        run: cargo install --git https://github.com/hyperpolymath/ijson-jcs --rev 0fdeea716fd558e9807362acf6f8202d56d8d88f --locked ijson-jcs
+        run: cargo install --git https://github.com/hyperpolymath/ijson-jcs --rev d8325c4c9650fffd248b7a97d532d5990c9ba86f --locked ijson-jcs
 
       # scripts/tests/js-runtimes-test.sh needs all three runtimes; it exits 2
       # without them. Same pins as js-runtimes-reusable.yml (keep in step).

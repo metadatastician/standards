@@ -466,7 +466,7 @@ that CI runs (`tools/validate/validate.js`) supplies the tested rows.
 
 [cols="1,3"]
 |===
-| Checker | Locally, two builds: Idris2 0.7.0, the build named in <<receipt>>; and Idris2 0.8.0 at commit `74055b69dc13b58fd0326104324233964a867475`, the commit pack installed in CI on 2026-11-09, bootstrapped from source with Chez Scheme 9.5.8 (`idris2_app/idris2.so` sha256 `5ba1aac07718765000d106869c37a86f1ee079ef2415a8d6e67f96f6f2ed0963`). In CI: Idris2 from idris2-pack, whose version and executable digest each run writes to the `idris2-standards-log` artifact (see <<deviation>>).
+| Checker | Locally, two builds: Idris2 0.7.0, the build named in <<receipt>>; and Idris2 0.8.0 at commit `74055b69dc13b58fd0326104324233964a867475`, the commit pack installed in CI on 2026-11-09, bootstrapped from source with Chez Scheme 9.5.8 (`idris2_app/idris2.so` sha256 `5ba1aac07718765000d106869c37a86f1ee079ef2415a8d6e67f96f6f2ed0963`). In CI: Idris2 0.7.0 from the estate Guix channel, in the estate Guix CI image (no run has passed yet), whose version and executable digest each run writes to the `idris2-standards-log` artifact (see <<deviation>>).
 | Input digest | `2-protocols/k9-coordination/tools/validate/proofs/GrammarExtension.idr`, sha256 `fcb535558539f8e7719d5d9675e8bce1745db5b9be50309dcce6720ee9a91a42`. The local runs above checked the file at `c15c859` (sha256 `6d0a591b22008c4d580406ba4cd323c07d26ccf061aa6db3bc84485de86f77b8`). Its only change since is to doc comments, in `e880a2d` (#1476), which restate claim 1 with the line-limit caveat; no definition or proof term changed.
 | Invocation | `idris2 --check --total GrammarExtension.idr`, from `2-protocols/k9-coordination/tools/validate/proofs/`
 | Result | exit 0 and no reported error on both local builds. The CI step also fails on any reported error, because idris2 exited 0 with "Module Prelude not found" when its library path was wrong.
@@ -479,24 +479,38 @@ that CI runs (`tools/validate/validate.js`) supplies the tested rows.
 [[deviation]]
 == Toolchain deviation (PROOF-POLICY §6)
 
-The `idris2-standards` job installs Idris2 through
-https://github.com/stefan-hoeck/idris2-pack[idris2-pack], not through the
-repository's Guix manifest or a container.
+The `idris2-standards` and `idris2-avow` jobs run in the estate Guix CI image
+(`ghcr.io/metadatastician/guix-ci`, recipe in
+`3-practice/provisioning/images/guix-ci`, pinned by digest) and install Idris2
+0.7.0 from the estate Guix channel
+(https://github.com/hyperpolymath/guix-channel[hyperpolymath/guix-channel],
+module `(estate packages idris)`) through `guix time-machine`, at the pin in
+`3-practice/provisioning/templates/guix/channels.scm`. They no longer use
+https://github.com/stefan-hoeck/idris2-pack[idris2-pack]. No run of this route
+has succeeded yet (see *State*).
 
 * *Leg:* Idris2 typechecking of `HuntGate.idr` and `GrammarExtension.idr`.
   The `idris2-avow` job installs the same way, but its corpus is absent
   here, so it checks nothing.
-* *Tool and version:* Idris2 from pack's nightly package collection at
-  install time. Pack itself is cloned at its default branch, so neither
-  is pinned and the version is not asserted. Each run logs
-  `idris2 --version` and the SHA-256 of the executable it ran: 0.8.0 at
-  commit `74055b69dc13b58fd0326104324233964a867475` on 2026-11-09, and
-  0.8.0-ab7bbfd91 (collection `nightly-261116`) on 2026-11-16.
-* *Why not Guix or the container:* `guix.scm` provides no Idris2, and
-  `.devcontainer/Containerfile` installs no prover.
-* *State:* `open`. It closes when `guix.scm` or a container provides a
-  pinned Idris2 and the job uses it, or when the job pins pack and the
-  Idris2 version and fails on a mismatch.
+* *Tool and version:* Idris2 0.7.0 from the estate channel, at the channel
+  pin and introduction named in `channels.scm` (the single source; not copied
+  here). The install step fails if `idris2 --version` does not contain
+  `0.7.0`, and there is no fallback to pack. Each run logs
+  `idris2 --version` and the SHA-256 of the executable it ran. The earlier
+  receipts, from pack, were 0.8.0 at commit
+  `74055b69dc13b58fd0326104324233964a867475` (2026-11-09) and 0.8.0-ab7bbfd91,
+  collection `nightly-261116` (2026-11-16).
+* *Why not `guix.scm` or a bare runner:* `guix.scm` provides no Idris2, and
+  Ubuntu's runner image has no `guix` apt package (measured on CI,
+  2026-12-01). The image is the pinned Guix, and its own trust roots
+  (Debian base digest; Guix 1.5.0 tarball sha256 and OpenPGP signature; two
+  substitute keys) are recorded in the deed (`:guix-ci-*`) and checked by
+  `scripts/check-guix-ci-image-pin.sh`.
+* *State:* `open`. Not measured by this repository: a decision-desk run on
+  real Guix reported that the template pin did not build Idris2 (Chez 10.4.0);
+  the channel fix and the pin move are separate changes. It closes when a run
+  on the pinned channel passes the version assertion and the typecheck, and
+  its receipt is recorded here.
 
 [[proof-debt]]
 == Proof debt

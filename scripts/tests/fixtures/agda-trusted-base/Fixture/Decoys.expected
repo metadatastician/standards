@@ -1,0 +1,6 @@
+Agda.Primitive|Level|BUILTIN LEVEL
+Agda.Primitive|_⊔_|BUILTIN LEVELMAX
+Agda.Primitive|lsuc|BUILTIN LEVELSUC
+Agda.Primitive|lzero|BUILTIN LEVELZERO
+Fixture.Decoys|Real|-
+Fixture.Decoys|Str|BUILTIN STRING

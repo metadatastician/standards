@@ -1,18 +1,46 @@
 // SPDX-License-Identifier: MPL-2.0
 // bun test for deed_lint.js. Run: bun test 1-formats/deed/tools/
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { cpSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { validate, blankComments, LintError, SELF_TEST_CASES, checkEgress, EgressError, checkAnchor, AnchorError, profileCOfBody, readMustfileChecks, MustfileError, readProofReceipt, ProofReceiptError, checkContractiles, ContractilesError, contractilePaths, CONTRACTILE_VERBS, checkEdict, EdictError, verbOfFilename, checkVerbDescriptile, VerbDescriptileError, verbOfDescriptile, choraRepoUuid, rootChora, FIXTURE_TODAY, checkEcosystem, EcosystemError, ECOSYSTEM_RELATIONSHIPS, checkState, StateError, STATE_PHASES, MATURITY_LEVELS, checkRsrScorecard, RsrScorecardError, RSR_TIERS, RSR_VERDICTS, checkMeta, MetaError, META_PROJECT_TYPES, ADR_STATUSES, checkAgentic, AgenticError, J19_SETTINGS, checkNeurosym, NeurosymError, SCAN_DEPTHS, REPORT_FORMATS, checkRsrProfile, RsrProfileError, checkChoraLanguage, ChoraLanguageError, CHORA_LANGUAGE_SPEC, RSR_PROFILE_FIELDS, layoutPathFault } from "./deed_lint.js";
+import { createRequire } from "node:module";
+import { validate, blankComments, LintError, SELF_TEST_CASES, checkEgress, EgressError, checkProofScope, ProofScopeError, checkAnchor, AnchorError, profileCOfBody, readMustfileChecks, MustfileError, readProofReceipt, ProofReceiptError, readCheckerImages, loadCheckerImages, CheckerImagesError, CHECKER_IMAGES_URL, checkContractiles, ContractilesError, contractilePaths, CONTRACTILE_VERBS, checkEdict, EdictError, verbOfFilename, checkVerbDescriptile, VerbDescriptileError, verbOfDescriptile, choraRepoUuid, rootChora, FIXTURE_TODAY, checkEcosystem, EcosystemError, ECOSYSTEM_RELATIONSHIPS, checkState, StateError, STATE_PHASES, MATURITY_LEVELS, checkRsrScorecard, RsrScorecardError, RSR_TIERS, RSR_VERDICTS, checkMeta, MetaError, META_PROJECT_TYPES, ADR_STATUSES, checkAgentic, AgenticError, J19_SETTINGS, checkNeurosym, NeurosymError, SCAN_DEPTHS, REPORT_FORMATS, checkRsrProfile, RsrProfileError, checkChoraLanguage, ChoraLanguageError, CHORA_LANGUAGE_SPEC, checkChoraClade, ChoraCladeError, readCladeRegistry, RSR_PROFILE_FIELDS, layoutPathFault } from "./deed_lint.js";
 import { generateContractileRegistry as generateRegistry } from "./deed_lint.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const LINT = join(HERE, "deed_lint.js");
 const FIX = join(HERE, "fixtures");
 const HDR = ";; SPDX-License-Identifier: CC-BY-SA-4.0\n";
+
+// The reader grades only with the checker-image list beside it (PROOF-POLICY
+// §8.2): no argument selects another. A test that needs another list grades
+// with a copy of the standards layout whose list is the test's, as the shell
+// tests do with make_std. One copy per distinct list, removed at the end.
+const requireCopy = createRequire(import.meta.url);
+const READER_COPIES = new Map();
+const COPY_ROOTS = [];
+afterAll(() => { for (const d of COPY_ROOTS) rmSync(d, { recursive: true, force: true }); });
+function readerWith(checkerImages) {
+  const images = [];
+  for (const [prover, byImage] of checkerImages)
+    for (const [image, checkers] of byImage)
+      for (const checker of checkers) images.push({ checker, evidence: "test list", image, prover });
+  const list = JSON.stringify({ images, schema_version: "1.0.0" }) + "\n";
+  if (!READER_COPIES.has(list)) {
+    const root = mkdtempSync(join(tmpdir(), "deed-reader-"));
+    COPY_ROOTS.push(root);
+    const tools = join(root, "1-formats", "deed", "tools");
+    mkdirSync(tools, { recursive: true });
+    mkdirSync(join(root, "3-practice"));
+    cpSync(LINT, join(tools, "deed_lint.js"));
+    writeFileSync(join(root, "3-practice", "proof-checker-images.json"), list);
+    READER_COPIES.set(list, requireCopy(join(tools, "deed_lint.js")).readProofReceipt);
+  }
+  return READER_COPIES.get(list);
+}
 
 /** Run validate on source; returns null if valid, else the error message. */
 function verdict(src, filename) {
@@ -312,6 +340,8 @@ describe("Mustfile check profile", () => {
     // read this test as a deed.
     const u5 = "#" + 'u5"estate/chora"';
     expect(() => readMustfileChecks(doc(':canonical-name "must" :beholding-chora ' + u5 + ' ' + one), "test_praxis.deed")).toThrow(/identity field :beholding-chora carries a #u5 literal/);
+    // U1b: the former id :previous-uuid is an identity field too.
+    expect(() => validate(HDR + '(praxis-deed :schema-version "1" :canonical-name "x" :previous-uuid ' + u5 + ')')).toThrow(/identity field :previous-uuid carries a #u5 literal/);
     // Outside an identity field #u5 stays legal, and a line break between the
     // field and its value does not hide it.
     expect(() => validate(HDR + '(praxis-deed :schema-version "1" :canonical-name "x" :alias ' + u5 + ')')).not.toThrow();
@@ -381,7 +411,15 @@ describe("proof-receipt profile (PROOF-POLICY §8.5)", () => {
   const manifest = (files) => `\n  (inputs-manifest${files.map(([p, h]) => `\n    (file :path "${p}" :sha256 "${h}")`).join("")})`;
   const D = digestOf(FILES), D2 = digestOf(FILES2), T = "c".repeat(64);
   // §8.2: the digest-pinned image a checker ran in (owner ruling 2026-11-16).
-  const IMG = "debian:trixie-slim@sha256:" + "a".repeat(64);
+  // PWG-1 counts it only when the checker-image list names it, with the checker
+  // the receipt records, for the leg's prover (rulings 2026-11-18, 2026-11-30);
+  // these tests grade with a list that names IMG and each leg's default checker
+  // for all three, unless a test says otherwise.
+  const IMG = "ghcr.io/hyperpolymath/prover-images/checker@sha256:" + "a".repeat(64);
+  const CHECKER = { agda: "agda 2.6.4.3", rocq: "rocq", lean: "lean" };
+  const images = (o = {}) => new Map(["agda", "rocq", "lean"].map((p) =>
+    [p, new Map((o[p] ?? [IMG]).map((i) => [i, new Set([CHECKER[p]])]))]));
+  const TEST_IMAGES = images();
   const rcpt = (o = {}) => `\n(receipt :run "${o.run ?? "https://ci/run/1"}" :commit "${o.commit ?? C}" :checker "${o.checker ?? "agda 2.6.4.3"}"`
     + ` :invocation "${o.inv ?? "agda --safe --without-K --cubical-compatible"}"`
     + (o.digest === null ? "" : ` :inputs-sha256 "${o.digest ?? D}"`)
@@ -393,11 +431,11 @@ describe("proof-receipt profile (PROOF-POLICY §8.5)", () => {
   const agda = (o = {}) => `\n(leg :prover agda :route source :token ${o.tok ?? "proven"} :state ${o.state ?? "AGDA-VERIFIED"} ${o.receipts ?? rcpt(o)})`;
   const recheck = (p, o = {}) => o.route === "unavailable" || o.route === "waived" || o.route === undefined && o.counted === false
     ? `\n(leg :prover ${p} :route ${o.route ?? "unavailable"} :reason "none yet")`
-    : `\n(leg :prover ${p} :route ${o.route ?? "transported"} :token ${o.tok ?? "proven"} :state ${o.state ?? "RECONCILED"} ${rcpt({ checker: p, inv: p, commit: o.commit, digest: o.digest, axioms: o.axioms, image: o.image })})`;
+    : `\n(leg :prover ${p} :route ${o.route ?? "transported"} :token ${o.tok ?? "proven"} :state ${o.state ?? "RECONCILED"} ${rcpt({ checker: o.checker ?? p, inv: p, commit: o.commit, digest: o.digest, axioms: o.axioms, image: o.image })})`;
   const claim = (pwg, legs, o = {}) => `(claim :id "${o.id ?? "T-1"}" :pwg ${pwg} :foundation-diverse ${o.fd ?? "#f"} ${legs})`;
   const doc = (claims, o = {}) => HDR + `(praxis-deed :schema-version "1.0.0" :canonical-name "r" :profile ${o.profile ?? "proof-receipt"}`
     + ` :repository "${o.repo ?? "hyperpolymath/x"}" :source-commit "${o.commit ?? C}" ${o.extra ?? ""} ${claims})`;
-  const read = (src) => readProofReceipt(src, "x_praxis.deed");
+  const read = (src, checkerImages = TEST_IMAGES) => readerWith(checkerImages)(src, "x_praxis.deed");
   const none = recheck("rocq", { counted: false }) + " " + recheck("lean", { counted: false });
 
   test("the worked example derives to PWG-3 and reports its trusted base", () => {
@@ -406,9 +444,33 @@ describe("proof-receipt profile (PROOF-POLICY §8.5)", () => {
     expect(r.trusted_base.map((p) => p.name)).toEqual(["Level", "lzero", "lsuc", "_⊔_"]);
   });
   test("the worked echo example derives to PWG-1 through its echo (§8.5.2)", () => {
-    const r = readProofReceipt(readFileSync(join(FIX, "proof-receipt", "echo_praxis.deed"), "utf8"), "echo_praxis.deed");
+    // Its illustrative prover images count only under a list that names them.
+    const fixChecker = { agda: "agda 2.6.4.3", rocq: "rocq 9.0.0", lean: "lean 4.19.0" };
+    const fixImages = new Map(["agda", "rocq", "lean"].map((p) =>
+      [p, new Map([["ghcr.io/hyperpolymath/prover-images/" + p + "@sha256:" + "e".repeat(64), new Set([fixChecker[p]])]])]));
+    const text = readFileSync(join(FIX, "proof-receipt", "echo_praxis.deed"), "utf8");
+    const r = readerWith(fixImages)(text, "echo_praxis.deed");
     expect(r.claims.map((c) => c.pwg)).toEqual(["PWG-1"]);
     expect(r.echoes.map((e) => e.image)).toEqual([r.source_commit, r.source_commit]);
+    // Under the canonical list they are not checker images, so PWG-1 is refused.
+    expect(() => readProofReceipt(text, "echo_praxis.deed")).toThrow(/records :pwg PWG-1, but .* support PWG-2ii/);
+    // The same receipt with a base image on every leg is refused PWG-1 whatever
+    // list it is graded with, unless that list names the base image.
+    const base = text.replace(/ghcr\.io\/hyperpolymath\/prover-images\/(agda|rocq|lean)@sha256:e{64}/g,
+      "docker.io/library/debian:trixie-slim@sha256:a29215f6a35e51e22adffa17f89e9d2ef06214e64a2bad10d765c46aea49f11f");
+    expect(() => readProofReceipt(base, "echo_praxis.deed")).toThrow(/support PWG-2ii/);
+    expect(() => readerWith(fixImages)(base, "echo_praxis.deed")).toThrow(/support PWG-2ii/);
+    expect(readProofReceipt(base.replace(":pwg PWG-1", ":pwg PWG-2ii"), "echo_praxis.deed").claims[0].pwg).toBe("PWG-2ii");
+    // Planted control (Codex P1-a): a listed image running another checker than
+    // the list names, as when a checker is installed at run time inside it, is
+    // not isolated. It derived PWG-1 before the checker was bound.
+    const otherChecker = text.replace(':checker "rocq 9.0.0"', ':checker "coq 8.18.0 installed at run time"');
+    expect(otherChecker).not.toBe(text);
+    expect(() => readerWith(fixImages)(otherChecker, "echo_praxis.deed")).toThrow(/support PWG-2ii/);
+    // Planted control (CodeRabbit on #1736): an importer of the reader cannot
+    // pass its own list either. Given one that names these images, the reader
+    // still grades with the list beside it, and PWG-1 is refused.
+    expect(() => readProofReceipt(text, "echo_praxis.deed", { checkerImages: fixImages })).toThrow(/records :pwg PWG-1, but .* support PWG-2ii/);
   });
   test("each grade is derived from the legs, and only that grade is accepted", () => {
     const rocqOk = recheck("rocq"), leanOk = recheck("lean");
@@ -440,8 +502,72 @@ describe("proof-receipt profile (PROOF-POLICY §8.5)", () => {
     for (const good of ["ghcr.io/o/coq:8.18@sha256:" + "b".repeat(64), "ghcr.io/o/checker:RC1@sha256:" + d,
       "localhost:5000/coq@sha256:" + d, "ubuntu@sha256:" + d, "docker.io/library/debian:trixie-slim@sha256:" + d,
       "[2001:db8::1]:5000/checker@sha256:" + d, "a".repeat(255) + "@sha256:" + d]) {
-      expect(read(doc(claim("PWG-1", at({ rocq: { image: good } })))).claims[0].pwg).toBe("PWG-1");
+      expect(read(doc(claim("PWG-1", at({ rocq: { image: good } }))), images({ rocq: [good] })).claims[0].pwg).toBe("PWG-1");
     }
+  });
+  test("PWG-1 counts an image only when the checker-image list names it for that prover, digest included (§8.2, rulings 2026-11-18, 2026-11-30)", () => {
+    const at = (o) => agda(o.agda ?? {}) + " " + recheck("rocq", o.rocq ?? {}) + " " + recheck("lean", o.lean ?? {});
+    const d = "a".repeat(64);
+    // A base image the checker was installed into at run time is not on the list.
+    const base = "ubuntu:24.04@sha256:" + d;
+    expect(read(doc(claim("PWG-2ii", at({ lean: { image: base } })))).claims[0].pwg).toBe("PWG-2ii");
+    expect(() => read(doc(claim("PWG-1", at({ lean: { image: base } }))))).toThrow(/records :pwg PWG-1, but .* support PWG-2ii/);
+    // The same name with another digest is a different image.
+    const otherDigest = IMG.replace(/a{64}$/, "b".repeat(64));
+    expect(() => read(doc(claim("PWG-1", at({ rocq: { image: otherDigest } }))))).toThrow(/support PWG-2ii/);
+    // An image listed for one prover does not count for another.
+    expect(() => read(doc(claim("PWG-1", at({}))), images({ lean: ["ghcr.io/o/other@sha256:" + d] }))).toThrow(/support PWG-2ii/);
+    // An empty list, as when the list file is missing, grants no PWG-1.
+    expect(read(doc(claim("PWG-2ii", at({}))), new Map()).claims[0].pwg).toBe("PWG-2ii");
+    // The canonical list: the Rocq image counts for the rocq leg, and only there,
+    // and only with the checker it ships as the receipt records it.
+    const canonical = loadCheckerImages();
+    const ROCQ = "rocq/rocq-prover:9.3.0@sha256:97a68f230e785726c3bab4ba17e1d416fdd630de4af4548eb49b08712f29af93";
+    const ROCQ_CHECKER = "Rocq 9.3.0, then rocqchk";
+    expect([...canonical.get("rocq")].map(([i, c]) => [i, [...c]])).toEqual([[ROCQ, [ROCQ_CHECKER]]]);
+    expect(canonical.has("agda") || canonical.has("lean")).toBe(false);
+    const withCanonicalRocq = new Map([...canonical, ["agda", images().get("agda")], ["lean", images().get("lean")]]);
+    expect(read(doc(claim("PWG-1", at({ rocq: { image: ROCQ, checker: ROCQ_CHECKER } }))), withCanonicalRocq).claims[0].pwg).toBe("PWG-1");
+    expect(() => read(doc(claim("PWG-1", at({ rocq: { image: ROCQ } }))), withCanonicalRocq)).toThrow(/support PWG-2ii/);
+    expect(() => read(doc(claim("PWG-1", at({ agda: { image: ROCQ }, rocq: { image: ROCQ, checker: ROCQ_CHECKER }, lean: { image: ROCQ } }))), canonical)).toThrow(/support PWG-2ii/);
+  });
+  test("PWG-1 binds each listed image to the checker it ships (Codex P1-a)", () => {
+    const at = (o) => agda(o.agda ?? {}) + " " + recheck("rocq", o.rocq ?? {}) + " " + recheck("lean", o.lean ?? {});
+    // The receipt's :checker must be the one listed for its (prover, image).
+    expect(read(doc(claim("PWG-1", at({})))).claims[0].pwg).toBe("PWG-1");
+    expect(read(doc(claim("PWG-2ii", at({ lean: { checker: "lean 4.9.0, installed at run time" } })))).claims[0].pwg).toBe("PWG-2ii");
+    expect(() => read(doc(claim("PWG-1", at({ lean: { checker: "lean 4.9.0, installed at run time" } }))))).toThrow(/support PWG-2ii/);
+    // One image may ship several checkers when the list says so.
+    const two = images(); two.get("lean").get(IMG).add("lean 4.9.0, installed at run time");
+    expect(read(doc(claim("PWG-1", at({ lean: { checker: "lean 4.9.0, installed at run time" } }))), two).claims[0].pwg).toBe("PWG-1");
+  });
+  test("the checker-image list is strict, and the canonical one is well formed and canonical JSON", () => {
+    const d = "a".repeat(64);
+    const entry = (o = {}) => ({ checker: "c 1", evidence: "run 1", image: "o/c@sha256:" + d, prover: "rocq", ...o });
+    const list = (images, extra = {}) => JSON.stringify({ images, schema_version: "1.0.0", ...extra });
+    expect([...readCheckerImages(list([entry()])).get("rocq").get("o/c@sha256:" + d)]).toEqual(["c 1"]);
+    expect(() => readCheckerImages(list([entry({ checker: "c|1" })]))).toThrow(/checker must not hold "\|"/);
+    expect(() => readCheckerImages(list([entry({ checker: "c\n1" })]))).toThrow(/line break/);
+    expect(readCheckerImages(list([entry(), entry({ checker: "c 2" })])).get("rocq").get("o/c@sha256:" + d).size).toBe(2);
+    expect(readCheckerImages(list([])).size).toBe(0);
+    expect(() => readCheckerImages("{")).toThrow(CheckerImagesError);
+    expect(() => readCheckerImages("[]")).toThrow(/must be a JSON object/);
+    expect(() => readCheckerImages(list([], { extra: 1 }))).toThrow(/exactly the keys images and schema_version/);
+    expect(() => readCheckerImages(JSON.stringify({ images: [], schema_version: "2.0.0" }))).toThrow(/schema_version/);
+    expect(() => readCheckerImages(list([entry({ prover: "isabelle" })]))).toThrow(/is not one of agda, rocq, lean/);
+    expect(() => readCheckerImages(list([entry({ image: "o/c:1" })]))).toThrow(/NAME\[:TAG\]@sha256/);
+    expect(() => readCheckerImages(list([entry({ evidence: " " })]))).toThrow(/evidence must be a non-empty string/);
+    expect(() => readCheckerImages(list([{ ...entry(), note: "x" }]))).toThrow(/exactly the keys checker, evidence, image and prover/);
+    expect(() => readCheckerImages(list([entry(), entry()]))).toThrow(/repeats rocq/);
+    // A missing file is an empty list (no PWG-1), never an error.
+    expect(loadCheckerImages(join(tmpdir(), "no-such-checker-images.json")).size).toBe(0);
+    // The canonical file parses, and is written in canonical form (sorted keys, no
+    // insignificant whitespace, one trailing newline): JCS for this ASCII content.
+    const raw = readFileSync(CHECKER_IMAGES_URL, "utf8");
+    const sortKeys = (v) => Array.isArray(v) ? v.map(sortKeys)
+      : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v;
+    expect(raw).toBe(JSON.stringify(sortKeys(JSON.parse(raw))) + "\n");
+    expect(loadCheckerImages().get("rocq").size).toBe(1);
   });
   test("a recorded grade the receipts do not support is refused (grades are derived, not asserted)", () => {
     expect(() => read(doc(claim("PWG-2i", agda() + " " + none)))).toThrow(/records :pwg PWG-2i, but .* support PWG-3/);
@@ -800,6 +926,110 @@ describe("CLI --egress", () => {
     const r = cli("--egress-fixtures", FIX_EGRESS);
     expect(r.code).toBe(0);
     expect(r.out).toContain("EGRESS FIXTURES OK");
+  });
+});
+
+// ─── (proof-scope …) clause profile (PROOF-POLICY §3) ──────────────────
+
+const FIX_PROOF_SCOPE = join(FIX, "proof-scope");
+const proofScopeDeeds = (sub) => readdirSync(join(FIX_PROOF_SCOPE, sub)).filter((n) => n.endsWith(".deed")).sort();
+
+// Each invalid fixture names the one rule it breaks; the message pins it, so a
+// fixture that starts failing for a different reason is caught.
+const PROOF_SCOPE_WHY = {
+  "absolute_chora.deed": "is not a repository-relative directory",
+  "corpora-string_chora.deed": ":corpora must be a list of strings",
+  "corpora-symbol-item_chora.deed": ":corpora items must be strings",
+  "corpora-twice_chora.deed": "repeats :corpora",
+  "dot-segment_chora.deed": "is not a repository-relative directory",
+  "dotdot_chora.deed": "is not a repository-relative directory",
+  "double-slash_chora.deed": "is not a repository-relative directory",
+  "duplicate_chora.deed": "lists the same path twice",
+  "empty-list_chora.deed": ":corpora must not be empty",
+  "hidden-dir_chora.deed": "is not a repository-relative directory",
+  "missing-corpora_chora.deed": "is missing :corpora",
+  "nested-clause-inside_chora.deed": "takes fields only",
+  "nested-in-other_chora.deed": "only at the top level",
+  "nested-path_chora.deed": "lies inside",
+  "no-trailing-slash_chora.deed": "is not a repository-relative directory",
+  "reason-symbol_chora.deed": ":reason must be a string",
+  "reason-twice_chora.deed": "repeats :reason",
+  "two-clauses_chora.deed": "at most one (proof-scope …) clause",
+  "unknown-field_chora.deed": "has no field :exclude",
+};
+
+describe("proof-scope fixtures", () => {
+  for (const n of proofScopeDeeds("valid")) {
+    test(`valid/${n} passes`, () => {
+      const f = join(FIX_PROOF_SCOPE, "valid", n);
+      expect(() => checkProofScope(readFileSync(f, "utf8"), f)).not.toThrow();
+    });
+  }
+  test("every invalid fixture has a pinned reason", () => {
+    expect(proofScopeDeeds("invalid")).toEqual(Object.keys(PROOF_SCOPE_WHY).sort());
+  });
+  for (const n of proofScopeDeeds("invalid")) {
+    // Every invalid fixture is a grammatical deed: it must fail on the
+    // profile, never on deed.abnf, or it tests the wrong layer.
+    test(`invalid/${n} is a valid deed but fails the profile`, () => {
+      const f = join(FIX_PROOF_SCOPE, "invalid", n);
+      const src = readFileSync(f, "utf8");
+      expect(() => validate(src, f)).not.toThrow();
+      expect(() => checkProofScope(src, f)).toThrow(ProofScopeError);
+      expect(() => checkProofScope(src, f)).toThrow(PROOF_SCOPE_WHY[n]);
+    });
+  }
+});
+
+describe("checkProofScope result", () => {
+  test("returns the declared corpora and reason", () => {
+    const f = join(FIX_PROOF_SCOPE, "valid", "with-reason_chora.deed");
+    expect(checkProofScope(readFileSync(f, "utf8"), f)).toEqual({
+      corpora: ["proofs/", "tests/fixtures/provers/", "corpus_2.v1/"],
+      reason: "per-prover test corpora (PROOF-POLICY §3)",
+    });
+  });
+  test("a reason is optional", () => {
+    const f = join(FIX_PROOF_SCOPE, "valid", "one-corpus_chora.deed");
+    expect(checkProofScope(readFileSync(f, "utf8"), f)).toEqual({ corpora: ["proofs/"], reason: null });
+  });
+  test("a deed without the clause declares nothing", () => {
+    const f = join(FIX_PROOF_SCOPE, "valid", "no-proof-scope_chora.deed");
+    expect(checkProofScope(readFileSync(f, "utf8"), f)).toBeNull();
+  });
+  test("the clause is refused outside a repo-deed", () => {
+    const src = ';; SPDX-License-Identifier: MPL-2.0\n(praxis-deed :schema-version "1.0.0" (proof-scope :corpora ("proofs/")))\n';
+    expect(() => checkProofScope(src, "tool_praxis.deed")).toThrow("belongs in a repo-deed");
+  });
+});
+
+describe("CLI --proof-scope", () => {
+  test("counts the declared corpus paths of a valid deed", () => {
+    const p = join(FIX_PROOF_SCOPE, "valid", "with-reason_chora.deed");
+    const r = cli("--proof-scope", p);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`OK   ${p} (3 corpus paths)`);
+  });
+  test("a profile violation exits nonzero and names the rule", () => {
+    const p = join(FIX_PROOF_SCOPE, "invalid", "nested-path_chora.deed");
+    const r = cli("--proof-scope", p);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(`FAIL ${p}: corpus path "proofs/coq/" lies inside "proofs/"`);
+  });
+  test("--proof-scope-fixtures passes on the proof-scope corpus", () => {
+    const r = cli("--proof-scope-fixtures", FIX_PROOF_SCOPE);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("PROOF-SCOPE FIXTURES OK");
+  });
+  test("--proof-scope-fixtures fails on a directory with no fixtures", () => {
+    const d = mkdtempSync(join(tmpdir(), "proof-scope-empty-"));
+    try {
+      const r = cli("--proof-scope-fixtures", d);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain("PROOF-SCOPE FIXTURES FAILED");
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
   });
 });
 
@@ -1805,5 +2035,159 @@ describe("chora (language …) and :thesis", () => {
     expect(checkChoraLanguage(t, "x_chora.deed")).toBeNull();
     const m = HDR + '(repo-deed :schema-version "1.0.0" :canonical-name "x" (language :headline-feature a))\n';
     expect(() => checkChoraLanguage(m, "0-AI-MANIFEST.deed")).toThrow(ChoraLanguageError);
+  });
+});
+
+// (clade (placement …)) in a chora (CHORA-SPEC 11.2, owner ruling CA1, T57 to T60).
+const FIX_CC = join(FIX, "chora-clade");
+describe("chora (clade (placement …))", () => {
+  const reg = readCladeRegistry(readFileSync(join(FIX_CC, "registry_praxis.deed"), "utf8"));
+  const read = (sub, n, opts = {}) => {
+    const p = join(FIX_CC, sub, n);
+    return checkChoraClade(readFileSync(p, "utf8"), p, { registry: reg, ...opts });
+  };
+  test("--chora-clade-fixtures passes on the corpus", () => {
+    const r = cli("--chora-clade-fixtures", FIX_CC);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("CHORA CLADE FIXTURES OK");
+  });
+  test("T57: placements equal to the registry's pass silently, also with a scheme left out", () => {
+    expect(read("valid", "placements-ok_chora.deed").warnings).toEqual([]);
+    expect(read("valid", "scheme-left-out-ok_chora.deed").warnings).toEqual([]);
+  });
+  test("T59: a placement set that differs from the registry's is reported, and the registry's is returned", () => {
+    const r = read("valid", "registry-stale_chora.deed");
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]).toContain("the registry's is used");
+    expect(r.placements.map((p) => `${p.category}:${p.primary ? "primary" : p.rank}`).sort()).toEqual(["db:1", "gv:primary"]);
+  });
+  test("a #u8 :repo-uuid finds the record by id when owner and name have moved", () => {
+    expect(read("valid", "u8-moved-ok_chora.deed").warnings).toEqual([]);
+  });
+  test("a :membership single scheme refuses a ranked placement", () => {
+    expect(() => read("invalid", "single-membership-ranked-bad_chora.deed")).toThrow(/membership single/);
+  });
+  test("U1b: a deed is matched to its record by an alias id or by :previous-uuid", () => {
+    // A deed that still carries the reminted id is found, and warns (U1b, Q2; T34).
+    const w = read("valid", "alias-id-warn_chora.deed").warnings;
+    expect(w.length).toBe(1);
+    expect(w[0]).toContain("former id of this repo, reminted under U1b");
+    expect(read("valid", "previous-uuid-ok_chora.deed").warnings).toEqual([]);
+    // T34: a :previous-uuid that is not one of the record's alias ids is refused.
+    const pp = join(FIX_CC, "valid", "previous-uuid-ok_chora.deed");
+    const notAlias = readFileSync(pp, "utf8").replace('previous-uuid #uuid"00000000-0000-8000-8000-000000000904"', 'previous-uuid #uuid"00000000-0000-8000-8000-000000000903"');
+    expect(() => checkChoraClade(notAlias, pp, { registry: reg })).toThrow(/not a former id the registry keeps/);
+    const p = join(FIX_CC, "valid", "alias-id-warn_chora.deed");
+    const noAlias = { ...reg, repos: reg.repos.map((r) => ({ ...r, aliases: [] })) };
+    expect(checkChoraClade(readFileSync(p, "utf8"), p, { registry: noAlias }).warnings[0]).toContain("holds no record");
+  });
+  test("U1b: the id checks run against a registry whether or not the deed has a (clade …) clause", () => {
+    const strip = (t) => t.replace(/\n  \(clade [^\n]*\)\)/, ")");
+    const p = join(FIX_CC, "valid", "alias-id-warn_chora.deed");
+    const bare = strip(readFileSync(p, "utf8"));
+    expect(bare).not.toContain("(clade");
+    expect(checkChoraClade(bare, p)).toBeNull();
+    const r = checkChoraClade(bare, p, { registry: reg });
+    expect(r.form).toBe("none");
+    expect(r.warnings[0]).toContain("former id of this repo, reminted under U1b");
+    const pp = join(FIX_CC, "valid", "previous-uuid-ok_chora.deed");
+    const ok = strip(readFileSync(pp, "utf8"));
+    expect(ok).not.toContain("(clade");
+    expect(checkChoraClade(ok, pp, { registry: reg })).toBeNull();
+    const notAlias = ok.replace('previous-uuid #uuid"00000000-0000-8000-8000-000000000904"', 'previous-uuid #uuid"00000000-0000-8000-8000-000000000903"');
+    expect(() => checkChoraClade(notAlias, pp, { registry: reg })).toThrow(/not a former id the registry keeps/);
+  });
+  test("U1b: the id checks run on the withdrawn flat form too", () => {
+    const flat = (t) => t.replace("(clade (placement :scheme clade-12 :category rm :primary #t))", "(clade :primary rm)");
+    const p = join(FIX_CC, "valid", "alias-id-warn_chora.deed");
+    const f = flat(readFileSync(p, "utf8"));
+    expect(f).toContain("(clade :primary rm)");
+    const r = checkChoraClade(f, p, { registry: reg });
+    expect(r.form).toBe("flat");
+    expect(r.warnings.some((w) => w.includes("former id of this repo, reminted under U1b"))).toBe(true);
+    expect(r.warnings.some((w) => w.includes("withdrawn flat form"))).toBe(true);
+    const pp = join(FIX_CC, "valid", "previous-uuid-ok_chora.deed");
+    const ok = flat(readFileSync(pp, "utf8"));
+    expect(checkChoraClade(ok, pp, { registry: reg }).warnings.length).toBe(1);
+    const notAlias = ok.replace('previous-uuid #uuid"00000000-0000-8000-8000-000000000904"', 'previous-uuid #uuid"00000000-0000-8000-8000-000000000903"');
+    expect(() => checkChoraClade(notAlias, pp, { registry: reg })).toThrow(/not a former id the registry keeps/);
+  });
+  test("U1b: a :previous-uuid that is not an id is refused, not skipped (T34)", () => {
+    const pp = join(FIX_CC, "valid", "previous-uuid-ok_chora.deed");
+    const notId = readFileSync(pp, "utf8").replace('#uuid"00000000-0000-8000-8000-000000000904"', '"00000000-0000-8000-8000-000000000904"');
+    expect(notId).toContain(':previous-uuid "');
+    expect(() => checkChoraClade(notId, pp, { registry: reg })).toThrow(/:previous-uuid is not a version 8 id/);
+  });
+  test("T60: the flat form warns, and --strict refuses it", () => {
+    expect(read("valid", "flat-form-warn_chora.deed").form).toBe("flat");
+    expect(read("valid", "flat-form-warn_chora.deed").warnings[0]).toContain("withdrawn flat form");
+    expect(() => read("valid", "flat-form-warn_chora.deed", { strict: true })).toThrow(ChoraCladeError);
+  });
+  test("T58: an unknown scheme or category is refused only against a registry", () => {
+    const p = join(FIX_CC, "invalid", "unknown-scheme-bad_chora.deed");
+    expect(() => checkChoraClade(readFileSync(p, "utf8"), p, { registry: reg })).toThrow(/does not declare/);
+    expect(checkChoraClade(readFileSync(p, "utf8"), p).warnings).toEqual([]);
+  });
+  test("the estate's own chora deeds read in the placement shape", () => {
+    for (const p of [join(HERE, "..", "..", "..", "standards_chora.deed"), join(FIX, "valid", "rsr-template-repo_chora.deed")]) {
+      expect(checkChoraClade(readFileSync(p, "utf8"), p).form).toBe("placement");
+    }
+  });
+});
+
+describe("validate opts.lineLength (for deed_fmt)", () => {
+  const H = ";; SPDX-License-Identifier: MPL-2.0\n";
+  const long = `${H}(repo-deed :schema-version "1.0.0" :x "${"a".repeat(1200)}")\n`;
+  test("the 998-octet rule applies by default", () => {
+    expect(() => validate(long)).toThrow(/at most 998 octets/);
+  });
+  test("lineLength: false skips only that rule and returns the same AST shape", () => {
+    const [head, items] = validate(long, null, { lineLength: false });
+    expect(head).toBe("repo-deed");
+    expect(items[1]).toEqual(["field", "x", ["string", "a".repeat(1200)]]);
+  });
+  test("lineLength: false still enforces every other rule", () => {
+    expect(() => validate(`${H}(repo-deed\t:schema-version "1.0.0")\n`, null, { lineLength: false })).toThrow(/HTAB/);
+    expect(() => validate(`${H}(repo-deed :x "a")\n`, null, { lineLength: false })).toThrow(/schema-version/);
+  });
+});
+
+// The praxis deed's (tooling (set :paths (...) :check "shell"|"js")) clause
+// (clauses/praxis.abnf). The gate is generic: it lints the shape and exposes the
+// clause through --ast-json. The typed refusals (unknown :check, empty :paths,
+// a set missing a member) are the grammar's, and are exercised by
+// tools/deed-abnf-differential. A SEMANTIC check (stale path, wrong extension)
+// is the engine's, not the gate's.
+describe("praxis-deed (tooling …) clause", () => {
+  const dir = mkdtempSync(join(tmpdir(), "deed-praxis-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const write = (name, body) => { const p = join(dir, name); writeFileSync(p, HDR + body); return p; };
+  const VALID = `(praxis-deed
+  :schema-version "1.0.0"
+  :archetype "docs"
+  (tooling
+    (set :paths ("scripts/*.sh" "tests/**/*.sh") :check "shell")
+    (set :paths ("tools/*.mjs") :check "js")))
+`;
+  test("a valid tooling clause lints and is exposed, lossless, by --ast-json", () => {
+    const p = write("valid_praxis.deed", VALID);
+    expect(cli(p).code).toBe(0);
+    const r = cli("--ast-json", p);
+    expect(r.code).toBe(0);
+    const ast = JSON.parse(r.out);
+    expect(ast.head).toBe("praxis-deed");
+    const tooling = ast.items.find((i) => i[0] === "clause" && i[1] === "tooling");
+    expect(tooling).toBeDefined();
+    const sets = tooling[2].filter((s) => s[0] === "clause" && s[1] === "set");
+    expect(sets.length).toBe(2);
+    const field = (s, n) => s[2].find((f) => f[0] === "field" && f[1] === n);
+    expect(field(sets[0], "check")[2]).toEqual(["string", "shell"]);
+    expect(field(sets[0], "paths")[2][1].map((x) => x[1])).toEqual(["scripts/*.sh", "tests/**/*.sh"]);
+    expect(field(sets[1], "check")[2]).toEqual(["string", "js"]);
+  });
+  test("a tooling clause with an unbalanced bracket fails closed", () => {
+    const p = write("broken_praxis.deed", VALID.replace('"js")))', '"js")'));
+    expect(cli(p).code).toBe(1);
+    expect(cli("--ast-json", p).code).toBe(1);
   });
 });

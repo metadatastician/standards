@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Standards contribution agreement
+:toc:
+
+Draft v1 for execution. This form covers the repository `metadatastician/standards`.
+Complete both party blocks and Schedule A before signing. Give each party a durable copy.
+
+== Parties and effective date
+
+Project operator (legal name, legal form if an entity, registered address or address for notices, email): [complete].
+Contributor or rights holder (same particulars): [complete].
+Each representative records their name, capacity and basis of authority.
+The agreement takes effect on the date of the last signature. A repository or organization handle alone does not identify a contracting party.
+
+== Permission and ownership
+
+For each contribution identified in Schedule A, the rights holder grants the operator a worldwide, non-exclusive, royalty-free licence for the duration of the relevant rights to reproduce, adapt, make available and distribute it, and to license recipients to do so, solely on the outbound licence terms identified for that contribution. The rights holder retains ownership. Patent permissions, attribution obligations, source availability, termination and other downstream terms follow the identified outbound licence. This agreement supplies no separate trademark licence. Rights that applicable law makes inalienable, including applicable moral rights, are reserved.
+
+The rights holder confirms that they authored or control the identified material or hold permission sufficient for this grant. They identify third-party material, notices, exceptions, and employer or co-owner consents in Schedule A. Each person grants only rights they can grant. Where another holder’s consent is required, obtain it separately before counting the affected work as covered. Existing third-party licence conditions continue to apply.
+
+== Past and future work
+
+A party may identify earlier contributions by repository, commit and path. The permission takes effect upon execution and covers continued use of those identified contributions. Record any prior permission and its date separately. Historical commit messages and their sign-off status stay as recorded. Future contributions may be added by a dated schedule accepted by both parties. Each side may stop adding work at any time. Existing grants continue on the terms specified in Schedule A. Each party will notify the other promptly of a material error in a rights declaration.
+
+== Law and courts
+
+The substantive law of the Netherlands governs this agreement. The parties agree that the courts of Scotland have exclusive jurisdiction over civil disputes arising out of or in connection with this agreement, including its formation, validity, interpretation, performance and termination, to the extent the parties may lawfully choose that forum. Mandatory rights and mandatory rules of jurisdiction, including those applicable to consumers or employees, are preserved. Either party may seek interim protective relief where the competent court has power to grant it. This clause does not amend the outbound public licences.
+
+Each party may sign a counterpart, including electronically by a method identifying the signer, their capacity, the final text and their intention to be bound. Together the counterparts form one agreement. A change requires both parties’ recorded agreement. An unenforceable provision is severable to the extent the remainder can operate independently. For cross-border execution, have Dutch and Scottish counsel check the completed parties, rights, capacity and forum provisions against their actual circumstances.
+
+== Schedule A and execution
+
+[cols="1,2",options="header"]
+|===
+|Field |Complete for each item or attach a signed manifest
+|Repository, full commit, component paths and author identity |[complete]
+|Owner, origin and documentary basis of authority |[complete]
+|Outbound licence expression and permanent link to applicable licence text |[complete]
+|Third-party material, excluded paths, notices and consents |[complete]
+|SHA-256 of the supplied manifest and agreement version |[complete]
+|===
+
+Contributor or authorized representative: [printed name / capacity / signature / actual date]. +
+Operator or authorized representative: [printed name / capacity / signature / actual date]. +
+Private evidence custodian and record reference: [complete].
+
+Keep personal addresses and signed originals in a controlled register. Publish only the record reference, covered revision and paths, and the coverage decision needed by reviewers. A contribution with an authentic DCO 1.1 sign-off can instead be recorded under the project's DCO route. Record the actual author, commit and sign-off or accepted CLA reference for each contribution. Leave unmatched contributions outstanding. The DCO text remains the published DCO 1.1.
+
+References: https://developercertificate.org/[Developer Certificate of Origin], https://www.wipo.int/wipolex/en/legislation/details/23781[Dutch Copyright Act], https://www.legislation.gov.uk/eur/2008/593/chapter/II[choice of applicable law], https://www.legislation.gov.uk/ukpga/1982/27/schedule/3F[Hague choice-of-court rules as applicable in the UK].

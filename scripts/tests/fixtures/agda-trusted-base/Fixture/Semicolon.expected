@@ -1,0 +1,10 @@
+Agda.Primitive|Level|BUILTIN LEVEL
+Agda.Primitive|_⊔_|BUILTIN LEVELMAX
+Agda.Primitive|lsuc|BUILTIN LEVELSUC
+Agda.Primitive|lzero|BUILTIN LEVELZERO
+Fixture.Semicolon|A|-
+Fixture.Semicolon|Hidden|-
+Fixture.Semicolon|S₁|-
+Fixture.Semicolon|S₂|-
+Fixture.Semicolon|S₃|-
+Fixture.Semicolon|S₄|-

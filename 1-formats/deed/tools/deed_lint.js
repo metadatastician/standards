@@ -32,6 +32,8 @@ Usage: deed_lint.js FILE...     exit 0 iff all files conform
        deed_lint.js --self-test
        deed_lint.js --egress FILE...           (egress …) clause profile (ADR-009)
        deed_lint.js --egress-fixtures DIR      DIR/valid pass the profile, DIR/invalid fail it
+       deed_lint.js --proof-scope FILE...      (proof-scope …) clause profile (PROOF-POLICY §3)
+       deed_lint.js --proof-scope-fixtures DIR DIR/valid pass the profile, DIR/invalid fail it
        deed_lint.js --anchor [--template] FILE...
                                               (anchor …) clause profile (DRAFT, A7; ruling Q11);
                                               --template: the template's own deed, which keeps {{TOKEN}}s
@@ -64,6 +66,12 @@ Usage: deed_lint.js FILE...     exit 0 iff all files conform
                                               (DRAFT, clauses/language.abnf): known keys only, each once
        deed_lint.js --chora-language-keys     print the (language …) keys, one per line
        deed_lint.js --chora-language-fixtures DIR DIR/valid pass the profile, DIR/invalid fail it (both required)
+       deed_lint.js --chora-clade FILE... [--registry SEED] [--strict]
+                                              the (clade (placement …)) clause of a <repo>_chora.deed (CA1, T57 to T60):
+                                              one primary per scheme, ranks 1..n; the flat form warns, --strict refuses;
+                                              --registry checks schemes, categories and placements against the seed
+       deed_lint.js --chora-clade-fixtures DIR DIR/{valid,invalid}/*.deed against DIR/registry_praxis.deed; a
+                                              strict-* case is checked under --strict
        deed_lint.js --state FILE... [--root DIR] [--strict]
                                               STATE.deed (DRAFT, A7 7.2, J3, J15); --root checks :of-chora against the
                                               chora deed (YD08) and warns on a chora (status …) or (maturity …), which
@@ -86,11 +94,16 @@ Usage: deed_lint.js FILE...     exit 0 iff all files conform
        deed_lint.js --neurosym-fixtures DIR   DIR/{valid,invalid}/<case>/NEUROSYM.deed [+ <repo>_chora.deed, STRICT]
        deed_lint.js --contractile-registry --root DIR [--owner O/N] [--out FILE] [--check]
                                               generate the A5 contractile rule registry from the six edicts (A7 J13)
-       deed_lint.js --ast-json FILE           emit the validated AST as JSON (integer lexemes stay strings)
+       deed_lint.js --ast-json [--no-line-length] FILE
+                                              emit the validated AST as JSON (integer lexemes stay strings);
+                                              --no-line-length skips only the 998-octet rule (for deed_fmt)
        deed_lint.js --mustfile-json FILE      validate the Mustfile check profile and emit records
        deed_lint.js --proof-receipt-json FILE validate a proof receipt (PROOF-POLICY §8.5), derive
                                               each claim's PWG, refuse a recorded grade that differs
-                                              (receipts, axioms and echoes: §8.5.1 to §8.5.2)
+                                              (receipts, axioms and echoes: §8.5.1 to §8.5.2). PWG-1
+                                              counts only (image, checker) pairs on the checker-image
+                                              list beside this file, 3-practice/proof-checker-images.json
+       deed_lint.js --checker-images-lines    print that list as prover|image|checker lines
 `;
 
 import { createHash } from "node:crypto";
@@ -127,15 +140,7 @@ export class LintError extends Error {
     this.line = line;
   }
 
-  /** Render as `line N: message`, like the Python   // A host is a DNS name or a bracketed IPv6 address, either with a port. A tag
-  // may hold upper case; the digest is lower-case hex. NAME (host and path) is
-  // at most 255 characters, as the grammar's NameTotalLengthMax says.
-  const IMG_COMPONENT = "[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*";
-  const IMG_DOMAIN = "(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*|\\[[a-fA-F0-9:]+\\])";
-  const IMG_HOST = `(?:${IMG_DOMAIN}(?::[0-9]+)?/)`;
-  const IMAGE_RE = new RegExp(`^(${IMG_HOST}?${IMG_COMPONENT}(?:/${IMG_COMPONENT})*)(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}$`);
-  const IMAGE = { test: (s) => { const m = IMAGE_RE.exec(s); return m !== null && m[1].length <= 255; } };
-str__. */
+  /** Render as `line N: message`, like the Python __str__. */
   toString() {
     return `line ${this.line}: ${this.msg}`;
   }
@@ -333,7 +338,7 @@ function checkOpaqueUuid(body, line) {
 
 /** Identity fields (CHORA-SPEC 7.1): a #u5 literal in any of them is an error (owner ruling Q2). */
 export const IDENTITY_FIELDS = new Set([
-  "repo-uuid", "estate-uuid", "forge-uuid", "beholding-chora", "of-chora",
+  "repo-uuid", "previous-uuid", "estate-uuid", "forge-uuid", "beholding-chora", "of-chora",
   "uuid", "estate", "base", "forge", "repo",
 ]);
 
@@ -675,15 +680,21 @@ export function checkIdentityLexical(text) {
   }
 }
 
-/** Validate DEED source text. Returns [head, items] on success; throws LintError. */
-export function validate(text, filename = null) {
+/**
+ * Validate DEED source text. Returns [head, items] on success; throws LintError.
+ * opts.lineLength === false skips only the 998-octet line rule, so that
+ * deed_fmt.js can read the AST of a deed whose sole fault is an over-long line
+ * before it reflows that line. Every other rule still applies. The CLI and
+ * every other caller keep the default, which enforces the rule.
+ */
+export function validate(text, filename = null, opts = {}) {
   const tab = text.indexOf("\t");
   if (tab !== -1) {
     let ln = 1;
     for (let k = 0; k < tab; k++) if (text[k] === "\n") ln++;
     throw new LintError("HTAB (tab) is an invalid separator anywhere in a deed (K9-consistent)", ln);
   }
-  checkLineLength(text);
+  if (opts.lineLength !== false) checkLineLength(text);
   const lx = new Lexer(text);
   parseHeader(lx);
   lx.skipSep();
@@ -873,6 +884,87 @@ export const PROOF_RECEIPT_VOCABULARY = {
   controlExpect: ["refused"],
 };
 
+// An OCI image reference pinned by its manifest digest, NAME[:TAG]@sha256:<64 hex>,
+// with NAME and TAG as the distribution/reference grammar defines them: an
+// optional registry host (with port), then path components of lower-case
+// alphanumerics joined by one separator ("." "_" "__" or "-" runs), none empty.
+// A host is a DNS name or a bracketed IPv6 address, either with a port. A tag
+// may hold upper case; the digest is lower-case hex. NAME (host and path) is
+// at most 255 characters, the grammar's NameTotalLengthMax.
+const IMG_COMPONENT = "[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*";
+const IMG_DOMAIN = "(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*|\\[[a-fA-F0-9:]+\\])";
+const IMG_HOST = `(?:${IMG_DOMAIN}(?::[0-9]+)?/)`;
+const IMAGE_RE = new RegExp(`^(${IMG_HOST}?${IMG_COMPONENT}(?:/${IMG_COMPONENT})*)(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}$`);
+const DIGEST_PINNED_IMAGE = { test: (s) => { const m = IMAGE_RE.exec(s); return m !== null && m[1].length <= 255; } };
+
+/**
+ * The canonical list of checker images (PROOF-POLICY §8.2): each entry names a
+ * prover, an image pinned by digest that ships that prover's checker, and the
+ * checker it ships, as a receipt's :checker records it. A receipt counts toward
+ * PWG-1 only when its (prover, :image, :checker) triple is listed here exactly,
+ * digest included, so a different checker run inside a listed image does not
+ * count. The graders read this file only, beside the reader in the standards
+ * layout: no option, variable or argument of readProofReceipt or of the command
+ * line selects another, and a home repository pins it by SHA-256 with the other
+ * standards files. A test that needs another list grades with a copy of that
+ * layout whose list is the test's.
+ */
+export const CHECKER_IMAGES_URL = new URL("../../../3-practice/proof-checker-images.json", import.meta.url);
+
+/** A malformed checker-image list (PROOF-POLICY §8.2). */
+export class CheckerImagesError extends Error {
+  constructor(msg) { super(msg); this.name = "CheckerImagesError"; }
+}
+
+/**
+ * Parse the checker-image list into a Map from prover to a Map from image to
+ * the Set of checkers that image ships. Strict: an unknown key, an unknown
+ * prover, an image not pinned by digest, an empty field, a checker holding "|"
+ * or a line break (the generator reads the list as prover|image|checker
+ * lines), or a duplicate triple is refused, so a malformed list fails loudly
+ * rather than granting or withholding PWG-1.
+ */
+export function readCheckerImages(text, filename = "proof-checker-images.json") {
+  const fail = (m) => { throw new CheckerImagesError(`${filename}: ${m}`); };
+  let doc;
+  try { doc = JSON.parse(text); } catch (e) { fail(`not JSON: ${e.message}`); }
+  if (doc === null || typeof doc !== "object" || Array.isArray(doc)) fail("must be a JSON object");
+  const top = Object.keys(doc).sort().join(",");
+  if (top !== "images,schema_version") fail(`must have exactly the keys images and schema_version, not ${top}`);
+  if (doc.schema_version !== "1.0.0") fail(`schema_version must be "1.0.0"`);
+  if (!Array.isArray(doc.images)) fail("images must be an array");
+  const out = new Map();
+  doc.images.forEach((e, i) => {
+    const at = `images[${i}]`;
+    if (e === null || typeof e !== "object" || Array.isArray(e)) fail(`${at} must be an object`);
+    const keys = Object.keys(e).sort().join(",");
+    if (keys !== "checker,evidence,image,prover") fail(`${at} must have exactly the keys checker, evidence, image and prover, not ${keys}`);
+    for (const k of ["checker", "evidence", "image", "prover"]) {
+      if (typeof e[k] !== "string" || e[k].trim() === "") fail(`${at}.${k} must be a non-empty string`);
+    }
+    if (!PROOF_RECEIPT_VOCABULARY.dttProvers.includes(e.prover)) fail(`${at}.prover ${e.prover} is not one of ${PROOF_RECEIPT_VOCABULARY.dttProvers.join(", ")}`);
+    if (!DIGEST_PINNED_IMAGE.test(e.image)) fail(`${at}.image must be NAME[:TAG]@sha256:<64 hex>`);
+    if (/[|\r\n]/.test(e.checker)) fail(`${at}.checker must not hold "|" or a line break`);
+    if (!out.has(e.prover)) out.set(e.prover, new Map());
+    const byImage = out.get(e.prover);
+    if (!byImage.has(e.image)) byImage.set(e.image, new Set());
+    if (byImage.get(e.image).has(e.checker)) fail(`${at} repeats ${e.prover} ${e.image} ${e.checker}`);
+    byImage.get(e.image).add(e.checker);
+  });
+  return out;
+}
+
+/**
+ * Load a checker-image list (default: the canonical one). A missing file
+ * yields an empty list, so no image counts and no claim can derive PWG-1:
+ * the absence of the list can only lower a grade, never raise one. A file
+ * that is present but malformed is refused.
+ */
+export function loadCheckerImages(where = CHECKER_IMAGES_URL) {
+  if (!existsSync(where)) return new Map();
+  return readCheckerImages(readFileSync(where, "utf8"), String(where));
+}
+
 /**
  * Read a proof receipt (PROOF-POLICY §8.5, the proof-receipt profile of
  * praxis-deed) into a plain record, and derive every claim's Proof Witness
@@ -895,18 +987,10 @@ export function readProofReceipt(text, filename = null) {
   const V = PROOF_RECEIPT_VOCABULARY;
   const HEX40 = /^[0-9a-f]{40}$/;
   const HEX64 = /^[0-9a-f]{64}$/;
-  // An OCI image reference pinned by its manifest digest, NAME[:TAG]@sha256:<64 hex>,
-  // with NAME and TAG as the distribution/reference grammar defines them: an
-  // optional registry host (with port), then path components of lower-case
-  // alphanumerics joined by one separator ("." "_" "__" or "-" runs), none empty.
-  // A host is a DNS name or a bracketed IPv6 address, either with a port. A tag
-  // may hold upper case; the digest is lower-case hex. NAME (host and path) is
-  // at most 255 characters, the grammar's NameTotalLengthMax.
-  const IMG_COMPONENT = "[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*";
-  const IMG_DOMAIN = "(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*|\\[[a-fA-F0-9:]+\\])";
-  const IMG_HOST = `(?:${IMG_DOMAIN}(?::[0-9]+)?/)`;
-  const IMAGE_RE = new RegExp(`^(${IMG_HOST}?${IMG_COMPONENT}(?:/${IMG_COMPONENT})*)(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}$`);
-  const IMAGE = { test: (s) => { const m = IMAGE_RE.exec(s); return m !== null && m[1].length <= 255; } };
+  const IMAGE = DIGEST_PINNED_IMAGE;
+  // §8.2: the (prover, image, checker) triples on the list beside this file.
+  // No caller can pass another list: the grade is the canonical list's.
+  const checkerImages = loadCheckerImages();
 
   // Collect a clause's fields, refusing unknown, duplicate and mistyped ones.
   const fieldsOf = (where, members, spec, allowedClauses) => {
@@ -1250,8 +1334,14 @@ export function readProofReceipt(text, filename = null) {
       const counted = [agda, ...recheck];
       // §8.2: PWG-1 needs every counted witness checked at the source commit by a
       // pinned, headless, isolated checker: its current receipt names the image,
-      // pinned by digest, that the checker ran in (owner ruling 2026-11-16).
-      const isolated = (l) => current(l).image !== undefined;
+      // pinned by digest, that the checker ran in (owner ruling 2026-11-16), and
+      // that image ships the leg's checker. "Ships" is decided by the canonical
+      // list 3-practice/proof-checker-images.json, by exact digest and checker:
+      // a base image the checker was installed into at run time is not on it,
+      // and another checker run inside a listed image does not match it (owner
+      // rulings 2026-11-18 and 2026-11-30).
+      const isolated = (l) => current(l).image !== undefined
+        && checkerImages.get(l.prover)?.get(current(l).image)?.has(current(l).checker) === true;
       if (recheck.length === 2 && counted.every(describesSource) && counted.every(isolated)) pwg = "PWG-1";
     }
     if (pwg !== cl.fields.get("pwg")) {
@@ -1495,6 +1585,136 @@ function egressFiles(files) {
       if (!(e instanceof LintError)) throw e;
       bad += 1;
       console.log(`FAIL ${f}: ${e instanceof EgressError ? e.message : e.toString()}`);
+    }
+  }
+  return bad ? 1 : 0;
+}
+
+// ─── (proof-scope …) clause profile ────────────────────────────────────
+// spec/abnf/clauses/proof-scope.abnf v1.0.0 (prose:
+// spec/PROOF-SCOPE-CLAUSE-SPEC.adoc; policy: PROOF-POLICY §3; owner ruling
+// 2026-12-08). Checks only what the profile adds to the grammar; a deed with
+// no (proof-scope …) clause declares nothing. In this file for the same reason
+// as the egress profile.
+
+/** A profile violation, named by field (the AST carries no positions). */
+export class ProofScopeError extends LintError {
+  constructor(msg) {
+    super(msg, null);
+    this.name = "ProofScopeError";
+  }
+
+  toString() {
+    return this.msg;
+  }
+}
+
+// corpus-path in proof-scope.abnf: segments that never start with ".", each
+// followed by "/".
+const CORPUS_PATH = /^(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)+$/;
+
+/**
+ * Check the (proof-scope …) clause of deed source text. Returns
+ * { corpora, reason } (reason null when absent), or null when the deed has no
+ * clause; throws LintError on a grammar or profile violation.
+ */
+export function checkProofScope(text, filename = null) {
+  const [head, items] = validate(text, filename);
+  const isScope = (it) => it[0] === "clause" && it[1] === "proof-scope";
+  const nested = (list) => list.some((it) => it[0] === "clause" && it[2].some((c) => isScope(c) || nested([c])));
+  if (nested(items.filter((it) => !isScope(it)))) {
+    throw new ProofScopeError("(proof-scope …) may appear only at the top level of a repo deed, not inside another clause");
+  }
+  const clauses = items.filter(isScope);
+  if (clauses.length === 0) return null;
+  if (head !== "repo-deed") throw new ProofScopeError(`(proof-scope …) belongs in a repo-deed, not a ${head}`);
+  if (clauses.length > 1) throw new ProofScopeError("a repo deed carries at most one (proof-scope …) clause");
+
+  const seen = new Map();
+  for (const it of clauses[0][2]) {
+    if (it[0] !== "field") throw new ProofScopeError(`(proof-scope …) takes fields only, not a nested (${it[1]} …)`);
+    if (it[1] !== "corpora" && it[1] !== "reason") throw new ProofScopeError(`(proof-scope …) has no field :${it[1]}`);
+    if (seen.has(it[1])) throw new ProofScopeError(`(proof-scope …) repeats :${it[1]}`);
+    seen.set(it[1], it[2]);
+  }
+  if (!seen.has("corpora")) throw new ProofScopeError("(proof-scope …) is missing :corpora");
+
+  let reason = null;
+  if (seen.has("reason")) {
+    const r = seen.get("reason");
+    if (r[0] !== "string") throw new ProofScopeError(":reason must be a string");
+    reason = r[1];
+  }
+  const val = seen.get("corpora");
+  if (val[0] !== "list") throw new ProofScopeError(":corpora must be a list of strings");
+  const corpora = val[1].map((v) => {
+    if (v[0] !== "string") throw new ProofScopeError(`:corpora items must be strings, got ${v[0]}`);
+    return v[1];
+  });
+  if (corpora.length === 0) throw new ProofScopeError(":corpora must not be empty");
+  for (const p of corpora) {
+    if (!CORPUS_PATH.test(p)) {
+      throw new ProofScopeError(
+        `corpus path ${JSON.stringify(p)} is not a repository-relative directory ending in "/" (no leading "/", no segment starting with ".")`,
+      );
+    }
+  }
+  if (new Set(corpora).size !== corpora.length) throw new ProofScopeError(":corpora lists the same path twice");
+  for (const a of corpora) {
+    for (const b of corpora) {
+      if (a !== b && b.startsWith(a)) throw new ProofScopeError(`corpus path ${JSON.stringify(b)} lies inside ${JSON.stringify(a)}`);
+    }
+  }
+  return { corpora, reason };
+}
+
+/** valid/ must pass the proof-scope profile; invalid/ must fail it. Returns exit code. */
+function proofScopeFixtures(d) {
+  let bad = 0;
+  let seen = 0;
+  for (const [sub, expect] of [["valid", true], ["invalid", false]]) {
+    let names = [];
+    try {
+      names = readdirSync(join(d, sub)).filter((n) => n.endsWith(".deed")).sort();
+    } catch {
+      console.log(`FAIL ${join(d, sub)}: missing fixture directory`);
+      bad += 1;
+    }
+    for (const n of names) {
+      seen += 1;
+      const f = join(d, sub, n);
+      let got = true;
+      let err = "";
+      try {
+        checkProofScope(readFileSync(f, "utf8"), f);
+      } catch (e) {
+        if (!(e instanceof LintError)) throw e;
+        got = false;
+        err = e.message;
+      }
+      if (got !== expect) bad += 1;
+      console.log(`${got === expect ? "PASS " : "FAIL "}${f}` + (got === expect ? "" : `  (unexpected: ${err || "valid"})`));
+    }
+  }
+  if (seen === 0) {
+    console.log(`FAIL ${d}: no fixtures`);
+    bad += 1;
+  }
+  return bad ? 1 : 0;
+}
+
+/** --proof-scope FILE...: profile-check each file; returns exit code. */
+function proofScopeFiles(files) {
+  let bad = 0;
+  for (const f of files) {
+    try {
+      const r = checkProofScope(readFileSync(f, "utf8"), f);
+      const n = r === null ? 0 : r.corpora.length;
+      console.log(`OK   ${f} (${r === null ? "no (proof-scope …) clause" : `${n} corpus path${n === 1 ? "" : "s"}`})`);
+    } catch (e) {
+      if (!(e instanceof LintError)) throw e;
+      bad += 1;
+      console.log(`FAIL ${f}: ${e instanceof ProofScopeError ? e.message : e.toString()}`);
     }
   }
   return bad ? 1 : 0;
@@ -2813,6 +3033,226 @@ function choraLanguageFiles(files) {
   return bad ? 1 : 0;
 }
 // ---------------------------------------------------------------------------
+// The chora's (clade …) clause in the placement shape (CHORA-SPEC 11.2, owner
+// ruling CA1 of 2026-11-19; tests T57 to T60). Each member is
+// (placement :scheme S :category C :primary #t) or (placement … :rank n), copied
+// from chora-registry. Per scheme: exactly one primary, categories once, ranks
+// 1..n without a gap. The withdrawn flat form (clade :primary …) is read with a
+// warning, and refused under --strict (T60). With a registry seed, a scheme or
+// category the seed does not declare is refused (T58), and a placement set that
+// differs from the seed's record for the repo is reported; the seed's is used (T59).
+
+export class ChoraCladeError extends LintError {
+  constructor(msg) {
+    super(msg, null);
+    this.name = "ChoraCladeError";
+  }
+
+  toString() {
+    return this.msg;
+  }
+}
+
+/** Parse a placement clause into {scheme, category, primary, rank}; E builds the error. */
+function cladePlacement(c, where, E) {
+  const p = { scheme: null, category: null, primary: false, rank: null };
+  const seen = new Set();
+  for (const m of c[2]) {
+    if (m[0] !== "field") throw E(`${where} has no clause (${m[1]} …): its members are fields`);
+    if (m[3]) throw E(`'!' belongs only on a rule's :id in a contractile-deed, not on ${where} :${m[1]}`);
+    if (seen.has(m[1])) throw E(`${where} carries :${m[1]} once`);
+    seen.add(m[1]);
+    const v = m[2];
+    if (m[1] === "scheme" || m[1] === "category") {
+      if (v[0] !== "symbol") throw E(`${where} :${m[1]} must be a symbol`);
+      p[m[1]] = v[1];
+    } else if (m[1] === "primary") {
+      if (v[0] !== "boolean" || v[1] !== "#t") throw E(`${where} :primary takes #t only; a ranked placement carries :rank instead`);
+      p.primary = true;
+    } else if (m[1] === "rank") {
+      if (v[0] !== "integer" || !(Number(v[1]) >= 1)) throw E(`${where} :rank must be a positive integer`);
+      p.rank = Number(v[1]);
+    } else {
+      throw E(`${where} has no field :${m[1]} (CA1 withdrew :primary-name, :secondary, :assigned and :rationale)`);
+    }
+  }
+  if (p.scheme === null || p.category === null) throw E(`${where} needs :scheme and :category`);
+  if (p.primary === (p.rank !== null)) throw E(`${where} carries exactly one of :primary #t and :rank`);
+  return p;
+}
+
+/** Group placements by scheme and check the per-scheme rules (T58). */
+function cladeBySchemeChecked(ps, who, E) {
+  const by = new Map();
+  for (const p of ps) {
+    if (!by.has(p.scheme)) by.set(p.scheme, []);
+    by.get(p.scheme).push(p);
+  }
+  for (const [s, xs] of by) {
+    const prim = xs.filter((p) => p.primary).length;
+    if (prim !== 1) throw E(`${who} scheme ${s} has ${prim} primary placements; it has exactly one (CA1)`);
+    const cats = xs.map((p) => p.category);
+    const dup = cats.find((x, i) => cats.indexOf(x) !== i);
+    if (dup !== undefined) throw E(`${who} scheme ${s} places category ${dup} once`);
+    const ranks = xs.filter((p) => !p.primary).map((p) => p.rank).sort((a, b) => a - b);
+    ranks.forEach((r, i) => {
+      if (r !== i + 1) throw E(`${who} scheme ${s} ranks run 1..${ranks.length} without a gap or repeat, got ${ranks.join(", ")} (CA1)`);
+    });
+  }
+  return by;
+}
+
+const cladeKey = (xs) => xs.map((p) => `${p.category}:${p.primary ? "primary" : p.rank}`).sort().join(" ");
+
+/**
+ * Read a registry seed (chora-registry verisim/seed/chora-registry_praxis.deed).
+ * Returns {schemes: Map(id -> Set(category)), membership: Map(id -> "single"|"multiple"),
+ * repos: [{owner, name, uuid, aliases, placements}]}.
+ */
+export function readCladeRegistry(text, filename = null) {
+  const [head, items] = validate(text, filename);
+  const E = (m) => new ChoraCladeError(`registry seed: ${m}`);
+  if (head !== "praxis-deed") throw E(`the seed is a praxis-deed, not a ${head} (RS1)`);
+  const schemes = new Map();
+  const membership = new Map();
+  const repos = [];
+  for (const it of items) {
+    if (it[0] !== "clause") continue;
+    const f = (k) => (it[2].find((m) => m[0] === "field" && m[1] === k) || [])[2];
+    if (it[1] === "scheme") {
+      const id = f("id");
+      if (!id) throw E("a (scheme …) without :id");
+      membership.set(id[1], (f("membership") || [, "multiple"])[1]);
+      schemes.set(id[1], new Set(it[2].filter((m) => m[0] === "clause" && m[1] === "category").map((c) => (c[2].find((m) => m[1] === "id") || [, , [, null]])[2][1])));
+    } else if (it[1] === "repo") {
+      const pl = it[2].filter((m) => m[0] === "clause" && m[1] === "placement").map((c) => cladePlacement(c, "(placement …)", E));
+      // An id reminted under U1b keeps its old id as (alias :uuid …) so a deed that
+      // still carries the old id is matched to the record.
+      const aliases = it[2].filter((m) => m[0] === "clause" && m[1] === "alias").map((c) => ((c[2].find((m) => m[0] === "field" && m[1] === "uuid") || [])[2] || [])[1]).filter(Boolean);
+      repos.push({ owner: (f("owner") || [])[1], name: (f("name") || [])[1], uuid: (f("uuid") || [])[1], aliases, placements: pl });
+    }
+  }
+  return { schemes, membership, repos };
+}
+
+/**
+ * Check the (clade …) clause of a <repo>_chora.deed. Returns null when the deed
+ * has none, else {form: "placement"|"flat", placements, warnings}.
+ * opts.strict refuses the flat form; opts.registry is readCladeRegistry's result.
+ */
+/** owner/name of a repo deed, from (identity …) or :canonical-name, for messages. */
+function repoLabel(items) {
+  const idc = items.find((it) => it[0] === "clause" && it[1] === "identity");
+  const idf = (k) => ((idc ? idc[2] : []).find((m) => m[0] === "field" && m[1] === k) || [])[2];
+  const cn = (items.find((it) => it[0] === "field" && it[1] === "canonical-name") || [])[2];
+  return `${(idf("owner") || [])[1]}/${(idf("name") || cn || [])[1]}`;
+}
+
+/**
+ * The registry record of a repo deed, or null, with the U1b id checks (T34).
+ * The record is found by id: the deed's :repo-uuid, then its :previous-uuid,
+ * each against the record's :uuid or one of its (alias …) ids (U1b, Q1); else
+ * by owner and name. A :repo-uuid that is only an alias id warns (U1b, Q2; the
+ * owner sets the cut-off after a census). A :previous-uuid must be a v8 id
+ * (#uuid or #u8) that the record keeps as an alias, else it is refused.
+ */
+function choraRegistryRecord(items, reg, E, warnings) {
+  const field = (k) => (items.find((it) => it[0] === "field" && it[1] === k) || [])[2];
+  const ru = field("repo-uuid"), pu = field("previous-uuid");
+  // A #u8 literal names the same v8 id as the opaque #uuid, so both are normalised.
+  const own = ru ? choraIdOf(ru, E, ":repo-uuid") : null;
+  const prev = pu ? choraIdOf(pu, E, ":previous-uuid") : null;
+  if (pu && !prev) throw E(":previous-uuid is not a version 8 id; write #uuid\"<v8 id>\" or #u8\"domain:name\" (U1b, T34)");
+  const ids = [own, prev].filter(Boolean);
+  const byId = (r) => ids.some((u) => r.uuid === u || (r.aliases || []).includes(u));
+  const [owner, name] = repoLabel(items).split("/");
+  const rec = reg.repos.find(byId) || reg.repos.find((r) => r.owner === owner && r.name === name);
+  if (!rec) return null;
+  if (own && own !== rec.uuid && (rec.aliases || []).includes(own)) {
+    warnings.push(`:repo-uuid ${own} is a former id of this repo, reminted under U1b; carry the registry's id ${rec.uuid} and keep the old one as :previous-uuid (T34)`);
+  }
+  if (prev && !(rec.aliases || []).includes(prev)) {
+    throw E(`:previous-uuid ${prev} is not a former id the registry keeps for ${rec.owner}/${rec.name} (no (alias :uuid …) holds it) (U1b, T34)`);
+  }
+  return rec;
+}
+
+export function checkChoraClade(text, filename = null, opts = {}) {
+  const [head, items] = validate(text, filename);
+  const E = (m) => new ChoraCladeError(m);
+  const clades = items.filter((it) => it[0] === "clause" && it[1] === "clade");
+  if (clades.length === 0) {
+    // U1b: the id checks do not depend on a (clade …) clause (T34).
+    if (head !== "repo-deed" || !opts.registry) return null;
+    const warnings = [];
+    choraRegistryRecord(items, opts.registry, E, warnings);
+    return warnings.length ? { form: "none", placements: [], warnings } : null;
+  }
+  if (head !== "repo-deed") throw E(`(clade …) belongs to a <repo>_chora.deed, not a ${head}`);
+  if (clades.length > 1) throw E(`the repo deed carries ${clades.length} (clade …) clauses; it carries one`);
+  const ms = clades[0][2];
+  if (ms.length === 0) throw E("(clade) is empty: it takes at least one (placement …), or is left out");
+  const warnings = [];
+  if (ms.some((m) => m[0] === "field")) {
+    if (ms.some((m) => m[0] === "clause")) throw E("(clade …) mixes the withdrawn flat fields with (placement …) clauses");
+    const msg = "(clade :primary …) is the withdrawn flat form; write one (placement :scheme :category :primary #t|:rank n) per placement, copied from chora-registry (CA1, T60)";
+    if (opts.strict) throw E(msg);
+    // U1b: the id checks run on the flat form too (T34).
+    if (opts.registry) choraRegistryRecord(items, opts.registry, E, warnings);
+    warnings.push(msg);
+    return { form: "flat", placements: [], warnings };
+  }
+  const ps = ms.map((m) => {
+    if (m[1] !== "placement") throw E(`(clade …) has no clause (${m[1]} …): its members are (placement …)`);
+    return cladePlacement(m, "(clade (placement …))", E);
+  });
+  const by = cladeBySchemeChecked(ps, "the chora's", E);
+  const reg = opts.registry;
+  if (reg) {
+    for (const p of ps) {
+      const cats = reg.schemes.get(p.scheme);
+      if (!cats) throw E(`placement names scheme ${p.scheme}, which the registry does not declare (T58)`);
+      if (!cats.has(p.category)) throw E(`placement names category ${p.category}, which scheme ${p.scheme} does not declare (T58)`);
+      if (!p.primary && reg.membership && reg.membership.get(p.scheme) === "single") throw E(`scheme ${p.scheme} is :membership single, so it takes only its primary placement, not :rank ${p.rank} for ${p.category} (11.2, T58)`);
+    }
+    const rec = choraRegistryRecord(items, reg, E, warnings);
+    if (!rec) {
+      warnings.push(`the registry holds no record for ${repoLabel(items)}; its placements cannot be compared (T59)`);
+    } else {
+      const used = [];
+      for (const [s, xs] of by) {
+        const want = rec.placements.filter((p) => p.scheme === s);
+        if (cladeKey(xs) !== cladeKey(want)) {
+          warnings.push(`scheme ${s}: the chora places ${cladeKey(xs) || "nothing"}, the registry ${cladeKey(want) || "nothing"}; the registry's is used (CA1, T59)`);
+          used.push(...want);
+        } else {
+          used.push(...xs);
+        }
+      }
+      // A scheme the chora leaves out stays out (T57); a differing one takes the registry's set (T59).
+      return { form: "placement", placements: used, warnings };
+    }
+  }
+  return { form: "placement", placements: ps, warnings };
+}
+
+/** --chora-clade [--strict] [--registry SEED] FILE...: check each repo deed; returns exit code. */
+function choraCladeFiles(files, opts) {
+  let bad = 0;
+  for (const f of files) {
+    try {
+      const r = checkChoraClade(readFileSync(f, "utf8"), f, opts);
+      for (const w of (r && r.warnings) || []) console.log(`WARN ${f}: ${w}`);
+      console.log(`OK   ${f} (${r === null ? "no (clade …)" : r.form === "flat" ? "flat form" : `${r.placements.length} placement(s)`})`);
+    } catch (e) {
+      if (!(e instanceof LintError) && e.code === undefined) throw e;
+      bad += 1;
+      console.log(`FAIL ${f}: ${e instanceof LintError ? e.toString() : e.message}`);
+    }
+  }
+  return bad ? 1 : 0;
+}
+// ---------------------------------------------------------------------------
 // ECOSYSTEM.deed (A7 7.2, YD07; clauses/ecosystem.abnf).
 
 export class EcosystemError extends LintError {
@@ -3985,6 +4425,24 @@ function registryMain(argv) {
 
 
 function main(argv) {
+  if (argv.includes("--checker-images-lines")) {
+    if (argv.length !== 1) {
+      console.error("usage: deed_lint.js --checker-images-lines");
+      return 2;
+    }
+    try {
+      const images = loadCheckerImages();
+      for (const [prover, byImage] of [...images].sort(([a], [b]) => a.localeCompare(b))) {
+        for (const [image, checkers] of [...byImage].sort(([a], [b]) => a.localeCompare(b))) {
+          for (const checker of [...checkers].sort()) console.log(`${prover}|${image}|${checker}`);
+        }
+      }
+      return 0;
+    } catch (e) {
+      console.error("FAIL " + (e instanceof Error ? e.message : String(e)));
+      return 1;
+    }
+  }
   if (argv.includes("--proof-receipt-json")) {
     if (argv.length !== 2 || argv[0] !== "--proof-receipt-json" || argv[1].startsWith("-")) {
       console.error("usage: deed_lint.js --proof-receipt-json FILE");
@@ -4016,13 +4474,18 @@ function main(argv) {
   if (argv.includes("--ast-json")) {
     // One input and a clean stdout contract: consumers must never receive a
     // partial AST or a success-shaped empty result for invalid DEED input.
-    if (argv.length !== 2 || argv[0] !== "--ast-json" || argv[1].startsWith("-")) {
-      console.error("usage: deed_lint.js --ast-json FILE");
+    // --no-line-length skips only the 998-octet rule. It exists for the deed
+    // printer, which must read the AST of a deed whose sole fault is a long
+    // line before it reflows it; every other rule still applies.
+    const noLen = argv[1] === "--no-line-length";
+    const rest = noLen ? [argv[0], ...argv.slice(2)] : argv;
+    if (rest.length !== 2 || rest[0] !== "--ast-json" || rest[1].startsWith("-")) {
+      console.error("usage: deed_lint.js --ast-json [--no-line-length] FILE");
       return 2;
     }
-    const file = argv[1];
+    const file = rest[1];
     try {
-      const [head, items] = validate(readFileSync(file, "utf8"), file);
+      const [head, items] = validate(readFileSync(file, "utf8"), file, { lineLength: !noLen });
       console.log(JSON.stringify({ head, items }));
       return 0;
     } catch (e) {
@@ -4041,6 +4504,16 @@ function main(argv) {
     console.log("EGRESS FIXTURES " + (rc === 0 ? "OK" : "FAILED"));
     return rc;
   }
+  if (argv.includes("--proof-scope-fixtures")) {
+    const d = argv[argv.indexOf("--proof-scope-fixtures") + 1];
+    if (d === undefined) {
+      console.log("--proof-scope-fixtures requires a DIR argument");
+      return 2;
+    }
+    const rc = proofScopeFixtures(d);
+    console.log("PROOF-SCOPE FIXTURES " + (rc === 0 ? "OK" : "FAILED"));
+    return rc;
+  }
   if (argv.includes("--anchor-fixtures")) {
     const d = argv[argv.indexOf("--anchor-fixtures") + 1];
     if (d === undefined) {
@@ -4052,6 +4525,48 @@ function main(argv) {
     return rc;
   }
   if (argv.includes("--contractile-registry")) return registryMain(argv.filter((a) => a !== "--contractile-registry"));
+  if (argv.includes("--chora-clade-fixtures")) {
+    const d = argv[argv.indexOf("--chora-clade-fixtures") + 1];
+    if (d === undefined) {
+      console.log("--chora-clade-fixtures requires a DIR argument");
+      return 2;
+    }
+    let registry;
+    try {
+      registry = readCladeRegistry(readFileSync(join(d, "registry_praxis.deed"), "utf8"), join(d, "registry_praxis.deed"));
+    } catch (e) {
+      console.log(`ERROR ${join(d, "registry_praxis.deed")}: ${e instanceof LintError ? e.toString() : e.code || e.message}`);
+      return 2;
+    }
+    const rc = profileFixtures(d, (t, f) => {
+      if (checkChoraClade(t, f, { strict: basename(f).startsWith("strict-"), registry }) === null) throw new ChoraCladeError("no (clade …) clause");
+    });
+    console.log("CHORA CLADE FIXTURES " + (rc === 0 ? "OK" : rc === 2 ? "NOT CHECKED" : "FAILED"));
+    return rc;
+  }
+  if (argv.includes("--chora-clade")) {
+    const ri = argv.indexOf("--registry");
+    const seed = ri >= 0 ? argv[ri + 1] : undefined;
+    if (ri >= 0 && (seed === undefined || seed.startsWith("-"))) {
+      console.log("--registry requires a SEED argument");
+      return 2;
+    }
+    const files = argv.filter((a, i) => !a.startsWith("-") && !(ri >= 0 && i === ri + 1));
+    if (files.length === 0) {
+      console.log(DOC);
+      return 2;
+    }
+    let registry;
+    if (seed !== undefined) {
+      try {
+        registry = readCladeRegistry(readFileSync(seed, "utf8"), seed);
+      } catch (e) {
+        console.log(`ERROR ${seed}: ${e instanceof LintError ? e.toString() : e.code || e.message}`);
+        return 2;
+      }
+    }
+    return choraCladeFiles(files, { strict: argv.includes("--strict"), registry });
+  }
   if (argv.includes("--chora-language-keys")) {
     for (const k of Object.keys(CHORA_LANGUAGE_SPEC)) console.log(":" + k);
     return 0;
@@ -4314,6 +4829,14 @@ function main(argv) {
       return 2;
     }
     return anchorFiles(files, { template: argv.includes("--template") });
+  }
+  if (argv.includes("--proof-scope")) {
+    const files = argv.filter((a) => !a.startsWith("-"));
+    if (files.length === 0) {
+      console.log(DOC);
+      return 2;
+    }
+    return proofScopeFiles(files);
   }
   if (argv.includes("--egress")) {
     const files = argv.filter((a) => !a.startsWith("-"));

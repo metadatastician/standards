@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= SPARK module boundary for estate-uuid-v8
+
+This design assesses one candidate for criterion 5.2.1. The implementation is in link:src/lib.rs[the Rust library]. The two pure byte operations admit a bounded Ada/SPARK component. Entropy, clocks, cryptographic hashing and DEED parsing stay in their existing implementations.
+
+[cols="2,3,3",options="header"]
+|===
+|Operation |Input and result |Obligations
+|Domain validation |A read-only byte sequence is valid exactly when it is nonempty and every byte is in 0x21..0x7e excluding 0x3a. |Show range-safe iteration, no mutation and totality, including the empty sequence. Map failure to the existing Rust error while keeping diagnostic allocation in Rust.
+|Version replacement |A caller-owned 16-byte array. Replace the high nibble of byte 6 (zero-based) with 8. |Prove the low nibble and all other bytes survive unchanged. Preserve the variant bits. A fixed array permits a static bounds proof.
+|===
+
+Define the outward ABI and length/ownership contract in Idris2 if the component is introduced. The Zig FFI adapter would check pointer, length and alignment before constructing views. Specify the empty-slice representation, use fixed-width octets, retain caller ownership, prohibit overlapping mutable borrows, and return a documented status for invalid buffers. No exception should cross the calling convention. A Rust wrapper can retain its present array and Result interfaces.
+
+For a prototype, express the Rust wrapper preconditions, postconditions and borrow preservation with Creusot and Pearlite. Use Verus for the bit-vector preservation lemma and GNATprove on the SPARK implementation for bounds, termination and postconditions. The correspondence between the Rust and SPARK functions, the Idris2 contract and compiled Zig adapter remains open. No proof tool has discharged those obligations in this assessment.
+
+== Verification of the two byte operations
+
+The link:verification/uuid_bytes.ads[SPARK specification] and link:verification/uuid_bytes.adb[implementation] cover the domain predicate and the UUID mutation. From this directory run:
+
+[source,sh]
+----
+gnatprove -P verification/uuid_boundary.gpr --mode=all --level=2 --checks-as-errors=on --report=all -j2
+bash verification/compare.sh
+cargo test --locked
+----
+
+On x86-64 Debian, GNATprove from the Alire gnatprove 14.1.1 distribution discharged all 12 checks (three flow and nine prover checks), with zero unproved or justified checks. A negative control that cleared the low nibble failed the postcondition. GNAT 14.2 built the Ada test driver. It and the Rust library agreed on 259 domain cases and 256 UUID conversions, byte for byte. The domain cases include empty input, all ASCII bytes alone and in context, and two multibyte UTF-8 strings. The UUID cases exercise every low nibble with changing values in the other 15 positions. The six existing Rust tests passed.
+
+The proof covers the Ada implementation. The comparisons provide finite evidence for correspondence with Rust. Compiled interoperability, ownership, marshaling and calling-convention obligations remain open.
+
+== Other current Rust components
+
+At standards `c46166e8fc4f83262b4a5df04f58177f9c4939fe` there are eight other non-archive Cargo manifests. The following proposed extraction points admit bounded data and leave external effects in Rust. They are designs awaiting implementation and verification.
+
+[cols="2,3,4",options="header"]
+|===
+|Component |Candidate operation |Contract and boundary
+|Ecosystem ingestion |link:../../.verisimdb/ecosystem-ingest/src/main.rs[`strip_version`] |Return a span ending before the first ASCII at-sign, or at the input length. Preserve UTF-8 boundaries. Return offsets into caller-owned input. Rust retains repository traversal and output.
+|Inline annotation extraction |link:../../1-formats/sub-specs/inline-annotations/extractor/src/main.rs[`comment_prefixes_for`] |Map a finite, recognized extension to a bounded list of comment styles. Preserve list order and the empty result for unknown extensions. Rust retains file reading and source positions.
+|K9 initialization |link:../../2-protocols/k9-coordination/tools/k9-init/src/main.rs[`extract_list`] |Operate on a read-only text buffer. Specify the current key search, parentheses handling and malformed-input behavior before extracting it. Bound the depth counter and return ordered spans. Rust retains rendering and filesystem changes.
+|Playbook conversion |link:../../hooks/playbook-to-recipe/src/main.rs[`balanced_sexp`] |Return a prefix length in bounds. Mirror the existing quoted-string, escape and malformed-input behavior. Prove each byte index is in range before reconstructing the Rust string slice.
+|Agda postulate extraction |link:../agda-postulates/src/core.rs[`selected`] |Return increasing indices of all and only the true input flags. Existing Pearlite invariants describe that relation. For a bounded output buffer, specify capacity handling and prove the write position cannot exceed input length.
+|Estate rulesets |link:../estate/src/rulesets.rs[`in_scope`] |Evaluate inclusion and exclusion against full and default refs using the existing pattern semantics. Keep GitHub queries and JSON parsing outside the component. Compare decisions across exact refs, aliases and wildcard patterns.
+|JS runtime selection |link:../js-runtimes/src/lib.rs[`pick`] |Rust probes the available runtimes. Give the pure component the availability flags and require the first available runtime in the declared preference order, or none. Check every availability combination.
+|Scorecard lock reconciliation |link:../scorecard-lock-reconcile/src/lib.rs[`mutable_reusable_deps`] |Classify a read-only dependency reference by the first at-sign and the existing 40-hex rule. Return indices in original order. Keep SARIF parsing and policy decisions in Rust.
+|===
+
+For each implemented extraction, record the integer widths, slice encoding, capacity and error behavior in its Idris2 ABI contract. Verify the Zig adapter against that contract and exercise both sides on the same boundary cases. Use Creusot/Pearlite for wrapper and borrow obligations and Verus for the bounded arithmetic or bit-vector properties. The nine-component inventory does not assign proof credit to those future verifications.

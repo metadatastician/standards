@@ -75,7 +75,7 @@ failures=0
 fail() { failures=$((failures + 1)); echo "FAIL $*"; }
 ok() { echo "ok   $*"; }
 
-# 1. The reader.
+# 1. The reader.  It grades with the checker-image list beside it (§8.2).
 if ! json=$(bun "$READER" --proof-receipt-json "$receipt" 2>&1); then
   fail "reader: $json"
   exit 1

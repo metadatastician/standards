@@ -1,0 +1,7 @@
+Agda.Primitive|Level|BUILTIN LEVEL
+Agda.Primitive|_⊔_|BUILTIN LEVELMAX
+Agda.Primitive|lsuc|BUILTIN LEVELSUC
+Agda.Primitive|lzero|BUILTIN LEVELZERO
+Fixture.Builtins|Str|BUILTIN STRING
+Fixture.Builtins|Unbound|-
+Fixture.Builtins|_<+>_|-

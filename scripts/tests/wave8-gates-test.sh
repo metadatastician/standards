@@ -66,18 +66,21 @@ expect 1 $? "failing critical invariant blocks"
 
 echo "== affinescript-verify workflow shape =="
 WF="$ROOT/.github/workflows/affinescript-verify.yml"
-# job-level continue-on-error removed (the job can now fail)
-if grep -q 'continue-on-error: true' <<<"$(awk '/^  verify:/,/^    steps:/' "$WF")"; then
-  bad "job-level continue-on-error still present"
+# no step may be advisory: a compiler that cannot build must fail the job
+if grep -q 'continue-on-error: true' "$WF"; then
+  bad "continue-on-error present: a toolchain failure could pass silently"
 else
-  ok "job-level continue-on-error removed"
+  ok "no continue-on-error anywhere in the workflow"
 fi
-# added-file failures exit 1 (blocking branch exists)
-grep -q 'exit 1' "$WF" && grep -q 'ADDED file — blocking' "$WF" \
-  && ok "added-file blocking branch present" || bad "added-file blocking branch missing"
-# toolchain-unavailable skip is loud (never silent green)
-grep -q 'SKIPPED, not passed' "$WF" && ok "toolchain skip is loud" || bad "toolchain skip not loud"
-
+# one compiler pin, and the old second pin is gone
+[ "$(grep -c '^  [A-Z_]*COMPILER_REF:' "$WF")" -eq 1 ] && grep -q '^  TOOL_LANE_COMPILER_REF:' "$WF" \
+  && ok "single compiler pin (TOOL_LANE_COMPILER_REF)" || bad "expected exactly one compiler pin, TOOL_LANE_COMPILER_REF"
+# the gating logic lives in the script: added files block, legacy are advisory
+LANE="$ROOT/scripts/affinescript-tool-lane.sh"
+grep -q 'ADDED file — blocking' "$LANE" && ok "added-file blocking branch present" || bad "added-file blocking branch missing"
+grep -q 'cannot run (--version failed)' "$LANE" && ok "unrunnable compiler fails, not skips" || bad "unrunnable compiler is not a failure"
+# the only skip is explicit and says it is not a pass
+grep -q 'This is a skip, not a pass' "$WF" && ok "the one skip is explicit" || bad "skip is not explicit"
 echo
 echo "Wave-8 gates regression: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

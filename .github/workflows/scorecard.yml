@@ -29,3 +29,6 @@ jobs:
       security-events: write
       id-token: write
     uses: ./.github/workflows/scorecard-reusable.yml
+    with:
+      # OpenSSF accepts results from the dedicated publication workflow.
+      publish_results: false

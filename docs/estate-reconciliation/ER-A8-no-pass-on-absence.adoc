@@ -1,28 +1,16 @@
 // SPDX-License-Identifier: CC-BY-SA-4.0
-= Proposal: make absence block (a new spec, id ER-A8: no pass on absence, totality, workflow-integrity check)
+= RETIRED: ER-A8 (no pass on absence), folded into A3 v0.2.13 — evidence record
 :date: 2026-11-25
-:status: PROPOSED; owner decisions of 2026-11-25 applied (section 10); nothing here is enforced
+:status: RETIRED 2026-11-30, folded into A3 v0.2.13 by owner ruling; kept as the evidence record; A3 governs
 :scope: estate
-:spec: ER-A8
-:relates-to: docs/estate-reconciliation/A3-estate-gate.adoc (v0.2.12-draft), cited, not amended (owner ruling 2026-11-25)
+:superseded-by: docs/estate-reconciliation/A3-estate-gate.adoc (v0.2.13-draft, section 5.6)
+:relates-to: docs/estate-reconciliation/A3-estate-gate.adoc
 :source: hyperpolymath/mathesis draft PR #126, docs/proposals/types-tropes-estate-upkeep.adoc, recommendation 2
-:rollout-home: standards (this PR); rsr-template-repo and proven-cicd (separate PRs, listed in section 9)
+:rollout-home: none; retired (the rules are A3 section 5.6; the template and proven-cicd wiring are follow-ups of A3)
 
 == 1. What this is, and what it is not
 
-A3 already exists. It is the single gate, with law G3 "no pass on absence" (`A3-estate-gate.adoc`
-section 12). This is a separate spec, ER-A8, that cites A3 and does not edit it, and it does not build a second gate. It adds three points the
-mathesis review found open, and supplies the one check that closes the worst absence:
-
-. the *required set is derived from intent*, and that rule is written down as a law (G7 below);
-. a *totality rule* covers every workflow file (G8);
-. a *`workflow-integrity` check* (actionlint plus a duplicate-key parse) becomes a baseline row of
-  the check table (5.3).
-
-It extends the CI/gate work (`hyperpolymath/proven-cicd-and-workflows` and its profiles). It adds a
-row to the table that A3 5.1 already defines, and it ships the first implementation as scripts in
-`scripts/` that a profile can call. Nothing here edits a ruleset, posts a status, applies a label or
-touches `actions.lock`.
+This page is RETIRED. It was specification ER-A8 (2026-11-25) and was folded into A3 by owner ruling of 2026-11-30 (via the coordinator selector, after an earlier answer in the other direction; see section 10). Its normative text now lives in link:A3-estate-gate.adoc[A3-estate-gate.adoc] v0.2.13: section 5.6, laws G3, G7 and G8 (section 12), tests G70 to G77 (13.8) and decision E13. The page is kept as the evidence record (sections 2, 6, 7, 10 and 11); the normative sections below are pointers. Where this page and A3 differ, A3 governs.
 
 == 2. The finding, and a correction to how it was quoted
 
@@ -38,78 +26,15 @@ the fault was found and repaired, not how many files are dead now. This document
 
 == 3. The laws of ER-A8
 
-ER-A8 defines these laws itself. It cites A3 and does not edit it: A3 section 12 is unchanged, and outside this page the laws are written `ER-A8 G3`, `ER-A8 G7` and `ER-A8 G8`. `ER-A8 G3` restates A3 G3 in a sharper form for workflows that cannot start; `ER-A8 G7` and `ER-A8 G8` are new. Wording proposed for ratification:
-
-[cols="1,4"]
-|===
-| Law | Statement
-
-| G3 (restates A3 G3, sharpened) | No pass on absence. A required check passes only on an observation that it ran and succeeded. A
-check that did not run, never started, was skipped, was cancelled, was cut off by a timeout, or whose
-workflow file could not start, is `not_run`, and `not_run` fails the verdict. Absence of evidence is a value,
-never a pass.
-| G7 | Intent, not observation, fixes the required set. The set of required checks for a head is a function
-of the check table at its pin, the capabilities declared and the capabilities detected in the tree (A3 section 6).
-It is never computed from which runs, jobs, contexts or workflow files happen to exist at the head. Removing a
-workflow, a job or a profile entry cannot shrink the set; it can only turn a `passed` row into `not_run`.
-| G8 | Totality. Every file under `.github/workflows` at the head maps to exactly one observation, one of
-`passed`, `failed`, `not_run` or `inert`. A workflow file that cannot start is `failed` (it parses
-badly) or `not_run` (it was not checked); it is never missing from the report. There is no exemption.
-|===
-
-G5 (monotone waiver) is unchanged and is not used by G8: there is no exemption, so a failing file is fixed.
+Moved: laws G3 (sharpened), G7 and G8 are in A3 section 12.
 
 == 4. How the required set is derived
 
-A3 section 6 already says `capabilities(repo) = D union S` and
-`required(repo) = {c in table : c.obligation = required and (c.when = baseline or c.when in capabilities(repo))}`.
-G7 states what this formula must not be fed:
-
-[cols="2,1,3"]
-|===
-| Input | Allowed? | Why
-
-| The check table (`estate-gate_praxis.deed`) at its pin | yes | Intent. Owned by `proven-cicd`.
-| Capabilities declared in the repo's `(profile)` | yes | Intent of the repo author.
-| Capabilities detected from the tree by the row's `:detect` globs | yes | Intent shown by what the repo contains (A3 G4).
-| The contexts the repo's ruleset currently requires | no | A ruleset can be stale or empty; this is the "phantom context" failure.
-| Which check runs appeared on recent heads (observed green) | no | A check that stopped running would then drop out of the set.
-| Which workflow files exist at the head | no | A deleted or dead workflow would shrink the set. Files are *observed*; they never *define* what is required.
-| A profile file that lists expected checks | only as a declaration (D) | The profile is an adapter. The mathesis review showed a check left out of a profile passes by omission. The baseline row below cannot be left out.
-|===
-
-*Deletion test (an acceptance test, section 8).* Take a repo that passes. Delete any workflow that backs a
-required row. The verdict must change to fail. If it still passes, the set was derived from observation.
-
-*Why the new row is `baseline`.* A row `:when baseline` applies to every repo regardless of declared
-capability, so the check "workflow files are live" cannot be dropped by omitting it from a profile.
+Moved: see A3 5.6.1 (intent, not observation, fixes the required set).
 
 == 5. The totality rule (no exemptions)
 
-For a head commit, let `F` be every file under `.github/workflows`, at any depth. G8 requires a total map
-from `F` to observations:
-
-[cols="1,4"]
-|===
-| Observation | When
-
-| `passed` | Parses, no duplicate key, has `on` and a non-empty `jobs`, and actionlint reports nothing.
-| `failed` | Any of those fails. The detail column names every defect, so one report shows all of them.
-Also: a `.yml` or `.yaml` below the top level of `.github/workflows` (GitHub reads only the top level, so it never runs).
-| `not_run` | A check could not be performed, for example actionlint is not installed. Fails the verdict (G3).
-| `inert` | Not a workflow file (a README, a lock file, `*.yml.disabled`). Reported, never silent.
-|===
-
-An empty or missing workflow directory is `failed` (it is the purest absence), unless the caller passes
-`--allow-empty` for a context where no baseline set applies.
-
-*No exemptions (owner ruling 2026-11-25).* There is no exemption file, flag or kind. A file that fails is fixed; the
-verdict stays fail until it is. The earlier draft's dated TSV stopgap was removed from the script and its tests.
-
-*Job-level totality (not in this PR).* The same law applies one level down: every job that backs a required
-row maps to one check run on the head. A3 5.3 already binds each inline job to a name, a workflow path and an
-event; G8 adds that a job that is declared and never appears is `not_run`. That needs live check-run data, so
-it belongs in the aggregate (`proven-cicd`), not in a static script.
+Moved: see A3 5.6.2 (totality) and 5.6.3 (the check). There are no exemptions.
 
 == 6. What was measured
 
@@ -194,74 +119,15 @@ mikefarah's, rather than guess.
 
 == 8. Acceptance tests proposed for A3 section 13
 
-[cols="1,4"]
-|===
-| Id | Test
-
-| G38 | Deletion test: deleting a workflow that backs a required row flips a passing verdict to fail (G7).
-| G39 | A repo with a workflow containing a duplicate key gets verdict fail, and the report names the file (G8).
-| G40 | A repo with an unparseable workflow gets verdict fail, not "no checks, pass" (G3).
-| G41 | A `.yml` below the top level of `.github/workflows` gets verdict fail (G8).
-| G42 | actionlint absent: the row is `not_run` and the verdict is fail (G3), never skipped.
-| G43 | An actionlint of any version other than 1.7.12 gives `not_run` (exit 2) and fails the verdict (G3); no exemption exists to cover a file (G8).
-| G44 | The `workflow-integrity` row cannot be removed by editing a profile (it is `baseline`, G4, G7).
-| G45 | The workflow that carries `workflow-integrity` has no `paths` or `paths-ignore` filter and no job-level skip: on a pull request that touches no workflow file it still runs and reports `success` (a skipped or pending required check blocks the PR). Checked by reading the carrying workflow in each repo that adopts the row; the check itself is stateless over the head tree, so it passes unchanged on an unchanged clean repo (suite case "two clean workflows pass").
-|===
+Moved: the acceptance tests are A3 13.8, ids G70 to G77.
 
 == 9. Interaction with CI/gate profiles, and rollout
 
-*Profiles.* In `proven-cicd` a profile lists the checks a repo is expected to have. The mathesis review found the
-residual hole: a check left out of the profile passes by omission. This proposal does not fix profiles in general.
-It makes one check, the one every other check depends on (the files that carry them are alive), a `baseline` row
-that no profile can omit. The row is added to the table that A3 5.1 defines, in the same form as the other rows:
-
-----
-(check :id "workflow-integrity" :when baseline :obligation advisory
-       :runs-on github :timeout 300 :rule "check/workflow-integrity")
-----
-Row form at rollout P2 (advisory). At P3, once standards' own failing workflows are fixed, the owner changes
-`:obligation advisory` to `:obligation required` in a separate table change. Copying this row does not widen the required set.
-
-Today's home, per the 5.3 convention: `standards` `scripts/check-workflow-totality.sh` with
-`scripts/check-workflow-duplicate-keys.sh`. Exit 0 is `passed`, 1 is `failed`, 2 is `not_run` (A3 section 7).
-The coordinator of the CI/gate work was sent this plan before any of it was built, and was asked for the
-profile field name that a totality or parse-clean requirement should plug into; its answer is recorded in the PR
-thread and not assumed here.
-
-*No-schema-change route (from the CI/gate coordinator, read from suite main `d28d73e`).* The CI/gate profile
-schema v2 is closed (`{checks, repository, schema_version}`, each entry exactly `{job, workflow}`). This proposal
-does not change it and does not touch the suite. Until A3's table replaces CI/gate, a repo gets the check by
-running it as a job in a workflow and listing that job as an ordinary `checks[]` entry; the gate then fails it on
-absence (verdict rule c). A profile-level `totality` flag would need schema_version 3 and is not proposed: the
-long-term home is A3's table. The same coordinator noted that actionlint 1.7.x flags `gh actions-lock`'s
-`uses: "$/..."` form and `job.workflow_sha`, so a required check needs a pinned actionlint that knows them or an
-allow-list (decision 2 in section 10), and that `rsr-template-repo` `check-lock-sync.sh` already covers
-lock coverage per workflow file, which is not a parse check. A3 collision: resolved by the owner on 2026-11-25 (section 10): a separate spec under a new
-id, not an amendment of A3.
-
-*The carrying workflow must always start (mathesis#126 addendum, commit `db1f1c6`).* A required check that is
-path-filtered stays pending on every pull request that touches none of the paths, and blocks them. So the
-workflow that runs `workflow-integrity` has no `paths:` or `paths-ignore:` filter on `pull_request`,
-`merge_group` or `push`, and it never skips itself at job level. The check is cheap and total (it reads every
-file under `.github/workflows` at the head, whatever the diff touched), so a pull request that changes no
-workflow still gets a real `passed` from a real run, not a skipped job. This PR ships no such workflow:
-`standards` has no `workflow-linter.yml`, and the one in mathesis (which has the filter) is that repo's to fix.
-Test G45 in section 8 covers it, and the totality suite already shows the check passing on a repo whose
-workflows are unchanged and clean.
-
-*Rollout.* Each phase is one owner decision. No phase is started by this PR.
-
-[cols="1,3,2"]
-|===
-| Phase | What | Gate
-
-| P0 | This PR: wording, scripts, tests. No repo changes. | Review of this PR.
-| P1 | `rsr-template-repo` runs the check report-only (separate draft PR, not opened here). Run the `tree` census over a clone of every repo. | Owner approves the template PR.
-| P2 | The row enters the table as `advisory` (A3 5.3 convention: "all other capabilities are advisory in the first table"). | Owner ruling; widening the required set is an owner call (E11).
-| P3 | Row becomes `required` once standards' own failing workflows are fixed. There are no exemptions; each failure is repaired. | Owner ruling; lock and ruleset tooling stay tool-owned.
-|===
+Moved: see A3 5.6.4 (the carrying workflow always starts) and 5.6.5 (rollout: advisory first, required once standards' own failing workflows are fixed).
 
 == 10. Decisions (owner, 2026-11-25, via the decision desk)
+
+_Superseded in part on 2026-11-30: item 1 below (a separate spec) was reversed by the owner, who folded this page into A3 v0.2.13 (see section 1). Items 2 to 7 stand and are now decisions in A3 5.6 and E13._
 
 . *Separate spec, not an in-place amendment of A3.* The reworded G3, G7 and G8 are approved for ratification as their own spec
   under a new id (this page uses `ER-A8`, a prefixed id chosen by the owner on 2026-11-25; the next free spec number in `docs/estate-reconciliation/README.adoc` after A1 to A7; the bare `A8` also names an unrelated addendum in `3-practice/LICENCE-POLICY.adoc`, a separate namespace). A3 stays as it is and

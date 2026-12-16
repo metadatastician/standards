@@ -54,3 +54,5 @@ maintainer of record.
 For a question about governance, open a decision issue. For conduct, see
 link:CODE_OF_CONDUCT.adoc[the code of conduct]. Security problems are never
 filed in public: see `SECURITY.md`.
+
+See the link:release-governance/RECORDS.adoc[release governance forms and registers] for contribution coverage, reviewer appointments and operational succession.

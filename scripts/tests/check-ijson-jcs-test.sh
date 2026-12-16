@@ -6,9 +6,11 @@
 # the JSONC carve-out skipped. Report-only mode must exit 0 whatever it finds;
 # --enforce must exit 1 on any finding; a missing tool or path must exit 2.
 #
-# Needs the ijson-jcs binary on PATH or in $IJSON_JCS.
+# Needs the ijson-jcs binary on PATH or in $IJSON_JCS (resolved to an absolute
+# path below, because some tests wrap it).
 set -euo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-ijson-jcs.sh"
+IJSON_JCS="$(command -v "${IJSON_JCS:-ijson-jcs}")"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 
 pass=0; fail=0
@@ -66,6 +68,58 @@ names "INVALID t/a.jsonl" "the blank line is classed invalid"
 fresh; printf '{"a":1}\n{"b":\n' > "$WORK/t/a.jsonl"
 expect 1 "a .jsonl with an unparseable line fails --enforce" --enforce
 names "INVALID t/a.jsonl" "the unparseable line is classed invalid"
+fresh; : > "$WORK/t/a.jsonl"
+expect 0 "an empty .jsonl passes --enforce" --enforce
+names "1 canonical, 0 not canonical, 0 invalid" "the empty .jsonl is counted canonical"
+fresh; printf '{"a":1}\n{"b":2}\n{"c":3}\n{"b":\n{"d":4}\n{"e":5}\n' > "$WORK/t/a.jsonl"
+expect 1 "a .jsonl with an unparseable record in the MIDDLE fails --enforce" --enforce
+names "INVALID t/a.jsonl" "the mid-file unparseable record classes the file invalid"
+names "0 canonical, 0 not canonical, 1 invalid" "and it is counted once, as invalid"
+fresh; printf '{"a":1}\n{"z":1,"b":2}\n{"c":3}\n\n{"e":5}\n' > "$WORK/t/a.jsonl"
+expect 1 "a .jsonl with a not-canonical record then a blank line fails --enforce" --enforce
+names "INVALID t/a.jsonl" "invalid outranks not-canonical, wherever the records sit"
+fresh; printf '{"a":1}\n{"b":2}\0\n' > "$WORK/t/a.jsonl"
+expect 1 "a .jsonl record holding a NUL byte fails --enforce" --enforce
+names "INVALID t/a.jsonl" "the NUL record is invalid (bash used to drop it silently)"
+fresh; for i in $(seq 1 300); do printf '{"n":%s}\n' "$i"; done > "$WORK/t/a.jsonl"
+expect 0 "a 300-record canonical .jsonl passes --enforce" --enforce
+# 2^53+1 does not survive binary64: ijson-jcs classed it INVALID before
+# ijson-jcs#60 and NOT CANONICAL after, and it must never pass. JSON-POLICY J-1
+# also rules out integers beyond the range that binary64 holds exactly (2^53),
+# but the pinned gate passes those; that waits on ijson-jcs#83, and this test
+# will check it once that lands.
+fresh; printf '{"n":9007199254740993}\n' > "$WORK/t/a.json"; printf '{"n":9007199254740993}\n' > "$WORK/t/a.jsonl"
+expect 1 "2^53+1, which binary64 rounds, fails --enforce in .json and .jsonl" --enforce
+names "0 canonical" "neither file is counted canonical"
+
+echo "one process, fail closed"
+# The whole scan is one ijson-jcs process, however many files and records.
+fresh; mkdir -p "$WORK/t/sub"
+for i in 1 2 3; do printf '{"a":%s}\n' "$i" > "$WORK/t/f$i.json"; done
+for i in $(seq 1 50); do printf '{"n":%s}\n' "$i"; done > "$WORK/t/sub/a.jsonl"
+cp "$WORK/t/sub/a.jsonl" "$WORK/t/sub/b.jsonl"
+printf '#!/usr/bin/env bash\necho x >>"$COUNT_FILE"\nexec "$REAL_IJSON_JCS" "$@"\n' > "$WORK/counting-ijson-jcs"
+chmod +x "$WORK/counting-ijson-jcs"
+: > "$WORK/count"
+got=0; (cd "$WORK" && COUNT_FILE="$WORK/count" REAL_IJSON_JCS="$IJSON_JCS" IJSON_JCS="$WORK/counting-ijson-jcs" "$SCRIPT" --enforce t) >"$WORK/out" 2>&1 || got=$?
+if [ "$got" = 0 ] && [ "$(wc -l <"$WORK/count" | tr -d ' ')" = 1 ] && grep -qF "5 file(s) checked, 5 canonical" "$WORK/out"; then
+  pass=$((pass+1)); echo "  ok    a 5-file tree with 100 records costs exactly one ijson-jcs process"
+else fail=$((fail+1)); echo "  FAIL  a 5-file tree with 100 records costs exactly one ijson-jcs process (exit $got, $(wc -l <"$WORK/count") calls)"; sed 's/^/        /' "$WORK/out"; fi
+# A crashing ijson-jcs must never read as a pass, nor as a mere finding.
+printf '#!/usr/bin/env bash\nkill -SEGV $$\n' > "$WORK/crashing-ijson-jcs"
+# An ijson-jcs from before `gate` (as standards pinned until this script used it).
+printf '#!/usr/bin/env bash\necho "ijson-jcs: unknown command" >&2\nexit 2\n' > "$WORK/old-ijson-jcs"
+chmod +x "$WORK/crashing-ijson-jcs" "$WORK/old-ijson-jcs"
+fresh; printf '{"a":1}\n' > "$WORK/t/a.json"; printf '{"a":1}\n' > "$WORK/t/a.jsonl"
+for stub in crashing old; do
+  for mode in --enforce report-only; do
+    got=0
+    if [ "$mode" = --enforce ]; then (cd "$WORK" && IJSON_JCS="$WORK/$stub-ijson-jcs" "$SCRIPT" --enforce t) >"$WORK/out" 2>&1 || got=$?
+    else (cd "$WORK" && IJSON_JCS="$WORK/$stub-ijson-jcs" "$SCRIPT" t) >"$WORK/out" 2>&1 || got=$?; fi
+    if [ "$got" = 2 ]; then pass=$((pass+1)); echo "  ok    a $stub ijson-jcs exits 2 ($mode)"
+    else fail=$((fail+1)); echo "  FAIL  a $stub ijson-jcs exits 2 ($mode, got $got)"; sed 's/^/        /' "$WORK/out"; fi
+  done
+done
 
 echo "scope"
 fresh; mkdir -p "$WORK/t/.devcontainer" "$WORK/t/.vscode"

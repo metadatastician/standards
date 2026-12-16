@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "estate"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "MPL-2.0"
+description = "Estate housekeeping without scripting: a read-only inventory of local git clones against GitHub."
+repository = "https://github.com/metadatastician/standards"
+publish = false
+
+# git and gh do the work. serde_json reads the ruleset catalog; nothing else is third-party.
+[dependencies]
+serde_json = "1"
+
+[workspace]

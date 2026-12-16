@@ -148,9 +148,15 @@ jobs:
           path: standards
 
       - name: Install git-cliff
+        env:
+          VERSION: ${{ inputs.git-cliff-version }}
         run: |
           set -euo pipefail
-          version="${{ inputs.git-cliff-version }}"
+          version=$VERSION
+          if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9.+-]+)?$ ]]; then
+            echo "::error::Expected a git-cliff release version"
+            exit 1
+          fi
           asset="git-cliff-${version}-x86_64-unknown-linux-gnu.tar.gz"
           url="https://github.com/orhun/git-cliff/releases/download/v${version}/${asset}"
           tmp="$(mktemp -d)"

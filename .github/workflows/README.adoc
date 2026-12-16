@@ -181,7 +181,7 @@ Passing `rebar3-version` does *not* avoid this: setup-beam runs `mix local.rebar
 |===
 |Workflow |Description |Source |Reusable?
 |`dyadt-verify.yml` |Dyadt verification |standards |Yes
-|`affinescript-verify.yml` |Affinescript verification |standards |Yes
+|`affinescript-verify.yml` |Affinescript check of changed .affine files + the deed_fmt tool lane (one compiler pin) |standards |Yes
 |`k9-contractile.yml` |K9 contractile checks |standards |No
 |===
 

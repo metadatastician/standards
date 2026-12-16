@@ -46,7 +46,7 @@ A minted repo's `repo-init` reads the clause and writes it into `PROVENANCE`.
 * Order is `canon.lock [canon.lockstep].order`, `spine-adopts-then-canon-releases`:
   the spine re-pins this clause **first**, and the canon release lands after.
   The two-phase protocol below is what makes that order reachable.
-* A `:proposed-by` that is not `metadatastician/standards#N` or
+* A `:proposed-by` that is not `hyperpolymath/standards#N` (the former name) or
   `metadatastician/standards#N` (the same repository) is malformed: a failure.
 
 == Two-phase adoption
@@ -65,6 +65,22 @@ request, so "spine first" needs a pending state. It is `:proposed-by`.
   canon and `:proposed-by` is spent. A follow-up drops it.
 . If *P* is closed unmerged, or amended after *Q* merged, the spine pins a canon
   that was never released and its `Canon lockstep` fails until it re-pins.
+
+== Consuming a published release
+
+A release-only consumer selects `canon-v<version>` in
+`metadatastician/standards` and pins the SHA-256 of the published
+`canon.lock` bytes. The tag peels to the reviewed publication on
+`main`. In that lock, `[canon].commit` identifies the earlier source
+revision containing the same normative artefacts. The two commits have
+different roles because the publication cannot contain its own commit ID.
+
+Before publishing a stable lock, verify the adopted deed at
+`[canon].spine_commit` on the spine's main history and its successful
+Dogfood Gate push run. After the release PR merges and its checks pass,
+publish the protected version tag at that merge. Consumers can then adopt
+the version and both artefact digests. A missing tag or a draft lock leaves
+the release unavailable.
 
 == Example
 

@@ -68,6 +68,7 @@ jobs:
       - name: Scan estate for settings drift
         id: scan
         env:
+          DRIFT_LIMIT: ${{ inputs.limit || '0' }}
           # A settings read needs more than the default GITHUB_TOKEN can see:
           # actions/permissions and actions/variables are admin-scoped, and
           # security_and_analysis is ABSENT from LIST endpoints entirely, so it
@@ -85,7 +86,7 @@ jobs:
           fi
           chmod +x scripts/check-settings-drift.sh
           set +e
-          scripts/check-settings-drift.sh --limit "${{ inputs.limit || '0' }}" > drift.tsv
+          scripts/check-settings-drift.sh --limit "$DRIFT_LIMIT" > drift.tsv
           rc=$?
           set -e
           echo "rows=$(( $(wc -l < drift.tsv) - 1 ))" >> "$GITHUB_OUTPUT"

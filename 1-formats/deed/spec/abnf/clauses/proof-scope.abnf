@@ -1,0 +1,41 @@
+; SPDX-License-Identifier: MPL-2.0
+; SPDX-FileCopyrightText: © 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
+;
+; DEED clause profile: (proof-scope …), v1.0.0
+; Prose and rationale: ../../PROOF-SCOPE-CLAUSE-SPEC.adoc
+; Policy: 3-practice/PROOF-POLICY.adoc §3 (corpora that exist to exercise
+; provers are not obligations). Owner ruling 2026-12-08.
+;
+; A CLAUSE PROFILE, not a new grammar. Every proof-scope-clause below is also a
+; `clause` of deed.abnf, so a deed carrying one still passes deed_lint
+; unchanged. Rules it borrows (string, token-sep, DQUOTE, ALPHA, DIGIT) are
+; deed.abnf's, unchanged. Every rule it defines starts proof-scope- or corpus-,
+; so it compiles together with the other clause modules.
+; Requires RFC 7405 (%s"..." case-sensitive string literals).
+;
+; Where it appears: at most one (proof-scope …) clause, at the top level of a
+; repo-deed (<repo>_chora.deed). Nowhere else. SEMANTIC: a validator MUST
+; reject one nested inside any other clause, because a consumer reading only
+; the top level would otherwise see no declaration.
+
+proof-scope-clause  = "(" %s"proof-scope" 1*(token-sep proof-scope-member) [token-sep] ")"
+                    ; SEMANTIC (validator-enforced): :corpora exactly once,
+                    ; :reason at most once, nothing else.
+proof-scope-member  = corpora-field / proof-scope-reason
+
+corpora-field       = %s":corpora" token-sep "(" [token-sep] corpus-str
+                      *(token-sep corpus-str) [token-sep] ")"
+                    ; Non-empty. SEMANTIC: no path appears twice, and no path
+                    ; is a prefix of another (one spelling for each tree).
+corpus-str          = DQUOTE corpus-path DQUOTE
+corpus-path         = 1*( corpus-seg "/" )
+                    ; A repository-relative directory, written with a final
+                    ; "/": "proofs/", "tests/fixtures/provers/". Every file
+                    ; whose repository-relative path starts with it is corpus
+                    ; material. No leading "/", no "." or ".." segment, no
+                    ; hidden directory: a segment never starts with ".".
+corpus-seg          = corpus-lead *( corpus-lead / "." )
+corpus-lead         = ALPHA / DIGIT / "-" / "_"
+
+proof-scope-reason  = %s":reason" token-sep string
+                    ; Informative: why these trees are corpora.

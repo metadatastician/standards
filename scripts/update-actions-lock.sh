@@ -105,6 +105,63 @@ workflow_local_uses_resolve() {
   done <<< "$local_refs"
 }
 
+# De-onboarding suites: repositories whose reusable workflows and actions are
+# called by thin callers that MUST stay out of the caller repository's
+# actions.lock. Lower-case owner/repo. Adding an entry excuses every caller of
+# that repository from needing a lock entry, so it is an estate decision, and
+# each entry cites the document that makes it a suite. It is deliberately a
+# constant with no environment override, and never a per-repository exemption.
+#
+#   hyperpolymath/proven-cicd-and-workflows -- its README.adoc: "The caller
+#   must be *de-onboarded* from the repository's actions.lock. Onboarded, a
+#   cross-repository reusable-workflow call startup-fails with zero jobs",
+#   under the account's sha_pinning_required; also its
+#   scripts/deonboard-workflow.sh. That README names no metadatastician/
+#   spelling of the suite, so none is listed.
+DEONBOARD_SUITES=(
+  hyperpolymath/proven-cicd-and-workflows
+)
+
+# Succeeds, printing why, when <workflow> is a de-onboarded suite caller: at
+# least one job-level reusable-workflow call exists, and EVERY `uses:` in the
+# file is one (the value of jobs.<id>.uses, owner/repo/.github/workflows/
+# <file>.y(a)ml@<40-hex SHA>) naming a repository in DEONBOARD_SUITES (compared
+# case-insensitively, as GitHub does). Only a reusable-workflow call needs
+# de-onboarding, so a step-level `uses:` (even a suite action at a full SHA, which
+# would drop lock coverage of its transitive dependencies) makes it fail, as
+# does a mixed workflow, a tag or branch ref, a short SHA, a ./ ref, a suite
+# ref outside .github/workflows/, an unlisted repository, no job-level call, or
+# a file that does not parse -- the finding then stays blocking. `run:`-only
+# jobs are fine.
+workflow_is_deonboarded_suite_caller() {
+  workflow=$1
+  [[ -f "$workflow" ]] || return 1
+  # Job-level `uses:` only (a reusable-workflow call). A broad search of every
+  # `uses:` must find exactly the same number: any step-level ref, or a `uses:`
+  # anywhere else, makes the counts differ and the predicate fail.
+  refs=$(yq -r '.jobs[] | select(tag == "!!map") | .uses | select(tag == "!!str")' "$workflow" 2>/dev/null) ||
+    return 1
+  all=$(yq -r '.. | select(tag == "!!map") | select(has("uses")) | .uses | select(tag == "!!str")' "$workflow" 2>/dev/null) ||
+    return 1
+  [[ "$(grep -c . <<<"$all")" -eq "$(grep -c . <<<"$refs")" ]] || return 1
+  count=0
+  repos=""
+  while IFS= read -r ref; do
+    [[ -n "$ref" ]] || continue
+    [[ "$ref" =~ ^([^@/[:space:]]+)/([^@/[:space:]]+)/\.github/workflows/[^/@[:space:]]+\.ya?ml@[0-9a-f]{40}$ ]] || return 1
+    slug=$(printf '%s' "${BASH_REMATCH[1]}/${BASH_REMATCH[2]}" | tr '[:upper:]' '[:lower:]')
+    listed=false
+    for suite in "${DEONBOARD_SUITES[@]}"; do
+      [[ "$slug" = "$suite" ]] && listed=true
+    done
+    $listed || return 1
+    count=$((count + 1))
+    [[ " $repos " == *" $slug "* ]] || repos+="${repos:+ }$slug"
+  done <<< "$refs"
+  [[ "$count" -gt 0 ]] || return 1
+  echo "$count job-level reusable-workflow call(s), each at a full 40-hex SHA, all in de-onboarding suite(s): $repos"
+}
+
 is_advisory_category() {
   # Advisory findings never affect the tool's own `valid` bit: a tree whose
   # only findings are `sha-as-ref` reports `"valid": true` (measured
@@ -126,11 +183,15 @@ verify_lock_coverage() {
   # gh-actions-lock (v0.1.6, and still v0.2.0) does not recognise
   # reusable-workflow `uses:` paths. GitHub's startup enforcement nevertheless
   # requires callers to carry the reusable repository and its transitive
-  # actions in actions.lock. Accept exactly three tool false positives:
+  # actions in actions.lock. Accept exactly four tool false positives:
   #   - `stale`, when the named workflow contains the exact
   #     owner/repo/.github/workflows/file@ref dependency;
   #   - `not-pinned` with no dependency ("workflow has no lockfile entry",
   #     v0.2.0), when the workflow has nothing to pin;
+  #   - `not-pinned` with no dependency, when the workflow is a de-onboarded
+  #     suite caller (workflow_is_deonboarded_suite_caller: job-level
+  #     reusable-workflow calls only, each at a full SHA, in DEONBOARD_SUITES). The suite requires these
+  #     callers to stay OUT of actions.lock, so the missing entry is intended;
   #   - `local-action` with no dependency (v0.2.0), when every `./` action
   #     the workflow uses exists in this checkout.
   # Every other finding, including a wrong ref, remains blocking.
@@ -175,6 +236,10 @@ verify_lock_coverage() {
     elif [[ "$category" = not-pinned && -z "$dependency" ]] &&
        workflow_has_nothing_to_pin "$workflow"; then
       echo "Accepted workflow with nothing to pin: $workflow"
+      accepted=$((accepted + 1))
+    elif [[ "$category" = not-pinned && -z "$dependency" ]] &&
+       reason=$(workflow_is_deonboarded_suite_caller "$workflow"); then
+      echo "Accepted de-onboarded suite caller (deliberately absent from actions.lock): $workflow -- $reason (proven-cicd-and-workflows README.adoc: an onboarded cross-repository reusable call startup-fails under sha_pinning_required)"
       accepted=$((accepted + 1))
     elif [[ "$category" = local-action && -z "$dependency" ]] &&
        workflow_local_uses_resolve "$workflow"; then

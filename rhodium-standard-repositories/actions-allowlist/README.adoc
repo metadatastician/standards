@@ -55,12 +55,54 @@ adopts a new action; the check below then enforces it everywhere.
 |===
 
 The reusable **allowlist preflight** workflow
-(`.github/workflows/allowlist-preflight-reusable.yml`) makes this a first-class
-red check: callers pass `secrets: inherit` (or explicitly map
+(`.github/workflows/allowlist-preflight-reusable.yml`) makes the live check a
+first-class red check (the tree check in callers is report-only; see
+<<Census at the source>>): callers pass `secrets: inherit` (or explicitly map
 `HYPATIA_SCAN_PAT`) so the live check has Administration-read access. It uses only
 `actions/checkout` (github-owned, always permitted) so it can never itself
 startup-fail, and runs the check on every push/PR — turning "the whole CI went
 dark" into "one legible red check that names the offending `uses:`".
+
+== Census at the source
+
+The tree check in a caller (the *Allowlist Preflight* job of
+`governance-reusable.yml`, and the focused `allowlist-preflight-reusable.yml`)
+is *report-only*: it prints its gaps and a warning, and does not fail the run.
+
+Why: it judges the caller against `allowed-actions.json` at the standards commit
+the caller *pins*. That copy can only fall behind this list. Each pattern added
+here later (a new reusable, an owner move) turned every caller on an older pin
+red, although nothing in the caller had changed and GitHub admitted the run. A
+fix in the reusable cannot reach those callers until they re-pin. Measured
+2026-11-30 over the 188 readable governance callers: 59 red against their
+pinned allowlist, 0 against this list. The gaps were the SLSA generator (43
+repositories), ClusterFuzzLite (15) and the `metadatastician/standards`
+reusables (6). For the last group, the pinned policy refused the workflow that
+had loaded it.
+
+The verdict therefore lives here, in `.github/workflows/estate-allowlist-census.yml`
+(`scripts/estate-allowlist-census.sh`):
+
+* on a pull request that changes this list, it compares the PR's list with
+  the base list across every public, non-archived repository of the estate
+  owners, and *fails if any repository gains a gap*. Removing or narrowing
+  a pattern is the only way a list change can break a caller, and this is the
+  one place that can be caught before it lands;
+* weekly, it publishes each repository's gaps against the current list
+  (step summary and the `estate-allowlist-census` artifact).
+
+A repository it cannot fetch makes the census *INCOMPLETE* (exit 2), never
+clean. The tree check stays a hard gate in standards itself, and in callers it
+still fails when the checker is broken (a missing allowlist or a crash).
+
+[source,console]
+----
+# What would this allowlist change break? (exit 1 names every new gap)
+bash scripts/estate-allowlist-census.sh --baseline /tmp/base-allowed-actions.json
+
+# Today's gaps, as a report
+bash scripts/estate-allowlist-census.sh --owner hyperpolymath --owner metadatastician
+----
 
 == RSR requirement
 
@@ -69,7 +111,8 @@ A conforming RSR repo MUST:
 . set `allowed_actions = all` and `sha_pinning_required = true`, or use the
   designated high-sensitivity `selected` posture;
 . when selected, have a live allowlist that is a superset of the canonical list;
-. pass both `check-allowed-actions.sh` (tree) and `check-actions-policy.sh` (live);
+. have no gap against the current list in the estate allowlist census (tree, see
+  <<Census at the source>>) and pass `check-actions-policy.sh` (live);
 . have the policy applied by the onboarding automaton, not hand-curated per repo.
 
 == Applying / fixing a repo

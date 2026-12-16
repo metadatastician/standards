@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Release governance records
+
+Use the link:CONTRIBUTION-AGREEMENT.adoc[contribution agreement] for scheduled contributions, the link:REVIEWER-RECORD.adoc[licence assessment and appointment] to document a reviewer’s authority and decision, and the link:SUCCESSION.adoc[continuity mandate] for an accepted operational delegation. These are unsigned forms. Retain signed instruments, identity checks and private contacts under the operator's access controls. Give each signatory a copy of the final instrument and its schedules.
+
+== Contribution coverage register
+
+Start one row per contribution and distinguish multiple authors, paths and rights holders where needed. Until corroborated, leave the decision open. Record a subsequent grant with its actual execution date. Verify the grant covers the specific paths and outbound terms. Preserve the source history.
+
+[source,csv]
+----
+repository,commit,paths,contributor_or_holder_reference,outbound_licence,route,original_record_id,manifest_sha256,exceptions,reviewed_by,review_date,coverage_decision
+----
+
+For the starting revision `c46166e8fc4f83262b4a5df04f58177f9c4939fe`, the GitHub commits API returned 1,762 reachable commits. A case-insensitive line search for a named Signed-off-by trailer with an angle-bracketed address found 201 candidates and 1,561 without a match. Confirm trailers against actual authors, message trailers and contribution scope. Merge commits may introduce no distinct contribution. Assess them separately. A forge signature and a DCO certification establish different facts.
+
+== Reviewer authority register
+
+The owner stores this record outside the assessed checkout. Verify each key with an independently authenticated contact and a signed challenge. Resolve its authorization again before using a receipt. Record withdrawal or replacement as a dated change.
+
+[source,csv]
+----
+appointment_id,reviewer_public_id,repository,criterion,public_key_hex,fingerprint_algorithm,fingerprint,verification_record_id,valid_from_utc,valid_until_utc,status,revocation_or_replacement_id,owner_approval_record_id
+----
+
+== Succession register
+
+[source,csv]
+----
+mandate_id,role,delegate_public_id,scope,excluded_powers,accepted_record_id,effective_utc,expiry_utc,ruleset_reference,witness_record_id,last_drill,next_drill,revocation_or_handback_id
+----
+
+Record each activation, authority check, recovery action and handback against the mandate. Link the public record to a private evidence identifier. Keep account recovery secrets out of both the public register and repository history.

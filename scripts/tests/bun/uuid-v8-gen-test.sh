@@ -5,9 +5,10 @@
 # share its code: profile C is recomputed here with sha256sum and shell nibble
 # arithmetic, so a WebCrypto/CryptoHasher bug cannot agree with itself.
 #
-# Lives below scripts/tests/ so run-shell-test-suite.sh (maxdepth 1, no bun
-# on that runner) does not discover it; deed-conformance.yml runs it after
-# setup-bun.
+# Lives below scripts/tests/, so run-shell-test-suite.sh (maxdepth 1, no bun
+# on that runner) does not discover it; its DEDICATED_TESTS entry names
+# deed-conformance.yml, which runs it after setup-bun, and fails the suite if
+# that run is lost.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 GEN="$ROOT/scripts/uuid-v8.js"

@@ -1,0 +1,11 @@
+;; SPDX-License-Identifier: MPL-2.0
+; deed_fmt.js golden fixture. The (directory ...) clause below is the one
+; rsr-template-repo once carried on a single 1159-octet line, which deed.abnf
+; v1.3.0 forbids, and which the template then wrapped by hand (#356).
+; deed_fmt.test.js joins its three lines back into one and checks that
+; deed_fmt.js restores this file byte for byte.
+(repo-deed :schema-version "1.0.0"
+  (ply
+    (directory :id "container-templates" :ply 1 :path "build/container" :version "1.0.0" :description "Container templates for the stapeln container ecosystem. This directory\nprovides Podman-Chainguard-stapeln templates that are customised via\n`just container-init` or `just repo-init` during project bootstrap.\n\nAll files use {{PLACEHOLDER}} tokens that are substituted with project-\nspecific values during initialisation."
+      :purpose "Provide a complete, security-first container deployment story for any\nRSR-compliant repository. The templates cover the full lifecycle:\nbuild, sign, verify, deploy, monitor, and govern."
+      :overview "The stapeln container ecosystem comprises six tools:\n\nselur       — Container orchestration with zero-copy IPC. Reads compose.toml.\ncerro-torre — Verified container packaging (.ctp bundles), Ed25519 signing.\nsvalinn     — Policy-driven edge gateway (auth, rate limits, CORS, trust).\nvordr       — Runtime monitoring (health, crashes, resources, logs).\nrokur       — Secrets management (runtime injection, no baked secrets).\nk9-svc      — Nickel deployment components (Kennel/Yard/Hunt trust levels).")))

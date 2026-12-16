@@ -97,14 +97,15 @@ done
 for n in "Live Actions policy (credentialed advisory)" "Code quality + docs" "Allowlist Preflight" "Existing A2ML (advisory)" "Failing deeds (advisory)" "Deed conformance" "K9 conformance" "Deed conformance / lint" "K9 conformance / validate"; do
   jq -e --arg n "$n" '.never_required_contexts | index($n)' "$G" >/dev/null && ok "gates.json never_required_contexts has '$n'" || bad "gates.json never_required_contexts lacks '$n'"
 done
-
-# 7. nested DEED and K9 conformance lanes (Phase 0c): each is the standards
-# reusable at an immutable commit, advisory by default, skipped in standards.
+# 7. DEED and K9 conformance lanes (Phase 0c): inline jobs with step-level
+# SHA-pinned actions only (no nested job-level `uses:`, so a consumer can attest
+# this reusable from its own actions), advisory by default, skipped in standards.
 for id in deed-conformance k9-conformance; do
   B=$(job_block "$id")
-  grep -Eq "^    uses: metadatastician/standards/\.github/workflows/$id\.yml@[0-9a-f]{40}\$" <<<"$B" && ok "$id calls the standards reusable at a 40-hex commit" || bad "$id is not pinned to a 40-hex standards commit"
+  grep -Eq '^    uses:' <<<"$B" && bad "$id is a job-level nested call; it must be inline" || ok "$id is inline (no job-level uses:)"
+  grep -Eq 'ref: \$\{\{ job\.workflow_sha \}\}' <<<"$B" && ok "$id stages its lane from this reusable's own commit" || bad "$id does not stage its lane from job.workflow_sha"
   grep -q 'repository_id != 1116521501' <<<"$B" && ok "$id is skipped in standards itself" || bad "$id would run in standards itself (fork-governance already does)"
-  grep -q "advisory: \${{ inputs.conformance-mode != 'enforce' }}" <<<"$B" && ok "$id is advisory unless conformance-mode is enforce" || bad "$id advisory input is not driven by conformance-mode"
+  grep -q "ADVISORY: \${{ inputs.conformance-mode != 'enforce' }}" <<<"$B" && ok "$id is advisory unless conformance-mode is enforce" || bad "$id advisory is not driven by conformance-mode"
   grep -q 'conformance-mode != .off.' <<<"$B" && ok "$id honours conformance-mode: off" || bad "$id ignores conformance-mode: off"
   perms=$(printf '%s' "$B" | sed -n '/^    permissions:/,/^    [a-z]/p' | grep -v '^    [a-z]' | tr -d ' \n')
   [ "$perms" = "contents:read" ] && ok "$id asks for contents: read only (callers grant no more)" || bad "$id permissions are '$perms'"

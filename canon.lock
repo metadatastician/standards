@@ -302,14 +302,16 @@
 # remains draft/unassigned; this repair does not create a release or tag.
 version      = "2.1.5"
 spec_family  = "rhodium-standard-repositories"
-status       = "draft"          # draft | stable
-released     = "2026-09-30"
+status       = "stable"         # draft | stable
+released     = "2026-12-08"
 authority    = "0-canon/constitution/ESTATE-CONSTITUTION.adoc"
 
-# The full git ref that realises this canon. A tag alone is not sufficient
-# (tags move); a commit alone is not sufficient (it has no version). Both.
-commit       = "0000000000000000000000000000000000000000"   # ← fill at release
-tag          = "canon-v2.1.2"
+# The commit identifies the already-merged artefact bytes. The release tag
+# identifies the subsequent main commit publishing this stable lock. Keeping
+# the two separate avoids putting a commit's own hash in its tree.
+commit       = "909eb20094cc4d8dedd0c0932fa4ca799796a40d"
+tag          = "canon-v2.1.5"
+spine_commit = "de5601d57ce9fe8039f02165a65c1707e9246b39"
 
 # ---------------------------------------------------------------------------
 # THE ARTEFACT SET — the files that ARE the canon.

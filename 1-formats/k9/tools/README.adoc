@@ -13,6 +13,9 @@ Prose: link:../spec/K9-CONTRACT-SPEC.adoc[`spec/K9-CONTRACT-SPEC.adoc`]
 *executed*; the contract file is where they are *stated*.
 |`fixtures/valid/` |7 positive controls.
 |`fixtures/invalid/` |22 negative controls. The load-bearing half.
+|`k9_replay.affine` |Replays rsr-template-repo #247 (the template's K9 fix) onto a repo
+minted from the template, by 3-way merge (WO-10 of MIGRATION-1058). AffineScript,
+built by the AffineScript tool lane. See link:README-k9-replay.adoc[README-k9-replay.adoc].
 |===
 
 The local gate (`.githooks/validate-k9.sh`) and the CI gate

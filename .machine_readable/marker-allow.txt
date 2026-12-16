@@ -28,8 +28,3 @@
 9-archive/rhodium-standard-repositories/satellites/cccp/satellites/sanctify-php/src/Sanctify/Config.hs:1
 9-archive/rhodium-standard-repositories/satellites/cccp/satellites/sanctify-php/src/Sanctify/Transform/TypeHints.hs:1
 9-archive/rhodium-standard-repositories/satellites/palimpsest-license/config/infra.ncl:3
-9-archive/rhodium-standard-repositories/satellites/rsr-certifier/engine/src/adapters/bitbucket.rs:2
-9-archive/rhodium-standard-repositories/satellites/rsr-certifier/engine/src/adapters/gitea.rs:1
-9-archive/rhodium-standard-repositories/satellites/rsr-certifier/engine/src/adapters/gitlab.rs:1
-9-archive/rhodium-standard-repositories/satellites/rsr-certifier/engine/src/server/routes.rs:5
-9-archive/rhodium-standard-repositories/satellites/rsr-certifier/lsp/src/main.rs:3

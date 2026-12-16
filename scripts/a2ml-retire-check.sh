@@ -37,6 +37,8 @@
 #     names another file, by its literal path tail) is `readers.name_foreign`
 #     and does not block; one that can, or whose bare name this tool cannot
 #     place, blocks, with the reason in `readers.name_why`.
+#     An owner `foreign-reader` row (reader regexp, scoped by match/family) clears
+#     a name-reader the tool cannot place; it never clears a `reader:`.
 #   * A `dropped` row's `requires` key is derived from the tree
 #     (`ruling_conditions`, `inbound_links`): `inbound-links-redirected` is met
 #     when no live file names the row's literal `match` prefix. An unknown key,
@@ -129,8 +131,8 @@ fi
 # Each --rulings FILE adds its rows; with none, ROOT's own file is read if it
 # exists. Rows never override one another: every row that matches a path
 # applies, and the same id in two rows (one file or two) is an error.
-KINDS='["dropped","decision","spec-gap","ruling-needed","pending","external-reader","kyx-family"]'
-FIELDS='["date","family","id","key","kind","match","record","recorded","repo","requires","summary"]'
+KINDS='["dropped","decision","spec-gap","ruling-needed","pending","external-reader","kyx-family","foreign-reader"]'
+FIELDS='["date","family","id","key","kind","match","reader","record","recorded","repo","requires","summary"]'
 if [ "${#RULINGS[@]}" -eq 0 ] && [ -f "$ROOT/.machine_readable/a2ml-retire-rulings.jsonl" ]; then
   RULINGS=("$ROOT/.machine_readable/a2ml-retire-rulings.jsonl")
 fi
@@ -148,9 +150,11 @@ for rf in "${RULINGS[@]}"; do
      elif ((.date // "") | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$") | not) then "date must be YYYY-MM-DD"
      elif ((.recorded // "") | length) == 0 then "recorded (where the ruling is written) is required"
      elif ((.summary // "") | type) != "string" or ((.summary // "") | length) == 0 then "summary is required"
-     elif (.match == null and .family == null) then "match or family is required"
+     elif (.kind != "foreign-reader" and .match == null and .family == null) then "match or family is required"
      elif ((.kind == "decision" or .kind == "kyx-family") and .family == null) then "\(.kind) needs family"
-     elif ((.kind | IN("spec-gap","ruling-needed","pending","external-reader")) and (.key | ok_key | not)) then "\(.kind) needs a key"
+     elif ((.kind | IN("spec-gap","ruling-needed","pending","external-reader","foreign-reader")) and (.key | ok_key | not)) then "\(.kind) needs a key"
+     elif (.kind == "foreign-reader" and ((.reader | type) != "string" or (.reader | length) == 0)) then "foreign-reader needs reader (a regular expression on the reader path)"
+     elif (.reader != null and .kind != "foreign-reader") then "reader is for a foreign-reader row only"
      elif (.requires != null and (.kind != "dropped" or (.requires | ok_key | not))) then "requires is a key, on a dropped row only"
      elif (.record != null and ((.kind | IN("dropped","decision") | not) or (.record | type) != "string" or (.record | test("^/|(^|/)\\.\\.(/|$)")))) then "record is a repository-relative file, on a dropped or decision row only"
      else empty end) as $e | "\($f) line \(input_line_number): \($e)"' "$T/rulings.one") || die "rulings file $rf could not be checked"
@@ -162,6 +166,10 @@ while IFS= read -r m; do
   [ -z "$m" ] && continue
   jq -n --arg m "$m" '"" | test($m)' >/dev/null 2>&1 || bad="${bad}${bad:+$'\n'}match '$m' is not a regular expression"
 done < <(jq -r '.match // empty' "$T/rulings.all")
+while IFS= read -r m; do
+  [ -z "$m" ] && continue
+  jq -n --arg m "$m" '"" | test($m)' >/dev/null 2>&1 || bad="${bad}${bad:+$'\n'}reader '$m' is not a regular expression"
+done < <(jq -r '.reader // empty' "$T/rulings.all")
 dups=$(jq -r '.id' "$T/rulings.all" | sort | uniq -d)
 [ -z "$dups" ] || bad="${bad}${bad:+$'\n'}id(s) given twice: $dups"
 [ -z "$bad" ] || die "rulings: $bad"
@@ -224,7 +232,7 @@ done < "$T/a2ml"
 # Rulings rows that apply to each file: path \t id \t kind \t key \t requires
 jq -R -r --slurpfile R "$T/rulings" '
   split("\u001f") as [$p, $f] | $R[] | . as $row
-  | select(($row.match == null or ($p | test($row.match))) and ($row.family == null or $row.family == $f))
+  | select($row.kind != "foreign-reader" and ($row.match == null or ($p | test($row.match))) and ($row.family == null or $row.family == $f))
   | [$p, .id, .kind, (.key // ""), (.requires // ""), (.record // ""), (.match // "")] | join("\u001f")' < <(cut -d $'\x1f' -f1,2 "$T/fam.tsv") > "$T/rul.tsv"
 declare -A KYX=()
 while IFS= read -r f; do KYX[$f]=1; done < <(jq -r 'select(.kind == "kyx-family") | .family' "$T/rulings")
@@ -598,6 +606,28 @@ name_scope() {
   done <<< "$toks"
   return 0
 }
+
+# ── foreign-reader rows: which (A2ML file, basename reader) pairs they settle ─
+# A row says the readers matching `reader` read other repositories' files. It is
+# scoped by `match` (an A2ML path) and `family` like any row, and it clears a
+# name-reader only: a reader that names the exact path is never cleared. The
+# pair list is built once, so jq runs once however many files there are.
+declare -A FORID=()
+jq -c 'select(.kind == "foreign-reader")' "$T/rulings" > "$T/foreign"
+if [ -s "$T/foreign" ]; then
+  : > "$T/pairs"
+  while IFS=$'\x1f' read -r p fam _; do
+    while IFS= read -r r; do
+      if [ -n "$r" ]; then printf '%s\x1f%s\x1f%s\n' "$p" "$fam" "$r" >> "$T/pairs"; fi
+    done <<< "${RN[${p##*/}]:-}"
+  done < "$T/fam.tsv"
+  if [ -s "$T/pairs" ]; then
+    while IFS=$'\x1f' read -r p r id; do FORID[$p$S$r]=$id; done < <(jq -R -r --slurpfile F "$T/foreign" '
+      split("\u001f") as [$p, $f, $r] | $F[] | . as $row
+      | select(($r | test($row.reader)) and ($row.match == null or ($p | test($row.match))) and ($row.family == null or $row.family == $f))
+      | [$p, $r, .id] | join("\u001f")' "$T/pairs")
+  fi
+fi
 : > "$T/out.tsv"
 while IFS=$'\x1f' read -r p fam spec base uncl; do
   family=$fam; blockers=(); targets=(); facts=null; note=""; ftruth=null; ltruth=null; summary_only=""
@@ -728,7 +758,7 @@ while IFS=$'\x1f' read -r p fam spec base uncl; do
   fi
 
   # Condition 3: readers in this tree.
-  bn=${p##*/}; rx=""; rn=""; rnf=""; rnw=""
+  bn=${p##*/}; rx=""; rn=""; rnf=""; rnw=""; rnr=""
   while IFS= read -r r; do
     [ -n "$r" ] || continue
     blockers+=("reader:$r"); rx+="$r$S"
@@ -738,6 +768,8 @@ while IFS=$'\x1f' read -r p fam spec base uncl; do
     case "$S$rx" in *"$S$r$S"*) continue ;; esac
     name_scope "$r" "$bn" "$p"
     if [ -z "$NSWHY" ]; then rnf+="$r$S"; continue; fi
+    fid=${FORID[$p$S$r]:-}   # an owner row: this reader reads other repositories' files
+    if [ -n "$fid" ]; then rnf+="$r$S"; rnr+="$r$ES$fid$S"; RULIDS[$p]+="$fid$S"; continue; fi
     blockers+=("name-reader:$r"); rn+="$r$S"; rnw+="$r$ES$NSWHY$S"
   done <<< "${RN[$bn]:-}"
 
@@ -776,7 +808,7 @@ while IFS=$'\x1f' read -r p fam spec base uncl; do
         + (if .[3] != "" then {lint: .[3]} else {} end))')
   bj=$(printf '%s\n' "${blockers[@]}" | jq -R -s -c 'split("\n") | map(select(length > 0))')
   printf '%s\t' "$p" "$bytes" "$fam" "$spec" "$chora" "$class" "$note" "$ftruth" "$ltruth" "$rtruth" \
-    "$(printf '%s' "${RULIDS[$p]:-}" | tr "$S" '\n' | grep . | LC_ALL=C sort -u | tr '\n' "$S")" "$rx" "$rn" "$facts" "$tj" "$rnf" "$rnw" "$rc" "$inb" >> "$T/out.tsv"
+    "$(printf '%s' "${RULIDS[$p]:-}" | tr "$S" '\n' | grep . | LC_ALL=C sort -u | tr '\n' "$S")" "$rx" "$rn" "$facts" "$tj" "$rnf" "$rnw" "$rc" "$inb" "$rnr" >> "$T/out.tsv"
   printf '%s\n' "$bj" >> "$T/out.tsv"
 done < "$T/fam.tsv"
 
@@ -790,10 +822,11 @@ jq -R -c -S 'split("\t") as $c
    conditions: {facts: tri($c[7]), lint: tri($c[8]), readers: tri($c[9])},
    rulings: lst($c[10]),
    readers: {path: lst($c[11]), name: lst($c[12]), name_foreign: lst($c[15]),
-             name_why: (lst($c[16]) | map(split("\u001e") | {key: .[0], value: .[1]}) | from_entries)},
+             name_why: (lst($c[16]) | map(split("\u001e") | {key: .[0], value: .[1]}) | from_entries),
+             name_ruled: (lst($c[19]) | map(split("\u001e") | {key: .[0], value: .[1]}) | from_entries)},
    ruling_conditions: (lst($c[17]) | map(split("\u001e") | {id: .[0], key: .[1], met: (.[2] == "true"), why: .[3]})),
    inbound_links: (lst($c[18]) | unique),
-   facts: ($c[13] | fromjson), target_deeds: ($c[14] | fromjson), blockers: ($c[19] | fromjson)}' \
+   facts: ($c[13] | fromjson), target_deeds: ($c[14] | fromjson), blockers: ($c[20] | fromjson)}' \
   "$T/out.tsv" > "$T/out.jsonl"
 
 # ── output ────────────────────────────────────────────────────────────────

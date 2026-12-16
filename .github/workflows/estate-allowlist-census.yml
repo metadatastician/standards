@@ -1,0 +1,83 @@
+# This workflow is managed by gh actions-lock.
+# SPDX-License-Identifier: MPL-2.0
+#
+# Estate allowlist census: the tree allowlist is judged HERE, where it changes,
+# not in each caller against a pinned copy that can only fall behind.
+# Logic and fixtures: scripts/estate-allowlist-census.sh,
+# scripts/tests/estate-allowlist-census-test.sh. Rationale:
+# rhodium-standard-repositories/actions-allowlist/README.adoc, "Census at the source".
+#
+#   pull_request  fails when the PR's allowlist would refuse a `uses:` ref that
+#                 the base allowlist admits, in any public estate repository.
+#   schedule      publishes every repository's gaps against the current list.
+name: Estate Allowlist Census
+
+on:
+  pull_request:
+    paths:
+      - rhodium-standard-repositories/actions-allowlist/allowed-actions.json
+      - scripts/check-allowed-actions.sh
+      - scripts/estate-allowlist-census.sh
+      - scripts/tests/estate-allowlist-census-test.sh
+      - .github/workflows/estate-allowlist-census.yml
+  schedule:
+    - cron: '29 3 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: estate-allowlist-census-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  census:
+    name: Estate allowlist census
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout standards
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout the base allowlist
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .census-base
+          persist-credentials: false
+          sparse-checkout: |
+            rhodium-standard-repositories/actions-allowlist/allowed-actions.json
+          sparse-checkout-cone-mode: false
+
+      - name: Census fixtures
+        run: bash scripts/tests/estate-allowlist-census-test.sh
+
+      - name: Run the census
+        env:
+          # Read-only listing of public repositories; raises the rate limit.
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          args=(--owner hyperpolymath --owner metadatastician --out "$RUNNER_TEMP/census")
+          if [ "$EVENT_NAME" = pull_request ]; then
+            args+=(--baseline .census-base/rhodium-standard-repositories/actions-allowlist/allowed-actions.json)
+          fi
+          set +e
+          bash scripts/estate-allowlist-census.sh "${args[@]}"
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/census/REPORT.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          exit "$rc"
+
+      - name: Upload census
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: estate-allowlist-census
+          path: ${{ runner.temp }}/census
+          if-no-files-found: ignore
+          retention-days: 30
