@@ -35,7 +35,7 @@ denominators for prioritisation, not a full audit:
 | The gate itself is copy-vendored per repo, incl. `.disabled`
   reference copies; prime candidate for canonical + pin.
 
-| `SYNC.deed` receipts estate-wide
+| `sync_praxis.deed` receipts estate-wide
 | 0
 | No vendoring receipts on any default branch yet; kategoria's is on
   PR #90's branch. The practice starts from zero — good.
@@ -74,7 +74,7 @@ never left as an unlabelled copy.
 === Pin and receipt
 
 Each consumer carries `vendor/<component>/` (or the component's natural
-in-repo location) plus `vendor/<component>/SYNC.deed` recording:
+in-repo location) plus `vendor/<component>/sync_praxis.deed` recording:
 
 * source repository and path, canonical pin (commit SHA, not branch),
 * SHA-256 of every vendored file,
@@ -89,7 +89,7 @@ Receipts are `.deed`, validated against the deed ABNF. No A2ML.
 The dogfood gate is where vendoring is enforced, because it already
 validates that a repo uses the estate's own formats and tools:
 
-1. *Receipt present:* any `vendor/` tree without `SYNC.deed` fails.
+1. *Receipt present:* any `vendor/` tree without `sync_praxis.deed` fails.
 2. *Hash check:* recomputed SHA-256 vs receipt; mismatch = drift,
    fail closed, report — never auto-overwrite.
 3. *Pin freshness (advisory first):* pin older than the canonical
@@ -131,7 +131,7 @@ contract work (#286) defines the boundary. Vendoring shape:
   management contract (management/v1) is the vendored surface, not
   Burble's whole tree.
 * Consumer snapshot: contract schemas + client stubs + fixtures under
-  `vendor/burble/` in IDApTIK, `SYNC.deed` pinning Burble commit and
+  `vendor/burble/` in IDApTIK, `sync_praxis.deed` pinning Burble commit and
   hashes. IDApTIK builds and tests against the snapshot offline.
 * Update: Burble release → one PR bumping pin, showing contract diff;
   IDApTIK's contract/zigzag tests are the evidence. If Burble changes
@@ -146,7 +146,7 @@ contract work (#286) defines the boundary. Vendoring shape:
 
 1. Census: full variant-family table with denominators (above is the
    sample); classify canonical / variant / deliberate fork.
-2. Receipt grammar: `SYNC.deed` schema + ABNF validation fixture,
+2. Receipt grammar: `sync_praxis.deed` schema + ABNF validation fixture,
    negative controls.
 3. Dogfood-gate checks 1–2 + 5 (receipt, hash, negative controls)
    report-only, then blocking; check 3 advisory; check 4 after census.
