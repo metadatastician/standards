@@ -360,6 +360,10 @@ job_ifs_of() {
     function flush() {
       if (job != "" && have) {
         gsub(/[[:space:]]+/, " ", expr); sub(/^ /, "", expr); sub(/ $/, "", expr)
+        # A quoted YAML scalar is decoded first: the evaluator must see the
+        # expression, not one string literal (`if: \047a == \047\047b\047\047\047`).
+        if (expr ~ /^\047.*\047$/ && length(expr) >= 2) { expr = substr(expr, 2, length(expr) - 2); gsub(/\047\047/, "\047", expr) }
+        else if (expr ~ /^".*"$/ && length(expr) >= 2) { expr = substr(expr, 2, length(expr) - 2); gsub(/\\"/, "\"", expr); gsub(/\\\\/, "\\", expr) }
         printf "%s\t%s\n", job, expr
       }
       have = 0; expr = ""
@@ -455,6 +459,7 @@ function operand(   t, p, depth) {
     if (p ~ /^github\.event\.pull_request/ || p ~ /^github\.event\.number/ || p ~ /^github\.head_ref/ || p ~ /^github\.base_ref/) {
       prc++; ot = "N"; ov = ""; return 1
     }
+    if (p ~ /^[0-9]+(\.[0-9]+)?$/) { ot = "D"; ov = p + 0; return 1 }
     ot = "U"; ov = ""; return 1
   }
   return 0
@@ -463,6 +468,7 @@ function truth(t, v) {
   if (t == "N") return 0
   if (t == "U") return 2
   if (t == "B") return (v == "true") ? 1 : 0
+  if (t == "D") return (v + 0 == 0) ? 0 : 1
   return (v != "") ? 1 : 0
 }
 function iscmp(t) { return t == "==" || t == "!=" || t == "<" || t == ">" || t == "<=" || t == ">=" }
@@ -508,13 +514,11 @@ function primary(   v, op, lt, lv, ok) {
     if (!operand()) { bad = 1; return 0 }
     if (lt == "N" || ot == "N") return 0
     if (lt == "U" || ot == "U") return 2
+    if (lt == "D" || ot == "D") { bad = 1; return 0 }   # a number against a known value: not modelled
     ok = (lv == ov)
     return (op == "==") ? (ok ? 1 : 0) : (ok ? 0 : 1)
   }
-  if (lt == "N") return 0
-  if (lt == "U") return 2
-  if (lt == "B") return (lv == "true") ? 1 : 0
-  return (lv != "") ? 1 : 0
+  return truth(lt, lv)
 }
 function andx(   v, w) { v = primary(); while (!bad && tk[pos] == "&&") { pos++; w = primary(); v = (v == 0 || w == 0) ? 0 : ((v == 2 || w == 2) ? 2 : 1) } return v }
 function orx(   v, w)  { v = andx();    while (!bad && tk[pos] == "||") { pos++; w = andx();    v = (v == 1 || w == 1) ? 1 : ((v == 2 || w == 2) ? 2 : 0) } return v }
@@ -1586,6 +1590,24 @@ YML
   mq "NEGATIVE: a null-like head_ref beside a relational is a skip, not a fall-through" 1 mq-relhead  MQ-SKIPPED
   mq "NEGATIVE: an expression with an unreadable token cannot be shown to run"         1 mq-stray     MQ-SKIPPED
   mq "NEGATIVE: ! binds tighter than ==, so !a == b is outside the model and a skip"   1 mq-notbind   MQ-SKIPPED
+
+  # Codex review (round 4): a quoted YAML scalar must be decoded before it is
+  # evaluated, and a numeric literal has a truth value (0 is false).
+  mq_wf mq-yaml-sq     'MQ YamlSq'    '[pull_request, merge_group]' "    if: 'github.event_name == ''pull_request'''
+"
+  mq_wf mq-yaml-sq-alt 'MQ YamlSqAlt' '[pull_request, merge_group]' "    if: 'github.event_name == ''pull_request'' || github.event_name == ''merge_group'''
+"
+  mq_wf mq-yaml-dq     'MQ YamlDq'    '[pull_request, merge_group]' "    if: \"github.event_name == 'pull_request'\"
+"
+  mq_wf mq-num0        'MQ Num0'      '[pull_request, merge_group]' "    if: github.event_name == 'pull_request' || 0
+"
+  mq_wf mq-num1        'MQ Num1'      '[pull_request, merge_group]' "    if: github.event_name == 'pull_request' || 1
+"
+  mq "NEGATIVE: a single-quoted YAML if: is decoded, then skipped"                    1 mq-yaml-sq     MQ-SKIPPED
+  mq "positive twin: the same quoted if: with a merge_group alternative runs"         0 mq-yaml-sq-alt producible
+  mq "NEGATIVE: a double-quoted YAML if: is decoded, then skipped"                    1 mq-yaml-dq     MQ-SKIPPED
+  mq "NEGATIVE: event_name gate OR a falsy 0 is a skip"                               1 mq-num0        MQ-SKIPPED
+  mq "positive twin: event_name gate OR a truthy 1 runs"                              0 mq-num1        producible
 
   # An app-owned context is the app's to publish; the queue check leaves it alone.
   printf '[{"context":"SonarCloud Code Analysis","app_id":12345,"source":"ruleset"}]' >"$work/mq-app.json"
