@@ -382,6 +382,10 @@ job_ifs_of() {
 if_expr_skips_merge_group() {
   local e="$1"
   [ -n "$e" ] || return 1
+  # An expression that EXCLUDES merge_group is the skip itself, not an alternative:
+  # `github.event_name != 'merge_group'` and `!(... merge_group ...)` are false on a
+  # queue run. Check that before treating the word as an affirmative mention.
+  if grep -Eq "!=[[:space:]]*['\"]merge_group['\"]|![[:space:]]*\\([^)]*merge_group" <<<"$e"; then return 0; fi
   case "$e" in *merge_group*) return 1 ;; esac
   # `github.event_name != '<other>'` is TRUE on merge_group: drop it before asking
   # whether any event reference remains.
@@ -399,7 +403,9 @@ mq_classify() {
   MQ_VERDICT=""; MQ_WHY=""
   for wf in "$ROOT"/.github/workflows/*.yml "$ROOT"/.github/workflows/*.yaml; do
     [ -f "$wf" ] || continue
-    runs_on_pr "$wf" || continue
+    # No runs_on_pr gate: a queue publisher may be its own workflow that never runs on
+    # a pull request. PR publishability is already established by run_audit.
+    if ! runs_on_pr "$wf" && ! merge_group_fires "$wf"; then continue; fi
     rows="$(publisher_detail_from "$wf" 2>/dev/null | awk -F'\t' -v c="$ctx" '
       { if ($1 == c) { print; next }
         n=$1; gsub(/\*/,".*",n)
@@ -1373,6 +1379,20 @@ YML
   mq "a name with one queue-ready publisher and one that is not passes"        0 mq-dup-a       producible
   rm -f "$work/repo/.github/workflows/mq-dup-a.yml"
   mq "NEGATIVE: with the queue-ready publisher gone the same name fails"       1 mq-dup-b       MQ-UNPRODUCIBLE
+
+  # Codex review of #1833: an `if:` that EXCLUDES merge_group mentions the word but
+  # is the skip itself, and a queue publisher may be its own workflow.
+  mq_wf mq-negmg    'MQ NegMG'    '[pull_request, merge_group]' "    if: github.event_name != 'merge_group'
+"
+  mq_wf mq-negparen 'MQ NegParen' '[pull_request, merge_group]' "    if: \${{ !(github.event_name == 'merge_group') }}
+"
+  mq "NEGATIVE: if: event_name != 'merge_group' is skipped on the queue"       1 mq-negmg       MQ-SKIPPED
+  mq "NEGATIVE: if: !(event_name == 'merge_group') is skipped on the queue"    1 mq-negparen    MQ-SKIPPED
+  mq_wf mq-split-pr 'MQ Split' '[pull_request]'
+  mq_wf mq-split-mg 'MQ Split' '[merge_group]'
+  mq "a queue publisher in its own workflow satisfies a PR-only publisher"     0 mq-split-pr    producible
+  rm -f "$work/repo/.github/workflows/mq-split-mg.yml"
+  mq "NEGATIVE: with the separate queue publisher gone the same name fails"    1 mq-split-pr    MQ-UNPRODUCIBLE
 
   # An app-owned context is the app's to publish; the queue check leaves it alone.
   printf '[{"context":"SonarCloud Code Analysis","app_id":12345,"source":"ruleset"}]' >"$work/mq-app.json"
