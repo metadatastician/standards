@@ -305,9 +305,9 @@ check_coordination() {
   out="$(bun "$COORD_DIR/validate.js" "$f" 2>&1)"; rc=$?
   # One line, no tabs or control characters: the message goes into JSON.
   msg="$(printf '%s' "$out" | tr '\n\t' '  ' | tr -d '\000-\037' | cut -c1-600)"
-  if [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -q '^PASS '; then
+  if [ "$rc" -eq 0 ] && grep -q '^PASS ' <<< "$out"; then
     note "$f: dialect k9-coordination, conforms to the coordination grammar"
-  elif [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -q '^FAIL '; then
+  elif [ "$rc" -eq 1 ] && grep -q '^FAIL ' <<< "$out"; then
     err K9-E007 L0 "does not conform to the coordination grammar: $msg"
   else
     skip K9-E007 L0 "coordination validator gave no verdict (exit $rc): $msg"
