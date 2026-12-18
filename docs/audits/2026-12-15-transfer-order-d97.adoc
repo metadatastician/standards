@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Transfer order for the D97 repo transfer (standards#1234 item A4)
+:revdate: 2026-12-15
+
+Records the order in which `hyperpolymath` repos could move to the org, leaf
+repos first, for the later ruling that standards#1234 item A4 asks for. It
+proposes an order. It does not rule, and nothing has been transferred.
+
+The per-repo table is
+link:2026-12-15-transfer-order-d97.tsv[`2026-12-15-transfer-order-d97.tsv`].
+
+== Result
+
+The candidate set is the 326 repos in `.machine_readable/repo-catalog.toml`
+with `owner = "hyperpolymath"` and a `visibility_target` other than `archive`
+(archived repos cannot be transferred). One of them, `zerostep`, could not be
+read by this session (GitHub answered "not found or no access"), so 325 were
+measured. It is the one row marked `no clone under --estate`.
+
+A repo is a *leaf* when no other candidate depends on it. Level 0 is every
+leaf. Removing them exposes the next level, and so on.
+
+[cols="1,6,2"]
+|===
+| Level | Repos | Count
+
+| 0 | Every other measured repo. Nothing in the set calls them or derives from them. They can move in any order. | 315
+| 1 | `cicd-squabbler`, `gitbot-fleet`, `iseriser`, `panic-attack`, `rsr-template-repo` | 5
+| 2 | `hypatia` (called by `gitbot-fleet`) | 1
+| 3 | `deed-ecosystem`, `k9-ecosystem` (101 callers each) | 2
+| 4 | `proven-cicd-and-workflows` (56 callers), `smtp-notify-action` (275 callers) | 2
+| not measured | `zerostep` | 1
+|===
+
+No cycle exists among the 325. The graph is shallow: 315 of 325 repos are
+leaves, and the whole order is a handful of shared hubs that move last.
+
+== How it was derived
+
+Both edge kinds point from the repo that depends to the repo depended on.
+
+*Reusable-workflow and action callers (hard edges).* Every `*.yml` and
+`*.yaml` file under any `.github/` directory of the default branch of each
+shallow clone was scanned for `uses: OWNER/REPO[/path]@ref`, keeping owners
+`hyperpolymath` and `metadatastician`. 14,479 such YAML files were scanned
+and 543 edges between candidates were found. A reference to
+`hyperpolymath/standards` or `metadatastician/standards` (made by 234 and 231 repos respectively)
+points at a repo that is already in the org, so it is not an edge between
+candidates. `panic-attacker` was read as `panic-attack`.
+
+*Template lineage (soft edges).* Each repo's files were compared by SHA-1 of
+their bytes with the files of two candidate templates, matched by path:
+
+* `rsr-template-repo` (678 files): a repo derives from it when at least 30%
+of the template's files appear unchanged in the repo. That gives 9 repos
+(`Apodeixis.jl`, `atoma`, `czech-file-knife`, `hfsgtfoomw`,
+`ordinal-notation`, `puggle`, `resource-algebra`, `secret-types`,
+`unified-api-adapter`). No repo reaches 50% of its own files, so
+none is a near-copy.
+* `iseriser` (9,824 files): a repo derives from it when at least 50% of the
+repo's own files appear unchanged in `iseriser`. That gives 31 repos
+(for example `eclexiaiser`, `lustreiser`, `tlaiser`, `oblibeniser`).
+
+The thresholds are judgement calls, not a rule from any policy, and a repo
+that lies between them or whose template was edited after copying is missed.
+Lineage only moves `iseriser` and `rsr-template-repo` from level 0 to level
+1. The workflow edges alone give the same levels for every other repo.
+
+== What this does not measure
+
+D97 asks for the cost per repo. This document gives only the order. Not
+measured:
+
+* Package-registry URLs (for example the Julia registry entries), and any
+consumer that records a repo URL at registration time.
+* Other URL consumers: git submodules, Cargo or Bun git dependencies,
+README links, documentation, and `uses:` references on non-default branches
+or in repos outside the 326.
+* The repos outside the candidate set that workflows still call:
+`cicd-suite` (30 references), `a2ml-validate-action` and `k9-validate-action`
+(4 each), `a2ml-ecosystem` (2). They are not in `repo-catalog.toml` as
+transfer candidates; whether each was archived, moved or deleted was not
+checked.
+* Private repos beyond what this session could read (25 were attached
+read-only for this work; `zerostep` could not be).
+
+GitHub redirects the old URL after a transfer, so `uses:` references usually
+keep working until another repo takes the old name. This was not tested here.
+
+== Reproducing
+
+link:../../scripts/derive-transfer-order.sh[`scripts/derive-transfer-order.sh`]
+regenerates the TSV from a directory of shallow clones of the candidates
+(`git clone --depth 1`), using the catalog filter, the `uses:` pattern and the
+two similarity thresholds above:
+
+    scripts/derive-transfer-order.sh --catalog .machine_readable/repo-catalog.toml \
+        --estate DIR_OF_CLONES --alias gv-clade-index=chora-registry \
+        --out docs/audits/2026-12-15-transfer-order-d97.tsv
+
+The table here was first produced by throwaway Python (not committed; Python
+is banned in this estate). The Bash script was then run on the same 325
+clones and wrote a TSV identical byte for byte to that table, which is the
+committed one. `scripts/tests/derive-transfer-order-test.sh` holds fixtures
+for the edge pattern, the two lineage rules and their near misses, the alias,
+a repo with no clone, and a dependency cycle (exit 2). The script was syntax
+checked with `bash -n`; `shellcheck` was not run.
+
+== Notes found while measuring
+
+* `gv-clade-index` was renamed to `chora-registry` while this was being
+measured. The TSV lists it as `chora-registry (was gv-clade-index)`.
+* `repo-catalog.toml` calls `iseriser` tier C, although 31 repos derive from
+it.
