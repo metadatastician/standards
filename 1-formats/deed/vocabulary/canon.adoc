@@ -87,8 +87,8 @@ the release unavailable.
 [source,lisp]
 ----
 (canon
-  :version "2.1.5"
+  :version "2.2.0"
   :criteria-sha256 "6a5aa8857bd0d0d58ef48827938ca17c251b6b854dacf59d306388d61694d82a"
-  :gates-sha256 "5c510bba025be718deebb12d0333bfe7db2da43c66578b728b1a334df65290b1"
+  :gates-sha256 "96caff54084c3b2de640f39946a2544970f2e45c437659df071d44752129daf8"
   :lockstep-since "2026-09-17")
 ----
