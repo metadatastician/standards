@@ -43,6 +43,8 @@ name: Required contexts
 on:
   pull_request:
     branches: [main, master]
+  merge_group:
+    types: [checks_requested]
   schedule:
     # Mondays 06:52 UTC — off the hour, after the settings sweep at :40, so a
     # weekend ruleset edit is reported before the working week rather than
