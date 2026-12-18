@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "purpose": "Which canon ruleset becomes an org ruleset, and which repositories it targets by custom property. scripts/plan-org-rulesets.sh renders each entry into a POST/PUT body for /orgs/{org}/rulesets (dry-run output only). The ruleset body (rules, enforcement, bypass_actors) is the canon file verbatim; only conditions are added here. The per-repo arm (hyperpolymath) applies the same canon files through apply-protection-floor.sh and siblings.",
+  "always_exclude": {
+    "estate_class": [
+      "third-party",
+      "out-of-scope"
+    ],
+    "note": "An org ruleset takes ref_name plus ONE repository selector (repository_name, repository_id or repository_property) [D: GitHub docs; probe with ?dry-run=true]. Exclusion is therefore by property. 007 is hyperpolymath/007 (user account, per-repo arm, always skipped); a repository named 007 in an org must carry estate_class=out-of-scope, and the renderer refuses an org whose plan does not exclude out-of-scope."
+  },
+  "rulesets": [
+    {
+      "canon": "config/rulesets/branch-floor.json",
+      "include_classes": "~ALL",
+      "exclude_areas": [
+        "gcrypt-vault"
+      ],
+      "existing_org_ruleset": "Branch-Floor"
+    },
+    {
+      "canon": "config/rulesets/tag-floor.json",
+      "include_classes": "~ALL",
+      "exclude_areas": [],
+      "existing_org_ruleset": "Tag-Floor"
+    },
+    {
+      "canon": "config/rulesets/require-signed-commits.json",
+      "include_classes": [
+        "sole-mpl",
+        "palimpsest"
+      ],
+      "exclude_areas": [],
+      "existing_org_ruleset": "Require-Signed-Commits",
+      "note": "collaborative and shared-joshua join only once every collaborator signs (report first)."
+    },
+    {
+      "canon": "config/rulesets/require-linear-history.json",
+      "include_classes": "~ALL",
+      "require_property": {
+        "linear_history_ready": "true"
+      },
+      "exclude_areas": [],
+      "existing_org_ruleset": "Require-Linear-History",
+      "note": "O8 ruled (a) 2026-12-15: applies where linear_history_ready is true; repos with local merge commits keep them (D216)."
+    }
+  ],
+  "rollout": {
+    "first": "create or update with an added include on settings_ring=canary; widen to ring-1, then drop the ring condition",
+    "never": [
+      "add a bypass actor",
+      "apply gate-change-approved",
+      "delete then create a ruleset",
+      "edit an existing ruleset's bypass_actors"
+    ]
+  },
+  "not_org_rulesets": {
+    "config/rulesets/gates.json": "required contexts are per repository (a phantom context blocks every merge); stays with apply-branch-gates.sh",
+    "config/rulesets/base.json": "carries bypass actors and per-repo merge methods (O8); stays per repository until O8 and O-10 are ruled"
+  },
+  "report_only_classes": [
+    "shared-joshua"
+  ],
+  "report_only_note": "A NEW org ruleset excludes these classes, so it never starts applying to them; an EXISTING ruleset keeps its live coverage of them (adding the exclusion would remove protection they already have). Either way, nothing changes under a report-only class until its scheme is stated."
+}

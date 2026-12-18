@@ -172,10 +172,26 @@ repository administration today, so the owner runs it with their own `gh`
 login. A fine-grained token limited to selected repositories would only see
 part of the estate, and the run would look complete.
 
-== Open owner decision
+== Owner ruling O8 (2026-12-15): squash-only, merge commits kept per D216
 
-`open_owner_decisions.O8` in the canon is unresolved and is recorded here so it
-is not lost:
+Ruled (a), by selector via the settings hub: squash-only plus linear history,
+with merge commits kept per D216 where the default branch already has local
+merge commits. Recorded under `owner_rulings` in the canon.
+
+The layered applier (`scripts/apply-settings-canon.sh --class-map`) reads
+`linear_history_ready` for each repository, from the class map first and the
+live custom property second:
+
+* `true`: squash-only (`allow_merge_commit: false`);
+* `false`: the `merge-history` area overlay keeps `allow_merge_commit: true`;
+* unknown: `allow_merge_commit` is held for a person and never guessed.
+
+The ruleset half moves with it: `allowed_merge_methods` in a repository's
+`base.json` ruleset must include `merge` wherever `allow_merge_commit` stays
+true, or the ruleset refuses what the setting allows. `base.json` is applied
+per repository, so that coupling is per repository too.
+
+The text this ruling settles, kept for the record:
 
 [quote]
 ____
