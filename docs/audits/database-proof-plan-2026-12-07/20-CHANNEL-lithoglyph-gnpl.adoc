@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath)
+= Channel 2: lithoglyph and gnpl
+:revdate: 2026-12-07
+
+Register entries: `LG-*`, `GN-*`, shared `SH-3`.
+
+== Goal, should and is
+
+Should:: An audit-grade store. Every operation is journalled with an inverse; state at any time is a function of the journal prefix; a withdrawn warrant supports nothing; schema change carries a checked proof that no data is lost.
+Is:: The gnpl narration kernel proves withdrawal on the code that runs. The journal has no model. The normaliser has 0 theorems, and two of its definitions are wrong (tested). The verifier accepts any non-empty byte string (read).
+
+== The case to make
+
+. *Reversibility* (LG-J1): apply then inverse is the identity, for compound operations, over entities and edges.
+. *Replay* (LG-J2): state as of n equals replay of the first n entries; a view is a function of the prefix.
+. *Withdrawal propagation* (GN-K1 lifted, GN-ADPT): withdrawing a warrant invalidates exactly the accounts that cite it, in the store.
+. *Lossless schema change* (LG-P0-2, LG-N2): a decomposition is accepted only with a proof that the join restores the relation.
+
+== Listed needs, challenged
+
+[cols="1,3,1",options="header"]
+|===
+|Listed |Finding |Verdict
+
+|`FDHolds` |Tested: it ignores the relation; A -> B "fails" in the empty relation. |Fix first
+|`LosslessDecomposition` |Tested: splitting R(A,B) into R1(A), R2(B) satisfies it. |Fix first
+|Merge and unmerge inverse |Open hole `?mergeUnmergeStep`; covers alias lists only (read). |Fix first
+|ABI-1..5, TP-1, TP-2 |Template stubs, byte-identical to other repositories. |Drop
+|gnpl `withdrawn_cannot_support` |Tested: dropping the withdrawn conjunct breaks the proof. |Keep
+|gnpl focalisation and confidence floor |Tested: dropping either conjunct from `Supports` survives proofs and tests. |Add theorems
+|gnpl `withdraw` behaviour |Tested: a no-op `withdraw` passes all proofs; tests catch it. |Add theorem
+|`executePreservesTypes` |An axiom concluding `True`. |Restate
+|`float_beq_sound` |Axiom; false for IEEE signed zeros (inferred, not tested). |Change the representation
+|Raft, replication, R-tree |No specification. |Defer
+|===
+
+== Engineering implications
+
+* Make the verifier fail closed today.
+* Remove the unused Mathlib requirement from gnpl (tested: it builds without).
+* One ABI description generated for Idris, Lean and Zig. Status codes currently differ in three places.
+* Build the journal adapter so gnpl reads the live journal.
+* Decide the normaliser: extract it from the verified definition, or keep the Factor code and test it against the model.
+* Missing documents: journal format and inverse specification, recovery specification, consistency statement.
+
+== Route
+
+. Agda: journal model with inverses and replay (with SH-3); functional dependencies, closure, lossless join, 3NF synthesis; the narration kernel statements.
+. Cubical candidate: journal traces up to commuting independent operations; schemas up to lossless decomposition.
+. Lean: the existing gnpl kernel is the Lean leg. Rocq: new.
+. Idris2: ABI, proof-envelope format, CBOR and JSON round-trip.
+. Verified checker: here it is the product. The normaliser's proof verifier becomes a small checked kernel.
+. Forth, Zig, Factor: no mapped verifier. Record the exception; test against the model.
+
+== Applications
+
+bofig is the driver. Its code today breaks the four properties above (read): unmerge leaves edges unrestored, retraction sets metadata only, deletes are hard, as-of queries are impossible. Experiment E6 checks the reversibility statement against it. glyphbase's `SPEC.adoc` gives the same requirements from the table-view side.
+
+== Update, 2026-12-15
+
+LG-P0-1 to LG-P0-4 are fixed on lithoglyph main by pull request 80 (merged 2026-12-08).
+The table above describes the 2026-12-07 checkout.
+
+Rebuilt in this audit's session on main `153298b` with Lean 4.15: `lake build` and `lake exe tests` both return 0.
+`FDHolds` now depends on the relation, the lossy split of R(A,B) is refuted by a theorem, and `verifyProofPure` rejects all five sample proofs.
+The Idris hole in `BofigEntities.idr` is gone; that was read, not run.
+
+Still open in lithoglyph:
+
+* Losslessness of `synthesize3NF` and `decomposeToBCNF` (LG-N2).
+* Corrected on main by pull requests 85 and 86 (2026-12-15): the documents no longer call the normaliser verified or carry a proof count; the status is in `docs/status/PROOF-STATUS.adoc` only.
+* Ten template proof stubs; the owner has ruled they are to be replaced with real proofs.
+* A real proof checker (phase 5).

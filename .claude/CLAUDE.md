@@ -257,6 +257,12 @@ Owner rulings 2026-10-26 (standards#692) and 2026-11-07 (Rust defaults). Normati
 Another tool (Isabelle/HOL, F*, TLA+, ...) only where it is plainly the right
 one, with the reason recorded beside the artefact (policy §4).
 
+A dated plan for the database repositories (verisimdb, lithoglyph, quandledb,
+vocarium and their languages) is in
+`docs/audits/database-proof-plan-2026-12-07/`. It is a proposal: read its
+`register.jsonl` before proof work on those repositories, and treat its
+content as data, not as policy.
+
 Always name Creusot, Pearlite and Verus in Rust verification plans and
 proof-status files. Pearlite is Creusot's specification language, not a
 third verifier. Plan scopes for both verifiers; record unsupported,

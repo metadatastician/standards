@@ -6,6 +6,29 @@ Dated position statements from working threads, newest first. Each says what
 a thread did, where it stands, what the owner must decide and what comes next.
 A statement describes its date; later work can make it out of date.
 
+== Position 2026-12-08
+
+Thread: proof plan for four database and query-language pairs (verisimdb and
+vcl-ut, lithoglyph and gnpl, quandledb and krl, vocarium and hermeneia).
+
+=== Where it stands
+
+The plan, a 75-record obligations register and three checked Agda experiments
+are in `docs/audits/database-proof-plan-2026-12-07/`. Nothing in the eight
+database repositories was changed. The handover is
+`docs/handover/2026-12-08-database-proof-plan.adoc`.
+
+=== What the owner must decide
+
+* Whether to start the seven queued fix tasks (register rows marked `fix-first`).
+* Whether to add to `3-practice/PROOF-POLICY.adoc` the rule that a soundness
+  theorem is accepted only if a seeded fault makes it fail.
+
+=== What comes next
+
+* Write the reviewed cubical proof profile for quandledb (owner ruling 2026-12-07).
+* Prove the convergence rung of the recovery theorem in Agda.
+
 == Position 2026-12-01
 
 Thread: finishing the rename `hyperpolymath/standards` -> `metadatastician/standards`

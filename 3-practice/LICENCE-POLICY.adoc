@@ -216,8 +216,8 @@ Confirmed by the owner 2026-08-26, verified against each repo's root
 |`688-attack-hub` |already AGPL |idle/strategy toy
 |`IDApTIK` |already AGPL |also Rule 3
 |`airborne-submarine-squadron` |already AGPL |also Rule 3
-|`f117a-stealth-glider` |already AGPL |Conway's-Life stealth puzzle
-|`f19-stealth-glider` |already AGPL |Conway's-Life stealth puzzle
+|`f117a-stealth-glider` |**MPL, to flip** |Conway's-Life stealth puzzle; root `LICENSE` is MPL-2.0 (re-checked 2026-12-15)
+|`f19-stealth-glider` |**MPL, to flip** |Conway's-Life stealth puzzle; root `LICENSE` is MPL-2.0 (re-checked 2026-12-15)
 |`the-nash-equilibrium` |already AGPL |6X strategy board game
 |`paint-type` |Rule 3 names it AGPL |root `LICENSE` not machine-readable — verify
 |`sr71-blackglider` |**MPL, to flip** |formally-verified Conway's-Life engine
@@ -236,7 +236,7 @@ Confirmed by the owner 2026-08-26, verified against each repo's root
 
 ==== Execution constraint
 
-Per A2, the four flips above are **manual, per-file, and restricted to
+Per A2, the six flips above are **manual, per-file, and restricted to
 registered codeowner-admins**. No
 agent or script may perform them. This section records *what* is to
 change and *why it is correct*; it does not authorise an automated sweep,

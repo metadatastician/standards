@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Estate list (hub session, kept 2026-12-15)
+:toc:
+:toc-placement: preamble
+
+_This is the hub session's list as of 2026-12-15, converted from Markdown to AsciiDoc without changing sections, items or wording (source sha256 `67957b7940801f08493c89e0289a70ec2f398d425012b3ecc93f6806a0b2e4d8`, 4972 bytes, matched). Items marked "reports" or relayed were not re-verified by the standards thread; where its own evidence shows an item is out of date, a "(standards thread: …)" note says so._
+
+Items that reach beyond a single repo, collected while the hub session coordinated
+trope-studio, rsr-template-repo, standards, plasma-parser-writer, proven-cicd and
+nextgen-particularity work. Status words: *ruled* = the owner decided; *proposed* =
+raised, no ruling yet; *open* = known gap, nobody assigned.
+
+== Review and merge policy
+
+* *Reviewer account for agent-opened PRs — proposed (owner asked to list it, 2026-12-15).*
+Agent sessions open PRs as `hyperpolymath`, and GitHub does not count an author's own
+approval. Any repo whose ruleset requires an approving review therefore stalls every
+agent PR until a second account approves. Found on standards #1820: ruleset 29063488
+("Standards main review and secret scanning", no bypass actors) needs 1 approval, with
+require_last_push_approval, dismiss_stale_reviews_on_push, thread resolution and
+require_extra_approval_for_unattributed_changes (commits authored `+Claude <noreply@anthropic.com>+`
+may count as unattributed, so possibly 2 approvals).
++
+*Leading candidate (owner, 2026-12-15): the existing `HoTT-stuff` account*, which today
+only serves as the committer identity for agent commits (SR-011; signed commits must carry
+its noreply address) and was no help in resolving the signing problem. Conditions for it
+to keep the gate meaningful, each to confirm before adopting:
++
+. Only a human (the owner) signs in as HoTT-stuff to review. No agent ever holds its
+credentials or token; an agent approving agent work would empty the gate (doctrine 5).
+. It needs write access on each repo whose ruleset requires review; today it may have none.
+. GitHub bars only the PR _opener_ (hyperpolymath) from approving, and
+require_last_push_approval only the last _pusher_; HoTT-stuff is neither, so its
+approval should count. Untested: verify on one PR first.
+. Trade-off: one identity then both commits (as signer of agent commits) and approves, so
+the audit trail no longer separates author from reviewer. A separate reviewer account
+avoids that, at the cost of another account to keep.
++
+Other options: a separate human-held reviewer account; a reviewer bot/App (approval would
+no longer mean human review); a ruleset policy for agent-opened docs-only PRs. Needs an
+inventory of which repos carry a required-review rule.
+* *Merge guard — ruled 2026-12-15: merge queue estate-wide* (chosen over per-repo required up-to-date + required CI). Stale or
+pre-CI merges broke main: plasma #115 (merged before #121–#123 / CI; main red until
+#128), template #548/#550/#551. The queue tests each PR against current main before it lands;
+proven-cicd #240 already gates merge-queue commits. Serves the strict-PR ruling in proven-cicd #215.
++
+Open work before it can be switched on: every required check in a queued repo must also run
+on the `merge_group` event, or the queue waits forever (inventory needed per repo); enabling
+the queue is a ruleset change, so an owner action per repo; decide the order (standards,
+rsr-template-repo and plasma-parser-writer first, where the breaks happened).
+Inventory of the first four repos: see xref:2026-12-15-merge-group-inventory.adoc[2026-12-15-merge-group-inventory.adoc].
+* *`Co-authored-by: Claude` trailer vs standing rule SR-010 — open.* The thread on
+standards #1820 reports SR-010 forbids the trailer; GitHub adds it to squash messages
+from the commit author. Agent commit attribution and SR-010 need reconciling at source.
+(standards thread: the trailer was seen in the auto-merge commit message that GitHub assembled for #1820, not in any commit message or PR description the thread wrote.)
+
+== Rulesets and settings (owner actions)
+
+* quintessence Branch-Floor: PUT branch-floor.json to ruleset 25661660, then POST
+require-linear-history.json and require-signed-commits.json (from quintessence main
+33b6e37). Verify `current_user_can_bypass` = "never". The quintessence session waits on it.
+* Estate audit for other stale mint-time rulesets (`+~ALL+`, admin always-bypass);
+standards has scripts/remove-ruleset-bypass.sh.
+* Actions allowlist for `+metadatastician/standards@*+`.
+* GitHub About text and topics for nextgen-particularity and trope-studio; chora-registry
+entries (nextgen-particularity 1a3ec785-1838-8030-8935-92205358a92e, trope-studio
+e1027b3a-88f2-85db-b891-1a4fb3a79657).
+* Re-sign the earlier threads' unsigned working-branch commits.
+(standards thread: #1785 and #1786 landed on main as GitHub-signed squash commits, `0ed31ef` and `0ab9625`, both reported `verified: true`; the unsigned working-branch commits are no longer on main.)
+* Delete transport branches `claude/canon-patch-538`, `claude/canon-patch-542-tooling`
+(rsr-template-repo).
+(standards thread: on 2026-12-15 `git ls-remote --heads` against hyperpolymath/rsr-template-repo listed neither branch, so they appear to be deleted already.)
+* Codex account out of credits: security reviews are not running.
+
+== Template and minted-repo drift — open
+
+* Already-minted repos lack: eclexiaiser repoint, Pages badge route, governance_policy_test
+owner pin, tooling clause, TEST-NEEDS stub.
+* Template: mise/doctor missing workspace tools; build/container shipped to docs mints;
+"workspaces must be directories" note; lint for `producer | grep -q` under pipefail;
+stale actions.lock from the secret-scanner sweep; pin bumps for the relative bench and
+event-driven gate.
+* `docs/handover/` stub at mint (like the ROADMAP stub) — proposed.
+* hyperpolymath/standards workflow `uses:` resolving to 0 jobs.
+* Unexplained 15–20x CI slowness.
+
+== Repo-local leftovers noticed in passing
+
+* plasma-parser-writer: header of tests/forensic_regression_contracts.rs still says the
+negative controls are "expected RED"; they pass since #115 hardened the SPDX parser.
+* standards: praxis.abnf checked only by the apg-js differential; semantic rules untested.
+* trope-checker: core-leniency investigation; G7b spec change.

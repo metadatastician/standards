@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath)
+= Handover: database proof plan, 2026-12-08
+:toc:
+
+Work pauses here on the owner's instruction and resumes next week.
+
+== What exists
+
+link:../audits/database-proof-plan-2026-12-07/README.adoc[`docs/audits/database-proof-plan-2026-12-07/`]:
+an overall plan, four channel plans, a 75-record obligations register, a
+database document-set checklist, and three checked Agda experiments.
+
+== What was tested, and what was only read
+
+Tested in the session: all 10 Coq files in verisimdb `formal/` compile; gnpl's
+Lean kernel builds and its 35 narration tests pass; three Agda files in
+quandledb and krl pass under the canonical flags; vcl-ut's 13 Idris2 proof
+modules build; 21 seeded faults were tried and 6 survived the proofs; 7
+machine-checked witnesses show a stated theorem or definition admits a wrong
+implementation; the tropecheck-rs release binary accepts wrongly on a fidelity
+overflow; `resource-algebra` checks and rejects all 26 of its negative controls.
+
+Read only, not executed: every Julia, Zig and Elixir defect listed in the
+register; the hermeneia codec defects; the verisimdb gate bypass.
+
+== Waiting on the owner
+
+. Seven fix sessions were started on 2026-12-15, one per repository (verisimdb, lithoglyph, gnpl, quandledb, hermeneia, vocarium, trope-checker). The trope-checker one found its defect already fixed on main (pull request 135) and opened nothing. The lithoglyph one found LG-P0-1 to LG-P0-4 already fixed on main (pull request 80) and opened nothing; the register rows are corrected. verisimdb (pull request 378), quandledb (138), gnpl (41) and vocarium (83) were likewise already fixed on main; those results are the fix sessions' reports, not rerun here. hermeneia 98 (four confirmed accepting defects) was merged by the owner on 2026-12-15; cargo test on main 56b788a passes 47 of 47 here. vocarium 84 (two more accepting defects) and verisimdb 382 (stale counts) were also merged by the owner on 2026-12-15. lithoglyph 85 and 86 (stale claims in documents; 86 leaves the status in one file, `docs/status/PROOF-STATUS.adoc`) were merged by the owner the same day. Open draft: quandledb 140 (the whitepaper claim that the fundamental quandle is a complete invariant). Reported by the vocarium session and confirmed here on trope-checker main e4ba2b4 (new register row TR-P0-2, not fixed): tropecheck-rs returns `p-sufficient` for a `fuse` edge with `merge:Single`, which the IR schema forbids.
+. The external list `PROOF-REQUIREMENTS-MASTER.adoc` (on the owner's desktop) has not been reconciled with the register.
+. Two proposed additions to this repository are not written: the reviewed cubical proof profile for quandledb, and the rule that a soundness theorem is accepted only if a seeded fault makes it fail.
+
+== Owner rulings recorded on 2026-12-07
+
+* Full cubical for quandledb only.
+* Trope fidelity is worst case: sum along a path, maximum over inputs (`MaxPlusTop` in `resource-algebra`).
+
+== Not done
+
+* Experiments E4 to E6 (differential fuzzing of the Rust ports, quandledb query tests, bofig merge model).
+* Dedukti transport.
+* `tropical-types` was not read beyond its file list.
+* No change was made to the eight database repositories.
+
+== Departures met in this repository, reported not fixed
+
+* `CLAIMS.a2ml` at the root, `audits/assail-classifications.a2ml`, and the `STATE-template.a2ml` files under `3-practice/session-management-standards/handover/`.
+* `standards_chora.deed` `(status)` still names `.machine_readable/descriptiles/STATE.a2ml` as its evidence source.
+* The wiki track pages still describe A2ML artefacts as current.
+
+== Next step
+
+Start the fix tasks; then prove the convergence rung of the recovery theorem
+in Agda beside `echo-types` `EchoPartialSection.agda`.

@@ -209,6 +209,20 @@ prs='[
 expect "the pin applier's PR is selected; same branch by a human, or the bot elsewhere, is not" \
   "5	chore/re-point-standards-workflow-pins	eee" "$(printf '%s' "$prs" | select_prs)"
 
+# Any other PR opts in with the label, and the same-repo and non-draft guards
+# still hold. Unlabelled, or labelled with something else, it is left alone.
+prs='[
+ {"number":10,"draft":false,"labels":[{"name":"regen-actions-lock"}],"user":{"login":"someone"},"head":{"ref":"feat","sha":"k10","repo":{"full_name":"o/r"}},"base":{"repo":{"full_name":"o/r"}}},
+ {"number":11,"draft":false,"labels":[{"name":"ci"}],"user":{"login":"someone"},"head":{"ref":"feat2","sha":"k11","repo":{"full_name":"o/r"}},"base":{"repo":{"full_name":"o/r"}}},
+ {"number":12,"draft":true,"labels":[{"name":"regen-actions-lock"}],"user":{"login":"someone"},"head":{"ref":"feat3","sha":"k12","repo":{"full_name":"o/r"}},"base":{"repo":{"full_name":"o/r"}}},
+ {"number":13,"draft":false,"labels":[{"name":"regen-actions-lock"}],"user":{"login":"someone"},"head":{"ref":"feat4","sha":"k13","repo":{"full_name":"fork/r"}},"base":{"repo":{"full_name":"o/r"}}},
+ {"number":14,"draft":false,"user":{"login":"someone"},"head":{"ref":"feat5","sha":"k14","repo":{"full_name":"o/r"}},"base":{"repo":{"full_name":"o/r"}}}
+]'
+expect "a labelled same-repo PR is selected; another label, a draft, a fork or no labels are not" \
+  "10	feat	k10" "$(printf '%s' "$prs" | select_prs)"
+expect "the opt-in label is the one OPTIN_LABEL names" \
+  "11	feat2	k11" "$(printf '%s' "$prs" | OPTIN_LABEL=ci select_prs)"
+
 # --- commit_lock -----------------------------------------------------------
 d="$(fixture commit)"
 oid="$(commit_lock o/r dependabot/x 3333333333333333333333333333333333333333 "$d")"

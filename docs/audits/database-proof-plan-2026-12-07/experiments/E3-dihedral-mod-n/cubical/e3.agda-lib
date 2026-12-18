@@ -1,0 +1,4 @@
+name: e3
+include: .
+depend: cubical
+flags: --cubical --safe

@@ -532,6 +532,13 @@ whole (J33). Every member is optional. The rules it adds to the grammar:
   never empty;
 * no model pin and no language allow or ban list (YD04, YL3), no `(agentic …)`
   and no `(rule …)` (YF02);
+* `(repo-settings (exception …) …)` (owner ruling O-9, 2026-12-15), the
+  settings exceptions the settings applier reads: at most once and not empty;
+  each `(exception …)` has all five members, `:setting` (a key as the applier
+  reports it, dotted snake_case, no key twice), `:reason` (non-empty),
+  `:affirmed`, `:affirmed-by` (a symbol) and `:expires`, which is not before
+  `:affirmed`. An `:expires` already past is warned, not refused. There is no
+  `:value`: an exception only stops a write;
 * the J19 journal, `(settings (affirmation :may-change (…) :report-to (…))
   (relaxation …) …)`: each entry has all seven members; `:seq` runs 1, 2, 3 …
   with no gap and no duplicate, or the journal is refused whole; `:value`

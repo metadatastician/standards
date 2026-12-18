@@ -98,3 +98,10 @@ Code Quality enablement in repository settings and a successful coverage upload.
 
 * `QUICKSTART-DEV.adoc`, `llm-warmup-dev.md`, `CONTRIBUTING.md`,
   `docs/decisions/` (ADRs), `docs/*-POLICY.adoc`.
+
+== See also: the database proof plan (2026-12-07)
+
+`docs/audits/database-proof-plan-2026-12-07/README.adoc` is a dated plan for
+the proofs of four database and query-language pairs. It is a proposal and
+changes no proof status. The theorists track
+(link:../theorists/index.adoc[theorists]) explains how to read it.
