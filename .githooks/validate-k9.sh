@@ -181,6 +181,7 @@ ADVISORY=0
 CONFORMING=0
 STALE=0
 ROUTED=0
+UNCHECKED=0
 
 while IFS= read -r line; do
   [ -z "$line" ] && continue
@@ -190,6 +191,19 @@ while IFS= read -r line; do
   # and under `set -o pipefail` that would abort the hook halfway through a
   # clean tree — reporting neither a pass nor a failure.
   rules="$(printf '%s' "$line" | grep -oE '"rule":"K9-[ESNC][0-9]+"' | sed 's/.*:"//; s/"//' | sort -u | tr '\n' ' ' | sed 's/ $//' || true)"
+
+  skipped="$(printf '%s' "$line" | sed -nE 's/.*"skipped":([0-9]+).*/\1/p')"
+
+  # A "pass" with skipped checks is NOT conforming: the validator records a
+  # coordination file whose validator is not installed as a K9-E007 skip, and
+  # without --strict (this hook's L1 default) its verdict stays "pass".
+  # Counting it as conforming would report an unchecked file as clean and let
+  # --prune delete its ledger line (standards#1662).
+  if [ "$verdict" = pass ] && [ "${skipped:-0}" -gt 0 ]; then
+    echo -e "${YEL}[validate-k9] unchecked${NC} $file — ${skipped} check(s) skipped${rules:+ ($rules)}; not counted as conforming" >&2
+    UNCHECKED=$((UNCHECKED + 1))
+    continue
+  fi
 
   case "$verdict" in
     routed)
@@ -263,7 +277,7 @@ if [ "$STALE" -gt 0 ] || [ "$HARD" -gt 0 ]; then
   exit 1
 fi
 
-echo -e "${GRN}[validate-k9]${NC} $CONFORMING conforming, $ADVISORY grandfathered, $ROUTED routed out of scope (layer $LAYER, contract v1.0.0)"
+echo -e "${GRN}[validate-k9]${NC} $CONFORMING conforming, $ADVISORY grandfathered, $UNCHECKED unchecked, $ROUTED routed out of scope (layer $LAYER, contract v1.0.0)"
 if [ "$LAYER" = "L0" ] || [ "$LAYER" = "L1" ]; then
   # Say out loud what was NOT checked. A lexical pass is not a conformance
   # result, and the difference is the whole point of §12.
