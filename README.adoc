@@ -310,6 +310,10 @@ Three things now keep that from recurring:
 The full measurement, including the 3h20m of red `main` that motivated it, is in
 link:docs/audits/audit-ci-context-producibility-2026-09-20.adoc[the context-producibility audit].
 
+A dated plan for the proofs of the four database and query-language pairs is in
+link:docs/audits/database-proof-plan-2026-12-07/README.adoc[the database proof plan]. It is a
+proposal and changes no proof status.
+
 === CI/CD Workflows
 
 Copy these workflows to `.github/workflows/` in your repository:

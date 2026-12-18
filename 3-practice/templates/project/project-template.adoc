@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: MPL-2.0
+= Project template (estate standard)
+:toc: macro
+
+toc::[]
+
+GitHub Projects have no file-based template inheritance: an organisation
+project template is created in the Projects UI (or copied from an existing
+project), not from a file in this repository. This document is the
+specification to copy, so every estate board looks the same.
+
+== Fields
+
+[cols="1,1,3",options="header"]
+|===
+|Field |Type |Values
+|Status |Single select |Todo / In Progress / Done
+|Gate |Single select |G0–G6
+|Priority |Single select |P0–P3
+|Owner |Single select |Jonathan / Joshua / Kenneth / Hypatia
+|Plane |Single select |Research / Engineering / Governance / Life
+|Concern |Text |One-line concern this item serves
+|===
+
+== Views
+
+* *Table* — all fields, grouped by Status, sorted by Priority.
+* *Board* — columns by Status, cards showing Priority, Gate, Owner.
+* *Roadmap* — by target date where set; undated items stay visible, never hidden.
+
+== Workflows
+
+* Item added → Status = Todo.
+* Sub-issues auto-added from parent issues.
+* Item closed → Status = Done; item reopened → Status = Todo.
+* Linked PR opened → In Progress; PR merged → Done.
+* Auto-archive Done items after 90 days.
+* Per-repository auto-add: `is:issue,pr is:open` for each repository in scope.
+
+== Rules
+
+* One master plan per estate; PRs close their own sub-issue only
+  (`Closes #sub`), the parent closes when all children and acceptance
+  evidence are done.
+* Denominators always: "5 of 8 done", never a bare percentage.

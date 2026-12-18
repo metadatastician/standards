@@ -153,6 +153,11 @@ export function collect(root, directory, env = process.env, opts = {}) {
   const runtime = env.BUN_BIN || 'bun';
   const tools = { runtime: process.version, bun: execute(root, runtime, ['--version']).output.trim(), nickel: execute(root, 'nickel', ['--version']).output.trim() };
   fs.writeFileSync(path.join(directory, 'tools.json'), JSON.stringify(tools, null, 2) + '\n');
+  // k9-validate.sh hands every coordination-dialect file to the coordination validator (K9-E007,
+  // standards#1662) and records a skip, which the strict corpus run reports as indeterminate, when that
+  // validator is not installed. Install it once, before the self-test and the corpus run use it.
+  const coordInstall = execute(root, runtime, ['install', '--frozen-lockfile'], {}, t('2-protocols/k9-coordination/tools/validate'));
+  fs.writeFileSync(path.join(directory, 'coordination-install.log'), `install exit ${coordInstall.code}\n${coordInstall.output}`);
   const deedRows = [];
   for (const f of deeds) {
     if (f === '__missing_repo_deed__') { deedRows.push(item('repo deed', 'indeterminate', 'No tracked root <repo>_chora.deed found.')); continue; }

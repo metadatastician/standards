@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Settings auto-apply: runbook and owner prerequisites
+:toc: macro
+:status: DRAFT v0.1 (2026-12-15). Implements the APPLY and EXCEPTIONS rulings of 2026-12-15. Nothing here has written a live setting.
+
+toc::[]
+
+== 1. Pieces
+
+[cols="2,4",options="header"]
+|===
+| Piece | Role
+| `scripts/apply-settings-canon.sh --class-map` | The layered applier: baseline ⊕ class ⊕ areas, minus deed exceptions (header of the script; BASELINE-REVIEW section 2).
+| `scripts/sync-class-properties.sh` | Registry → class map (and, in organisations, → custom properties).
+| `scripts/census-linear-history.sh` | Read-only census of merge commits on each default branch → `{"owner/name": true\|false\|null}` for `linear_history_ready` (O8; section 4a).
+| `scripts/plan-org-rulesets.sh` | Org ruleset bodies, dry-run only.
+| `.github/workflows/settings-auto-apply.yml` | Nightly, staged, one owner at a time, one apply log per owner, with the linear-history census before each apply (section 4a).
+| `.github/workflows/settings-drift-detect.yml` | Weekly, report-only, independent of the applier.
+| `config/settings/overlays/` | Class and area overlays.
+| `config/settings/canary.txt` | The canary ring.
+|===
+
+== 2. Rollout
+
+[cols="1,3,3",options="header"]
+|===
+| Stage (`SETTINGS_APPLY_STAGE`) | What it writes | Move on when
+| `dry-run` (default) | nothing; a full report per owner | two nightly reports agree with expectations, and every `HOLD` has an owner answer
+| `canary` | `config/settings/canary.txt` intersected with the class map (`scripts/settings-stage-select.sh`): `hyperpolymath/nexia-list`, the owner's pick (P8). A roster entry the registry does not hold is logged `NOT-IN-REGISTRY` and never walked | a canary run is `FIXED` throughout and the next night writes nothing (idempotent)
+| `canary` + `metadatastician/standards` | standards, added to `canary.txt` as a second ring (O-11 (a)): its 7 armed auto-merges are disarmed first, then the settings are switched off; `allow_merge_commit` follows `linear_history_ready` (O8) | standards reads back clean twice
+| `class:sole-mpl` | the default class | one clean week
+| `class:palimpsest`, `class:collaborative` | those classes | one clean week each
+| `all` | everything the class map reaches | —
+|===
+
+`shared-joshua` is report-only through its overlay at every stage. `third-party`
+and `out-of-scope` are never written at any stage. A manual dispatch can only
+choose `dry-run` or repeat the stage the variable allows; it cannot widen.
+
+*Stop everything:* set the repository variable `SETTINGS_APPLY_KILL=1`, or
+commit `config/settings/APPLY-KILL`. Reports keep running.
+
+== 3. Exceptions in a repository
+
+In `.machine_readable/descriptiles/AGENTIC.deed`:
+
+[source,lisp]
+----
+(repo-settings
+  (exception :setting "allow_merge_commit"
+             :reason "default branch has local merge commits (D216)"
+             :affirmed "2026-12-15" :affirmed-by owner :expires "2027-06-15"))
+----
+
+* `:setting` is the key column of the applier's report (`allow_merge_commit`,
+  `security_and_analysis.secret_scanning`, `actions_workflow.default_workflow_permissions`,
+  `vulnerability_alerts`, …). A prefix on a dot boundary covers its children;
+  `actions` holds the whole Actions policy step.
+* All five members are required. An incomplete exception, or a deed that fails
+  `deed_lint`, holds the *whole* repository. So does an `:expires` that is
+  date-shaped but not a calendar date (`2026-02-31`): it is never read as
+  expired.
+* An exception only stops a write. It never supplies a value.
+* Expired: honoured one more cycle (`EXPIRED-HELD`), then enforced (`EXPIRED`).
+* O-9 ruled (a) on 2026-12-15. The grammar and `deed_lint --agentic` support
+  are in standards#1826. Until that lands, `deed_lint --agentic` refuses the
+  clause, so a repository that lints `AGENTIC.deed` strictly must wait for it.
+  The applier reads the clause through the generic `deed_lint --ast-json`,
+  which accepts it, and checks the five members itself.
+
+== 4. Owner prerequisites (deliverable 5)
+
+Nothing in this list is done by this work. Each item is for the owner.
+
+[cols="1,4,2",options="header"]
+|===
+| # | Prerequisite | Where
+| P1 a| *Widen the existing App (`APP_ID`)*: ruled 2026-12-15. It is installed on `hyperpolymath`, `metadatastician` and `catachresis-colloquium` (the installations `action-pins-applier.yml` already mints tokens for); `stuff-of-awe` needs an installation. The permission diff to apply on the App's settings page, as the level each must *reach* (raise, never lower; this session cannot read the App's current grants, so compare on that page):
+
+* Repository permissions:
+** *Administration*: *Read and write*. Needed for the merge, auto-merge and security settings (`PATCH /repos`), workflow permissions, the Actions policy, vulnerability alerts and automated security fixes, and repository rulesets.
+** *Custom properties*: *Read and write* (to write `estate_class`, `settings_ring` and the rest on a repository) [D: name as GitHub lists it; confirm on the page].
+** *Pull requests*: *Read and write* (to disarm armed auto-merge before switching it off).
+** *Contents*: *Read* (to read `AGENTIC.deed` exceptions).
+* Organisation permissions:
+** *Custom properties*: *Admin* only to create the five properties of `schema.json`; *Read and write* is enough afterwards for values [D: confirm the levels on the page]. Granting Admin for the one-off schema write and lowering it after is the narrower path.
+* Never: the App is never added as a ruleset bypass actor, and nothing here adds one.
+
+*Risk.* `APP_ID` already holds tokens for pin bumping on three owners. Widening it means one compromised key, or one bad workflow run, can now change any setting the applier models on every repository it is installed on, and disarm auto-merge. Mitigations in place: the token is minted per owner per job and lives for one hour; the applier writes only modelled keys and reads every write back; the kill switch and the stage variable sit outside the App; `APP_PRIVATE_KEY` is a repository secret on standards only. Worth adding: restrict the installation to *selected repositories* where an owner allows it, and rotate the private key after widening. | GitHub → Settings → Developer settings → GitHub Apps → the App → Permissions & events
+| P2 | *Repository variables on `metadatastician/standards`*: `SETTINGS_APPLY_STAGE=dry-run`, `SETTINGS_APPLY_KILL=0`, `CHORA_REGISTRY_REF=<40-hex commit of chora-registry>`, and optionally `CHORA_REGISTRY_REPO` (default `hyperpolymath/chora-registry`) should the registry move. The workflow refuses to run without a full SHA. | standards → Settings → Variables
+| P3 | *Custom properties* in each organisation: create the five properties of `config/settings/properties/schema.json` (`PATCH /orgs/{org}/properties/schema`, or the org settings page). `metadatastician` already has the feature (three properties exist); `catachresis-colloquium` and `stuff-of-awe` are unverified from here. | each org → Settings → Custom properties
+| P4 | *The `settings-class` scheme in chora-registry*: O-13 ruled (a) 2026-12-15; drafted as hyperpolymath/chora-registry#136 with the four placements LICENCE-POLICY names. The remaining ~328 placements: method ruled 2026-12-15, *evidence-only, batch-confirmed by the owner, no defaults*; a separate thread proposes placements from evidence and the owner confirms them in batches. Until a repository is placed it is held and nothing is written to it. Also needed for O8: `linear_history_ready` per repository. A ruling is recorded in `config/settings/properties/linear-history-ready.json` (nexia-list: `true`, owner ruling 2026-12-15) and always wins; otherwise the measured census (section 4a) supplies it. A repository with neither is unknown and holds `allow_merge_commit`. | `hyperpolymath/chora-registry` seed
+| P5 | *The `repo-settings` clause* in the `agentic` deed profile (O-9). | standards `1-formats/deed`
+| P6 | *Rulings*. Ruled 2026-12-15: O8 (a), O-10 (a), O-13 (a). Not ruled: O-12 (the owner is reconsidering organisations and an enterprise account; both arms stay and the owner list is read from `config/settings/properties/owners.json`, so a move is configuration, not code). Ruled later the same day: O-9 (a) (standards#1826), O-11 (a) (standards converges in a later ring, not as the first canary), P8 (a) (a small MPL sole-owner repository; candidates in P8) and the App (P1). | BASELINE-REVIEW section 9
+| P7 | *Plan limits to confirm by probe* on each owner: org rulesets on private repositories (Team and up), secret scanning on private repositories (paid), `evaluate` mode (Enterprise). | first dry-run report
+| P8 | *The canary*: ruled (a) 2026-12-15, a small, low-traffic MPL-2.0 sole-owner repository; *picked 2026-12-15: `hyperpolymath/nexia-list`*, placed `settings-class sole-mpl` in chora-registry#136. Candidates, measured 2026-12-15 (each standalone in the registry, `LICENSE` MPL-2.0, authors over the last 60 commits, tracked files): `hyperpolymath/unified-dataset-vocab` (only the owner and dependabot; 121 files; the smallest, so the recommended pick); `hyperpolymath/empty-linter` (the owner, dependabot and agent bots; 205 files); `hyperpolymath/nexia-list` (the same mix; 199 files). Not measured from here: open PRs, armed auto-merge, and current settings, which the first dry-run report shows. The pick must also be placed `settings-class sole-mpl` in chora-registry, or the applier holds it. `config/settings/canary.txt` lists it; nothing is written until the owner widens the App (P1). `metadatastician/standards` is a later ring (O-11). | this repository and chora-registry
+|===
+
+== 4a. The linear-history census (P4, O8)
+
+`scripts/census-linear-history.sh` measures what O8 needs: whether the default
+branch of each repository already has merge commits (D216). It only reads.
+
+[source,bash]
+----
+scripts/sync-class-properties.sh --seed SEED --emit-map map.json --map-only
+scripts/census-linear-history.sh --class-map map.json --out census.json > census.tsv
+scripts/sync-class-properties.sh --seed SEED --emit-map map.json --map-only --linear-history census.json
+----
+
+* *Method.* One treeless, bare, single-branch clone per repository
+  (`git clone --bare --single-branch --filter=tree:0`), then
+  `git rev-list --merges --count HEAD`. The remote HEAD is the default branch,
+  so no API call is made. Every merge reachable from the default branch counts,
+  not only the first-parent line. Each clone is deleted before the next.
+* *Cost.* Commit objects only, about 1.7 KB a commit. Measured 2026-12-15:
+  `metadatastician/standards` (1,778 commits) took about 1 s and 3.1 MB. The
+  REST commits API would need one call per 100 commits and is not used.
+* *Bound.* `--timeout SECS` per repository (default 300). `--depth N` limits the
+  fetch: a merge found is still `false`, but a truncated history without one is
+  `null`, never `true`.
+* *Fail closed.* A repository that cannot be cloned, an empty repository and a
+  timeout are `null` (`UNKNOWN`). Only a history read in full can be `true`.
+  Private repositories need git credentials for `https://github.com`
+  (`gh auth setup-git`, or the App token in CI). Git never prompts.
+* *Never read.* `007` (any owner) and repositories of class `out-of-scope`.
+* *Output.* `census.json` is `{"owner/name": true|false|null}`. The TSV on stdout
+  is the evidence: merge count, commit count and the latest merge.
+* *Consumed by* `sync-class-properties.sh --linear-history census.json`. A
+  ruling in `linear-history-ready.json` wins over the census, and any
+  difference is reported on stderr. `null` and unnamed repositories stay
+  unknown. A census entry the registry does not hold is ignored and reported.
+  A value that is not `true`, `false` or `null` refuses the run. The map records
+  each value's source (`linear_history_source`: `ruling` or `census`) and the
+  census file's SHA-256. Census values reach the organisation property
+  `linear_history_ready` only through the sync's `--apply`, under the same stage
+  and kill switch as every other property.
+* *First live sample* (2026-12-15, read-only): `metadatastician/standards` 56
+  merges (latest 2026-09-15), `hyperpolymath/nexia-list` 4 (latest 2026-12-06;
+  ruled `true` regardless), `hyperpolymath/unified-dataset-vocab` 1. All three
+  are `false` by measurement.
+* *Nightly.* `settings-auto-apply.yml` runs the census in each owner's job,
+  over the repositories the stage selects (never `out-of-scope`), with that
+  owner's App token as the git credential (`gh auth setup-git`; Contents: read,
+  P1), `--timeout 120`. It then rebuilds the class map with
+  `--linear-history`, so the applier sees the measured value. A refused census
+  (exit 2) fails the job before any apply. `census-OWNER.tsv` and
+  `census-OWNER.json` are uploaded with the apply log, and the step summary
+  counts `LINEAR`, `MERGES` and `UNKNOWN`. The census writes nothing, so it runs
+  at every stage, `dry-run` included, and ignores the kill switch.
+* *Tests.* `tests/test_census_linear_history.sh` uses real fixture
+  repositories over `file://`, a logging git and a `gh` that fails if called.
+
+== 5. When the rollout gets repetitive
+
+Once the canary is clean, widening class by class is mechanical: flip a
+variable, read a report, answer `HOLD` rows. That loop suits a Sonnet thread
+(estate rule 16), with this runbook as its brief and the owner answering only
+the `HOLD` rows and the expired exceptions.

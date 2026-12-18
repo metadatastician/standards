@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MPL-2.0
+# Mutant 2: an exclusion of merge_group anywhere in the expression is an unconditional skip, so an affirmative alternative beside it is missed (95fabec).
+if_expr_skips_merge_group() {
+  local e="$1"
+  [ -n "$e" ] || return 1
+  # An expression that EXCLUDES merge_group is the skip itself, not an alternative:
+  # `github.event_name != 'merge_group'` and `!(... merge_group ...)` are false on a
+  # queue run. Check that before treating the word as an affirmative mention.
+  if grep -Eq "!=[[:space:]]*['\"]merge_group['\"]|![[:space:]]*\\([^)]*merge_group" <<<"$e"; then return 0; fi
+  case "$e" in *merge_group*) return 1 ;; esac
+  # `github.event_name != '<other>'` is TRUE on merge_group: drop it before asking
+  # whether any event reference remains.
+  e="$(printf '%s' "$e" | sed -E "s/github\.event_name[[:space:]]*!=[[:space:]]*['\"][A-Za-z_]*['\"]//g")"
+  grep -Eq 'github\.event_name|github\.event\.pull_request|github\.event\.number|github\.head_ref|github\.base_ref' <<<"$e"
+}
