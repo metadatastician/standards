@@ -175,7 +175,7 @@ jobs:
     # scripts/check-guix-ci-image-pin.sh fails when it disagrees with the deed.
     # --privileged: guix-daemon builds in a chroot, which needs CAP_SYS_ADMIN.
     container:
-      image: ghcr.io/metadatastician/guix-ci@sha256:__GUIX_CI_DIGEST__
+      image: ghcr.io/metadatastician/guix-ci@sha256:ab0a82b2bce84a93b1e43e901d4b7d56a046a77df997d49bf13078c08de82b57
       options: --privileged
     timeout-minutes: 20
     steps:
@@ -280,7 +280,7 @@ jobs:
     # scripts/check-guix-ci-image-pin.sh fails when it disagrees with the deed.
     # --privileged: guix-daemon builds in a chroot, which needs CAP_SYS_ADMIN.
     container:
-      image: ghcr.io/metadatastician/guix-ci@sha256:__GUIX_CI_DIGEST__
+      image: ghcr.io/metadatastician/guix-ci@sha256:ab0a82b2bce84a93b1e43e901d4b7d56a046a77df997d49bf13078c08de82b57
       options: --privileged
     timeout-minutes: 40
     env:
