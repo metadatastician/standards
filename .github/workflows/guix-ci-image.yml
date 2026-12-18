@@ -99,3 +99,7 @@ jobs:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
+          # The storage record (a linked-artifact entry for the org) needs the
+          # artifact-metadata: write permission. The digest pin is the control
+          # here, so the record is off and the job keeps its least privilege.
+          create-storage-record: false
