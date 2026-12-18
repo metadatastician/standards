@@ -12,20 +12,34 @@
     "squash_merge_commit_title": "PR_TITLE",
     "squash_merge_commit_message": "PR_BODY",
     "security_and_analysis": {
-      "secret_scanning": { "status": "enabled" },
-      "secret_scanning_push_protection": { "status": "enabled" },
-      "dependabot_security_updates": { "status": "enabled" }
+      "secret_scanning": {
+        "status": "enabled"
+      },
+      "secret_scanning_push_protection": {
+        "status": "enabled"
+      },
+      "dependabot_security_updates": {
+        "status": "enabled"
+      }
     }
   },
   "repo_private_overrides": {
     "note": "secret_scanning and push_protection are not available on private repos of a Free account; the applier drops the security_and_analysis block on visibility=private and reports it.",
-    "security_and_analysis": { "dependabot_security_updates": { "status": "enabled" } }
+    "security_and_analysis": {
+      "dependabot_security_updates": {
+        "status": "enabled"
+      }
+    }
   },
   "actions_permissions": {
     "endpoint": "PUT /repos/{o}/{r}/actions/permissions",
     "enabled": true,
     "allowed_actions": "selected",
-    "patterns_allowed": { "canon": "config/settings/actions-allowlist.json", "endpoint": "PUT /repos/{o}/{r}/actions/permissions/selected-actions", "note": "REQUIRED wherever allowed_actions is selected. An EMPTY patterns_allowed refuses every third-party action, including transitively through a reusable workflow, where actions are judged against the CALLER repo allow-list. Runs then die at startup with jobs.total_count == 0 and emit NO check run, so a required context never reports and the repo looks GREENER than a healthy one. Measured on 239 repositories 2026-09-14." },
+    "patterns_allowed": {
+      "canon": "config/settings/actions-allowlist.json",
+      "endpoint": "PUT /repos/{o}/{r}/actions/permissions/selected-actions",
+      "note": "REQUIRED wherever allowed_actions is selected. An EMPTY patterns_allowed refuses every third-party action, including transitively through a reusable workflow, where actions are judged against the CALLER repo allow-list. Runs then die at startup with jobs.total_count == 0 and emit NO check run, so a required context never reports and the repo looks GREENER than a healthy one. Measured on 239 repositories 2026-09-14."
+    },
     "sha_pinning_required": true
   },
   "actions_workflow_permissions": {
@@ -33,13 +47,27 @@
     "default_workflow_permissions": "read",
     "can_approve_pull_request_reviews": false
   },
-  "vulnerability_alerts": { "endpoint": "PUT /repos/{o}/{r}/vulnerability-alerts", "enabled": true },
-  "automated_security_fixes": { "endpoint": "PUT /repos/{o}/{r}/automated-security-fixes", "enabled": true },
-  "per_repo_deltas_allowed": ["description", "homepage", "topics", "has_wiki", "has_projects", "has_discussions", "has_pages", "visibility"],
-  "owner_rulings": {
-    "2026-11-18": "Auto-merge off estate-wide: allow_auto_merge=false. scripts/apply-settings-canon.sh disarms auto-merge already armed on open PRs before switching the setting off. Supersedes the arming rule in docs/DEPENDABOT-POLICY.adoc section 1 until that policy is revised."
+  "vulnerability_alerts": {
+    "endpoint": "PUT /repos/{o}/{r}/vulnerability-alerts",
+    "enabled": true
   },
-  "open_owner_decisions": {
-    "O8": "allow_merge_commit / allow_rebase_merge are false here (squash-only). If the owner keeps merge commits, flip allow_merge_commit to true and add \"merge\" to allowed_merge_methods in rulesets/base.json."
+  "automated_security_fixes": {
+    "endpoint": "PUT /repos/{o}/{r}/automated-security-fixes",
+    "enabled": true
+  },
+  "per_repo_deltas_allowed": [
+    "description",
+    "homepage",
+    "topics",
+    "has_wiki",
+    "has_projects",
+    "has_discussions",
+    "has_pages",
+    "visibility"
+  ],
+  "owner_rulings": {
+    "2026-11-18": "Auto-merge off estate-wide: allow_auto_merge=false. scripts/apply-settings-canon.sh disarms auto-merge already armed on open PRs before switching the setting off. Supersedes the arming rule in docs/DEPENDABOT-POLICY.adoc section 1 until that policy is revised.",
+    "2026-12-15": "O8 ruled (a): squash-only plus linear history (allow_merge_commit and allow_rebase_merge false), with merge commits kept per D216 where the default branch has local merge commits. The layered applier (--class-map) reads linear_history_ready (class map, then the live property): false adds config/settings/overlays/area/merge-history.json (allow_merge_commit true); unknown holds allow_merge_commit. rulesets/base.json allowed_merge_methods follows the same property.",
+    "2026-12-15 nexia-list": "linear_history_ready = true for hyperpolymath/nexia-list (owner ruling, relayed by the hub): squash-only from now on, the existing merge commits stay in history. Recorded in config/settings/properties/linear-history-ready.json, so the canary converges allow_merge_commit=false."
   }
 }

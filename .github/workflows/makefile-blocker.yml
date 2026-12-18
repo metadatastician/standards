@@ -14,6 +14,10 @@ on:
       - '**/Makefile'
       - '**/Makefile.*'
       - '**/*.mk'
+  # merge_group cannot carry a paths: filter, so this runs on every queued commit;
+  # the job logic below is written to be correct when nothing relevant changed.
+  merge_group:
+    types: [checks_requested]
 
 # Estate guardrail: cancel superseded runs so re-pushes / rebased PR
 # updates do not pile up queued runs against the shared account-wide
@@ -37,7 +41,22 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Fail on Makefile presence
+        env:
+          EVENT_NAME: ${{ github.event_name }}
         run: |
+          # merge_group has no paths: filter, so this job runs on every queued
+          # commit, not only when a Makefile-like file changed. On pull_request the
+          # filter is the only thing that decided whether to run, and the step
+          # fails unconditionally; keep that exactly. On merge_group fail only if
+          # one is actually present (and report a pass otherwise: this job must
+          # not reject a queue commit that has no Makefile).
+          if [ "$EVENT_NAME" = merge_group ]; then
+            found="$(find . -path ./.git -prune -o \( -name "Makefile" -o -name "Makefile.*" -o -name "*.mk" \) -print | grep -v ".github" || true)"
+            if [ -z "$found" ]; then
+              echo "No Makefiles present."
+              exit 0
+            fi
+          fi
           echo "::error::Makefiles are not permitted in Hyperpolymath repositories."
           echo ""
           echo "Use the Mustfile/justfile system instead:"
