@@ -14,6 +14,11 @@ D2=sha256:2222222222222222222222222222222222222222222222222222222222222222
 fresh() { # name -> fixture root with the canon files and an empty workflows dir
   r="$work/$1"; mkdir -p "$r/3-practice/provisioning/images/guix-ci" "$r/.github/workflows"
   cp "$here/3-practice/provisioning/provisioning-standard_praxis.deed" "$r/3-practice/provisioning/"
+  # The canonical deed may be published; every case starts from the pending shape
+  # and adds publication itself (publish), so reset the state and drop its metadata.
+  sed -i -e 's/^\(    :guix-ci-image-state\) published/\1 pending/' \
+         -e '/^    :guix-ci-image-digest /d; /^    :guix-ci-built /d; /^    :guix-ci-expires /d' \
+    "$r/3-practice/provisioning/provisioning-standard_praxis.deed"
   cp "$here/3-practice/provisioning/images/guix-ci/Containerfile" "$r/3-practice/provisioning/images/guix-ci/"
   printf '%s' "$r"
 }

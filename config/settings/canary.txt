@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MPL-2.0
+# config/settings/canary.txt -- repositories in the canary ring, one owner/name per line.
+# The scheduled applier writes only to these while its stage is canary.
+#
+# Owner pick 2026-12-15 (ruling P8 (a)): hyperpolymath/nexia-list, a small,
+# low-traffic, MPL-2.0, sole-owner repository, placed settings-class sole-mpl
+# in chora-registry (#136). Nothing is written until the owner widens APP_ID.
+# Candidates, measured 2026-12-15 (registry: standalone; LICENSE: MPL-2.0;
+# authors in the last 60 commits; tracked files):
+#   hyperpolymath/unified-dataset-vocab  owner + dependabot only; 121 files  <- smallest
+#   hyperpolymath/empty-linter           owner + dependabot + bots; 205 files
+#   hyperpolymath/nexia-list             owner + dependabot + bots; 199 files
+# The pick must also be placed settings-class sole-mpl in chora-registry, or
+# the applier holds it (UNCLASSIFIED).
+#
+# Not the canary (ruling O-11 (a)): metadatastician/standards converges in a
+# later ring, after O8 -- its 7 armed auto-merges are disarmed first, then the
+# settings are switched off.
+hyperpolymath/nexia-list

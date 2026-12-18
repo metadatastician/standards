@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "purpose": "Organisation custom properties that carry a repository's settings class. Body of PATCH /orgs/{org}/properties/schema (one entry per property). The values come from chora-registry (estate_class, chora_id, the proof area) and from config/settings/canary.txt (settings_ring); scripts/sync-class-properties.sh writes them. Repository admins cannot edit them (values_editable_by: org_actors), so a repository cannot declassify itself.",
+  "existing_properties_kept": {
+    "note": "Already defined on metadatastician (measured 2026-12-15 on metadatastician/standards). Not redefined here, never deleted by any script in this repository.",
+    "names": ["active", "deploys_to_production", "open_source"]
+  },
+  "properties": [
+    {
+      "property_name": "estate_class",
+      "value_type": "single_select",
+      "required": false,
+      "allowed_values": ["sole-mpl", "shared-joshua", "palimpsest", "collaborative", "third-party", "out-of-scope"],
+      "values_editable_by": "org_actors",
+      "description": "Settings class from the chora-registry settings-class scheme (3-practice/LICENCE-POLICY.adoc classes). Unset means unclassified: baseline floors only, no class overlay, and the applier holds the repository."
+    },
+    {
+      "property_name": "estate_area",
+      "value_type": "multi_select",
+      "required": false,
+      "allowed_values": ["proof", "product", "template-source", "org-meta", "gcrypt-vault", "mirror"],
+      "values_editable_by": "org_actors",
+      "description": "Overlay areas. proof comes from the registry (clade-12 fv); gcrypt-vault from config/rulesets/gcrypt-vault-class.txt; product, template-source and org-meta are live facts and are written here only so org rulesets can target them."
+    },
+    {
+      "property_name": "settings_ring",
+      "value_type": "single_select",
+      "required": false,
+      "allowed_values": ["canary", "ring-1", "all"],
+      "values_editable_by": "org_actors",
+      "description": "Staged rollout ring from config/settings/canary.txt. A new org ruleset is first created targeting settings_ring=canary, then widened."
+    },
+    {
+      "property_name": "chora_id",
+      "value_type": "string",
+      "required": false,
+      "values_editable_by": "org_actors",
+      "description": "The repository's opaque chora id (UUIDv8) as the registry stores it. Lets a reader check that the property row and the registry row name the same repository after a rename."
+    },
+    {
+      "property_name": "linear_history_ready",
+      "value_type": "true_false",
+      "required": false,
+      "values_editable_by": "org_actors",
+      "description": "true: squash-only and linear history from now on (O8, ruled 2026-12-15); existing merge commits stay in history. false: merge commits stay on (D216). Set per repository in config/settings/properties/linear-history-ready.json, each entry citing its ruling; sync-class-properties.sh carries it into the class map and this property. Targets Require-Linear-History."
+    }
+  ]
+}

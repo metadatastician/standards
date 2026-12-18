@@ -27,6 +27,8 @@ name: Self Test
 
 on:
   pull_request:
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
   workflow_dispatch:
@@ -238,7 +240,7 @@ jobs:
       # commit. fetch-depth: 0 above makes both resolvable.
       - name: A2ML stays archived
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           set -euo pipefail
           bash scripts/check-a2ml-archived.sh --base "${BASE_SHA:-HEAD~1}" .
@@ -252,7 +254,7 @@ jobs:
       # scripts/tests/a2ml-retire-check-test.sh. Needs bun (set up above).
       - name: A2ML retire-check
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           set -euo pipefail
           bash scripts/a2ml-retire-check.sh --check --base "${BASE_SHA:-HEAD~1}"
@@ -265,7 +267,7 @@ jobs:
       # the break it excuses. Fixtures and mutants: scripts/tests/link-rot-guard-test.sh.
       - name: Internal links resolve
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail

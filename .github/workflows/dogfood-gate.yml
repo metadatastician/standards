@@ -3,6 +3,8 @@ name: Standards RSR scorecard
 on:
   pull_request:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
 permissions:
