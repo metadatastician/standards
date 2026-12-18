@@ -30,6 +30,11 @@
 # mutates a setting or another repository — consistent with the estate guardrail
 # that unattended cross-repo mutation is a human decision. Settings are exactly
 # where that guardrail matters most.
+#
+# Owner ruling 2026-12-15 (APPLY) made that decision for settings: drift is
+# reverted nightly by settings-auto-apply.yml, staged, with a kill switch
+# (docs/settings/AUTO-APPLY.adoc). This detector stays report-only beside it,
+# as the independent instrument that notices a setting moving.
 name: Settings Drift Detect
 
 on:
