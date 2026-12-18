@@ -236,7 +236,7 @@ jobs:
         env:
           # A pull request compares with its base; a push with the commit the
           # push replaced (all zeros when the ref is new: nothing to compare).
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           LEDGER: .machine_readable/k9-contract-debt.txt
           ADVISORY: ${{ inputs.advisory || false }}
@@ -261,7 +261,7 @@ jobs:
         # `grid-author` and `pull-requests: read` are no longer used. A base
         # that cannot be graded is reported as such in the column.
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           LEDGER: .machine_readable/k9-contract-debt.txt
           ADVISORY: ${{ inputs.advisory || false }}

@@ -8,6 +8,8 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
+  merge_group:
+    types: [checks_requested]
   schedule:
     # Estate cut 3 (standards#233): weekly → monthly. 1st of each month
     # at 06:00 UTC. Owner-decision Option B (2026-05-30): ~85% savings
