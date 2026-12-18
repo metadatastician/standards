@@ -323,18 +323,24 @@
 # 2026-12-15: draft MINOR 2.2.0 adds the permit-only [permits] section and the
 # `data-contracts` capability (gate table 0.4.0). 2.1.5 was released
 # 2026-12-08 at commit 909eb20 / spine de5601d / tag canon-v2.1.5.
+# 2026-12-18: 2.2.0 released. The artefacts merged in #1822 as 01109b4; the
+# spine adopted the pin in rsr-template-repo#577, and its main push Dogfood
+# Gate is green at 35fbc61. The tag goes on the main commit merging this lock.
 version      = "2.2.0"
 spec_family  = "rhodium-standard-repositories"
-status       = "draft"          # draft | stable
-released     = ""
+status       = "stable"         # draft | stable
+released     = "2026-12-18"
 authority    = "0-canon/constitution/ESTATE-CONSTITUTION.adoc"
 
 # The commit identifies the already-merged artefact bytes. The release tag
 # identifies the subsequent main commit publishing this stable lock. Keeping
 # the two separate avoids putting a commit's own hash in its tree.
-commit       = "0000000000000000000000000000000000000000"   # ← fill at release
+commit       = "01109b430b878fbadb858db4303f93e8dcd90da8"
 tag          = "canon-v2.2.0"
-spine_commit = "0000000000000000000000000000000000000000"   # ← fill at release
+# The tag peels to the publication: the first main commit from which this lock
+# is stable (the merge of this release), which descends from `commit`.
+tag_target   = "publication"
+spine_commit = "35fbc61de00ed4991ef2e0c9f8c4a5e7513c34e7"
 
 # ---------------------------------------------------------------------------
 # THE ARTEFACT SET — the files that ARE the canon.
