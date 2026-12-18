@@ -137,6 +137,47 @@ fresh
 expect 0 "an empty tree passes --enforce" --enforce
 names "0 file(s) checked" "the empty tree reports zero files"
 
+echo "names in reports"
+# A line feed in a name could start a line with `::` and forge a workflow
+# command in a CI log; control bytes and the backslash are shown as \xNN.
+fresh; printf '{"b":1,"a":2}\n' > "$WORK/t/$(printf 'a\n::error::forged\\b\177.json')"
+printf '{"b":1,"a":2}\n' > "$WORK/t/plain.json"
+(cd "$WORK" && "$SCRIPT" t) >"$WORK/out" 2>&1 || true
+names 'NOT CANONICAL t/a\x0A::error::forged\x5Cb\x7F.json' "control bytes and a backslash in a name are escaped"
+names 'NOT CANONICAL t/plain.json' "an ordinary name is unchanged"
+if grep -q '^::' "$WORK/out"; then fail=$((fail+1)); echo "  FAIL  no output line may start a workflow command"; sed 's/^/        /' "$WORK/out"
+else pass=$((pass+1)); echo "  ok    no output line starts a workflow command"; fi
+
+echo "cannot list, and order"
+fresh; mkdir -p "$WORK/t/locked"; printf '{"a":1}\n' > "$WORK/t/ok.json"; printf '{"a":1}\n' > "$WORK/t/locked/x.json"
+chmod 000 "$WORK/t/locked"
+if [ -r "$WORK/t/locked" ] || [ "$(id -u)" = 0 ]; then
+  echo "  SKIP  an unlistable directory exits 2 (this user can read a mode-000 directory: run as an ordinary user)"
+else
+  got=0; (cd "$WORK" && "$SCRIPT" --enforce t) >"$WORK/out" 2>"$WORK/err" || got=$?
+  if [ "$got" = 2 ] && [ ! -s "$WORK/out" ]; then
+    pass=$((pass+1)); echo "  ok    an unlistable directory exits 2 under --enforce with nothing on stdout"
+  else fail=$((fail+1)); echo "  FAIL  an unlistable directory exits 2 with nothing on stdout (exit $got)"; sed 's/^/        /' "$WORK/out" "$WORK/err"; fi
+fi
+chmod 755 "$WORK/t/locked"
+# Bytewise order whatever the locale: every uppercase name sorts before every
+# lowercase one. Run under a UTF-8 locale when one exists, so a script that
+# forgot LC_ALL=C is caught; otherwise the check still holds under the C locale.
+fresh
+for n in b a B A; do printf '{"z":1,"a":2}\n' > "$WORK/t/$n.json"; done
+locale_name=""
+for candidate in en_US.UTF-8 en_US.utf8 en_GB.UTF-8 de_DE.UTF-8; do
+  # A collating locale puts a before B; the C locale puts B first.
+  if [ "$(printf 'B\0a\0' | LC_ALL="$candidate" sort -z 2>/dev/null | tr -d '\0' | head -c 1)" = a ]; then
+    locale_name="$candidate"; break
+  fi
+done
+(cd "$WORK" && LC_ALL="${locale_name:-C}" "$SCRIPT" t) >"$WORK/out" 2>&1 || true
+order="$(grep -o 't/[A-Za-z]\.json' "$WORK/out" | tr '\n' ' ')"
+if [ "$order" = "t/A.json t/B.json t/a.json t/b.json " ]; then
+  pass=$((pass+1)); echo "  ok    files are listed in bytewise order (locale: ${locale_name:-C})"
+else fail=$((fail+1)); echo "  FAIL  files are listed in bytewise order (got: $order; locale ${locale_name:-C})"; fi
+
 echo "cannot look"
 fresh
 got=0; "$SCRIPT" "$WORK/does-not-exist" >"$WORK/out" 2>&1 || got=$?

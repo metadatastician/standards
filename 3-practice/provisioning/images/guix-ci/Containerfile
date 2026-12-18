@@ -55,8 +55,12 @@ LABEL org.opencontainers.image.title="guix-ci" \
       org.opencontainers.image.source="https://github.com/metadatastician/standards" \
       org.opencontainers.image.licenses="MPL-2.0" \
       org.opencontainers.image.version="guix-${GUIX_VERSION}"
+# netbase supplies /etc/services and /etc/protocols, which debian slim lacks. Without
+# them getaddrinfo("host", "https") fails with "Servname not supported for
+# ai_socktype", so guix substitute cannot reach ci.guix.gnu.org or
+# bordeaux.guix.gnu.org and every build falls back to compiling from source.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates git \
+ && apt-get install -y --no-install-recommends ca-certificates git netbase \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system guixbuild \
  && for i in 01 02 03 04 05 06 07 08 09 10; do \
