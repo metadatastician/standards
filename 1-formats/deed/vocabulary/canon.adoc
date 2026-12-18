@@ -75,6 +75,14 @@ A release-only consumer selects `canon-v<version>` in
 revision containing the same normative artefacts. The two commits have
 different roles because the publication cannot contain its own commit ID.
 
+`[canon].tag_target` names what the release tag points at, explicitly and
+once: either a 40-hex commit on main (which must descend from `[canon].commit`)
+or the word `publication`, the first main commit from which the lock is stable
+under its tag. A lock cannot contain its own publication commit's ID, so a hex
+value can only name a commit that precedes the lock edit. A stable lock with
+the field missing, repeated or malformed is refused by the lockstep gate and by
+`scripts/release-canon-tag.sh`, which fail closed.
+
 Before publishing a stable lock, verify the adopted deed at
 `[canon].spine_commit` on the spine's main history and its successful
 Dogfood Gate push run. After the release PR merges and its checks pass,
