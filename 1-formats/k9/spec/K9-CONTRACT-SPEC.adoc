@@ -297,10 +297,30 @@ than to a dialect mismatch.
 === Routed is not passed
 
 A file classified `k9-coordination` is *routed*: the reader examined it and
-handed it to the specification that governs it. A routed file is neither a
-pass nor a failure of this contract, and a reader MUST report which of the
-three it recorded. Silently dropping out-of-scope files is how a validator
-comes to report green over a set it never looked at.
+handed it to the specification that governs it. Routing is not a verdict.
+Silently dropping out-of-scope files is how a validator comes to report green
+over a set it never looked at.
+
+=== K9-E007 — a routed file is checked, not passed through
+
+A reader MUST have every file it routes to `k9-coordination` checked against
+that dialect's grammar, by the coordination validator
+(link:../../../2-protocols/k9-coordination/tools/validate/[`2-protocols/k9-coordination/tools/validate`]),
+and report the result as the file's verdict:
+
+* the validator accepts the file: the file passes;
+* the validator rejects it: K9-E007, an error;
+* the validator is not available, or gives no verdict: K9-E007 is *skipped*.
+A skip is not a pass, so `--strict` fails it like any other skipped check.
+
+A reader MAY offer to refuse coordination files instead (`k9-validate.sh
+--no-route`); it then reports K9-E007 as an error for each one.
+
+The reference reader once reported a routed file with the verdict `routed` and
+exit status 0. A caller that trusted the exit status counted a malformed
+coordination file, such as one opening with `---`, as conforming
+(standards#1662). A consumer MUST still accept a `routed` record from an older
+reader and grade that file by the coordination validator.
 
 == Versioning
 
@@ -1116,7 +1136,8 @@ migration item M6.
 
 The root `coordination.k9` and `2-protocols/k9-coordination/examples/minimal.k9`
 are correctly classified as `k9-coordination` and *routed*. They are not
-violations, and this specification makes no claim about them.
+violations of this contract. The coordination validator checks them under
+K9-E007, and both pass.
 
 [[rule-index]]
 [appendix]
@@ -1132,6 +1153,7 @@ violations, and this specification makes no claim about them.
 |K9-E004 |L0 |error |SPDX identifier in the first five lines.
 |K9-E005 |L0 |error |The body belongs to a known dialect.
 |K9-E006 |L0 |error |No line longer than 998 octets, excluding the LF.
+|K9-E007 |L0 |error |A file routed to `k9-coordination` conforms to that dialect's grammar, as the coordination validator reports.
 |K9-S001 |L1 |error |Top-level `pedigree` present.
 |K9-S002 |L1 |error |`schema_version` is a dot-triple of this major.
 |K9-S003 |L1 |error |`component_type` present and not a placeholder.
