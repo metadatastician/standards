@@ -14,6 +14,9 @@
 # Plus the carrier-list parse fix: the [carrier]/[canon] arrays are multi-line
 # and were read with a single-line reader, so no entry ever applied.
 #
+# Plus [permits] (owner ruling 2026-12-15): permit-only root entries that
+# never post MISSING or VESTIGIAL, and the table defects the checker refuses.
+#
 # Run: bash scripts/tests/check-rsr-profile-test.sh
 
 set -uo pipefail
@@ -382,6 +385,104 @@ d=$(abi_repo layoutnoat "  (rsr-profile $ABI_CAPS (layout (module :gate \"abi.ip
 assert "a (module …) without :at is refused" 2 "missing :at" bash "$CHECK" "$d"
 d=$(abi_repo layoutprose "  (rsr-profile $ABI_CAPS :declares-against \"(layout (module :gate \\\\\"abi.ipkg\\\\\" :at (\\\\\"src/interface/abi.ipkg\\\\\")))\")")
 assert "layout-shaped text in a string binds nothing" 1 "MISSING (abi): abi.ipkg" bash "$CHECK" "$d"
+
+echo "=== [permits]: permit-only root entries (owner ruling 2026-12-15) ==="
+# refute <label> <needle> cmd...: the command's output must NOT contain needle.
+refute() {
+  local label="$1" needle="$2"; shift 2
+  local out; out="$("$@" 2>&1)" || true
+  if grep -qF -- "$needle" <<<"$out"; then
+    echo "FAIL: $label — output contained '$needle'"; fail=$((fail + 1))
+  else
+    echo "PASS: $label"; pass=$((pass + 1))
+  fi
+}
+# julia_repo <dir>: a conforming julia library (no rust), with a root src/.
+julia_repo() {
+  local d; d="$(repo "$1")"
+  rm -f "$d/Cargo.toml" "$d/Cargo.lock" "$d/src/main.rs" "$d/.github/workflows/rust-ci.yml"
+  : > "$d/Project.toml"; mkdir -p "$d/test"; : > "$d/test/runtests.jl"; : > "$d/src/Lib.jl"
+  : > "$d/.github/workflows/julia-ci.yml"; : > "$d/.github/workflows/julia-docs.yml"
+  printf '[rsr-profile]\nversion = "1.0.0"\ncapabilities = ["julia"]\n' > "$d/.machine_readable/rsr-profile.a2ml"
+  printf '%s' "$d"
+}
+TABLE="$SCRIPT_DIR/../../.machine_readable/template-capability-gates.toml"
+
+d=$(repo pws); mkdir -p "$d/crates/a/src"; : > "$d/crates/a/Cargo.toml"; : > "$d/crates/a/src/lib.rs"
+assert "a declared-rust workspace's crates/ is permitted" 0 "permitted at root (rust): crates/" bash "$CHECK" "$d"
+d=$(repo psingle)
+assert "a single-crate rust repo without crates/ is not MISSING it" 0 "rsr-profile check: OK" bash "$CHECK" "$d"
+refute "…and the verdict never mentions crates/" "crates/" bash "$CHECK" "$d"
+
+d=$(julia_repo pjulia)
+assert "a julia library with a root src/ passes" 0 "rsr-profile check: OK" bash "$CHECK" "$d"
+refute "…and src/ is not VESTIGIAL (the ruled crates/|src/ rust row flagged it)" "VESTIGIAL (no" bash "$CHECK" "$d"
+mkdir -p "$d/crates"; : > "$d/crates/README.adoc"
+assert "an undeclared permit is withheld silently, never VESTIGIAL" 0 "rsr-profile check: OK" bash "$CHECK" "$d"
+refute "…and the julia repo's crates/ draws no verdict" "crates/" bash "$CHECK" "$d"
+
+d=$(repo pspine); rm -f "$d/Cargo.toml" "$d/Cargo.lock" "$d/src/main.rs"
+: > "$d/src/README.adoc"
+printf '[rsr-profile]\nversion = "1.0.0"\nrole = "spine"\ncapabilities = ["bash"]\n' > "$d/.machine_readable/rsr-profile.a2ml"
+assert "a spine carrying src/ without rust passes" 0 "rsr-profile check: OK" bash "$CHECK" "$d"
+refute "…and src/ is not VESTIGIAL on the spine" "VESTIGIAL (no" bash "$CHECK" "$d"
+
+d=$(repo pdata); mkdir -p "$d/schemas/v1" "$d/policies" "$d/sources"
+printf '[rsr-profile]\nversion = "1.0.0"\ncapabilities = ["rust", "data-contracts"]\n' > "$d/.machine_readable/rsr-profile.a2ml"
+assert "data-contracts permits schemas/" 0 "permitted at root (data-contracts): schemas/" bash "$CHECK" "$d"
+
+d=$(repo pnohide); rm -f "$d/Cargo.toml" "$d/Cargo.lock" "$d/src/main.rs" "$d/.github/workflows/rust-ci.yml"
+mkdir -p "$d/crates/a"; : > "$d/crates/a/Cargo.toml"
+printf '[rsr-profile]\nversion = "1.0.0"\ncapabilities = ["bash"]\n' > "$d/.machine_readable/rsr-profile.a2ml"
+assert "a permit never hides a [gates] finding: nested Cargo.toml without rust is VESTIGIAL" 1 "VESTIGIAL (no 'rust' capability): Cargo.toml" bash "$CHECK" "$d"
+
+# The shipped table: no [gates] or [baseline] alternative may be a bare
+# generic directory that [permits] covers, or the two-way MISSING/VESTIGIAL
+# problem the ruling solved comes back.
+_gate_alts="$(awk '/^\[gates\]$/{f=1;next} /^\[/{f=0} f && !/^[[:space:]]*#/' "$TABLE" | grep -oE '^"[^"]+"' | tr -d '"' | tr '|' '\n')"
+for _e in src/ crates/ adapters/ schemas/ policies/ sources/; do
+  if grep -qxF -- "$_e" <<<"$_gate_alts"; then
+    echo "FAIL: shipped table: [gates] names $_e as a whole row alternative"; fail=$((fail + 1))
+  else
+    echo "PASS: shipped table: [gates] does not gate $_e"; pass=$((pass + 1))
+  fi
+done
+assert "the shipped table's [permits] validates" 0 "rsr-profile check: OK" bash "$CHECK" "$(repo pshipped)"
+
+# table_with <name> <row>: the shipped table plus one extra [permits] row.
+table_with() {
+  local t="$WORK/$1.toml"
+  awk -v r="$2" '{print} /^\[permits\]$/{print r}' "$TABLE" > "$t"; printf '%s' "$t"
+}
+assert "a permit naming an unknown capability is a table defect" 2 "unknown capability 'nope'" \
+  env RSR_GATES="$(table_with t1 '"vendor/" = "nope"')" bash "$CHECK" "$(repo pt1)"
+assert "a glob permit is refused" 2 "not one literal root entry" \
+  env RSR_GATES="$(table_with t2 '"crates*/" = "rust"')" bash "$CHECK" "$(repo pt2)"
+assert "a nested-path permit is refused" 2 "not one literal root entry" \
+  env RSR_GATES="$(table_with t3 '"crates/a/" = "rust"')" bash "$CHECK" "$(repo pt3)"
+assert "an alternation permit is refused" 2 "not one literal root entry" \
+  env RSR_GATES="$(table_with t4 '"lib/|pkg/" = "rust"')" bash "$CHECK" "$(repo pt4)"
+assert "a permit restating a [gates] entry is refused" 2 "already a [gates] or [baseline] entry" \
+  env RSR_GATES="$(table_with t5 '"test/" = "julia"')" bash "$CHECK" "$(repo pt5)"
+assert "a permit restating a [baseline] entry is refused" 2 "already a [gates] or [baseline] entry" \
+  env RSR_GATES="$(table_with t6 '"Justfile" = "bash"')" bash "$CHECK" "$(repo pt6)"
+assert "a duplicated permit is refused" 2 "listed twice" \
+  env RSR_GATES="$(table_with t7 '"crates/" = "rust"')" bash "$CHECK" "$(repo pt7)"
+assert "a malformed permit row is refused" 2 "is not \"<root entry>\"" \
+  env RSR_GATES="$(table_with t8 '"crates2/"')" bash "$CHECK" "$(repo pt8)"
+# Two quoted strings are not enough: the whole row must be one TOML string
+# assignment, so a row a TOML reader would reject or read differently is a
+# table defect here too (Codex review on standards#1822).
+assert "a permit row with no '=' is refused" 2 "is not \"<root entry>\"" \
+  env RSR_GATES="$(table_with t9 '"vendor/" "rust"')" bash "$CHECK" "$(repo pt9)"
+assert "a permit whose value is an array is refused" 2 "is not \"<root entry>\"" \
+  env RSR_GATES="$(table_with t10 '"vendor/" = ["rust"]')" bash "$CHECK" "$(repo pt10)"
+assert "a permit row with trailing junk is refused" 2 "is not \"<root entry>\"" \
+  env RSR_GATES="$(table_with t11 '"vendor/" = "rust" "zig"')" bash "$CHECK" "$(repo pt11)"
+assert "a permit with an empty entry is refused" 2 "is not \"<root entry>\"" \
+  env RSR_GATES="$(table_with t12 '"" = "rust"')" bash "$CHECK" "$(repo pt12)"
+assert "a well-formed permit with a trailing comment is accepted" 0 "rsr-profile check: OK" \
+  env RSR_GATES="$(table_with t13 '"vendor/" = "rust"   # a "quoted" note')" bash "$CHECK" "$(repo pt13)"
 
 echo "=== setup errors ==="
 assert "no profile → 2" 2 "no profile at" bash "$CHECK" "$WORK/does-not-exist"

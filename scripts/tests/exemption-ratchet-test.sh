@@ -37,7 +37,7 @@ BASE="$(git rev-parse HEAD)"
 pass=0; fail=0
 expect() { # expect <wanted-exit> <label>
   local want="$1" label="$2" got=0
-  bash "$SCRIPT" "$BASE" >/dev/null 2>&1 || got=$?
+  env -u GITHUB_EVENT_PATH bash "$SCRIPT" "$BASE" >/dev/null 2>&1 || got=$?
   if [ "$got" = "$want" ]; then pass=$((pass+1)); echo "  ok    $label"
   else fail=$((fail+1)); echo "  FAIL  $label (wanted exit $want, got $got)"; fi
 }

@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath)
+= Theorists track: proving things in the estate
+:toc:
+:toc-placement: preamble
+:status: Scaffold v0.1.0 (2026-12-08)
+
+For people who write or review proofs. The normative text is
+`3-practice/PROOF-POLICY.adoc`; this page is a reading order, not a rule.
+
+NOTE: Scaffold. Staged here because the forge wiki repository was not attached
+when it was written.
+
+== Learning path
+
+=== 1. Which prover for which obligation
+
+* `3-practice/PROOF-POLICY.adoc` §1: Rust uses Creusot with Pearlite, and Verus; Ada uses SPARK; APIs and ABIs use Idris2; theory uses Agda, rechecked in Rocq and Lean.
+* The test for "theory or engineering": a statement that names one repository's type, function or wire format is engineering.
+
+=== 2. The route for a theory theorem
+
+. Agda source of truth under `--safe --without-K --cubical-compatible` (§2.1).
+. Full `--cubical` only under a separately reviewed proof profile.
+. Rocq and Lean rechecks, reconciled statement by statement (§2.2).
+. Receipts from a pinned checker image (§8).
+
+=== 3. Proof witness grades
+
+* `PROOF-POLICY.adoc` §8. Grades are derived from receipts, never asserted.
+
+=== 4. A worked example
+
+* `docs/audits/database-proof-plan-2026-12-07/`: an audit of four database projects that tests each "done" proof by seeding a fault in the definition it is about. Six of 21 seeded faults survived. `experiments/RESULTS.adoc` compares a setoid proof and a cubical proof of the same statement.
+* TODO: a short guide to writing a negative control beside a headline theorem.

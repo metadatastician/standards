@@ -199,6 +199,10 @@ REPAIR_BRANCH="${REPAIR_BRANCH:-chore/regenerate-actions-lock}"
 # The branch the single-writer pin bump opens its PR from (BUMP_PINS=1); also set
 # where bump_main is defined, so select_prs can match it.
 BUMP_PR_BRANCH="${BUMP_PR_BRANCH:-chore/bump-action-pins}"
+# The label that opts any other PR into a lock regeneration. An agent or person
+# whose change edits .github/workflows/ applies it instead of writing
+# actions.lock by hand, so the applier stays the single writer of the lock.
+OPTIN_LABEL="${OPTIN_LABEL:-regen-actions-lock}"
 
 # Read a pulls-list JSON array on stdin; print "number<TAB>head_ref<TAB>head_sha"
 # for each open, non-draft PR from a same-repo branch that changes workflow refs
@@ -209,9 +213,15 @@ BUMP_PR_BRANCH="${BUMP_PR_BRANCH:-chore/bump-action-pins}"
 # so a human's branch of the same name is never rewritten. This script's own
 # default-branch repair PRs are matched the same way, so a repair PR that
 # drifts again before it merges is regenerated rather than left stale.
+# Any other same-repo PR is selected only when it carries $OPTIN_LABEL, which
+# takes triage rights to apply. The lock is then regenerated from that PR's own
+# workflows and every other file is restored, as for the cases above; review
+# still decides whether the PR merges.
 select_prs() {
-  jq -r --arg applier "$APPLIER_BRANCH" --arg repair "$REPAIR_BRANCH" --arg bump "$BUMP_PR_BRANCH" '.[]
+  jq -r --arg applier "$APPLIER_BRANCH" --arg repair "$REPAIR_BRANCH" --arg bump "$BUMP_PR_BRANCH" \
+        --arg optin "$OPTIN_LABEL" '.[]
     | select(((.user.login == "dependabot[bot]")
+              or (((.labels // []) | map(.name)) | index($optin))
               or ((.user.login | endswith("[bot]"))
                   and (.head.ref == $applier or .head.ref == $repair or .head.ref == $bump)))
              and (.draft | not)
