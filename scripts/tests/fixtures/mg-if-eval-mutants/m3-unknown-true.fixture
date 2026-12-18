@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: MPL-2.0
+# Mutant 3: a two-valued evaluator; an unknown value is true, so its negation is false (1d1d99f).
+MG_EVAL_AWK=$(cat <<'AWK_EOF'
+# Evaluates a job-level `if:` on a merge_group run. Output: RUN | SKIP | ERR.
+# github.event_name is 'merge_group'. PR-only references (github.event.pull_request*,
+# github.event.number, github.head_ref, github.base_ref) are null there: a comparison
+# or truth test on one is FALSE, and so is a negation over one (conservative, as the
+# earlier textual rule was). Anything else (inputs, matrix, needs, functions) is
+# unknown and counts as possibly true, so it never makes a job look skipped.
+function lex(s,   i, c, j, t) {
+  n = 0
+  i = 1
+  while (i <= length(s)) {
+    c = substr(s, i, 1)
+    if (c ~ /[ \t]/) { i++; continue }
+    if (c == "'") {
+      j = i + 1; t = ""
+      while (j <= length(s)) {
+        if (substr(s, j, 1) == "'") { if (substr(s, j + 1, 1) == "'") { t = t "'"; j += 2; continue } break }
+        t = t substr(s, j, 1); j++
+      }
+      if (j > length(s)) return 0
+      tk[++n] = "S:" tolower(t); i = j + 1; continue
+    }
+    if (substr(s, i, 2) == "&&" || substr(s, i, 2) == "||" || substr(s, i, 2) == "==" || substr(s, i, 2) == "!=") {
+      tk[++n] = substr(s, i, 2); i += 2; continue
+    }
+    if (c == "(" || c == ")" || c == "!" || c == ",") { tk[++n] = c; i++; continue }
+    if (c ~ /[A-Za-z_0-9]/) {
+      j = i
+      while (j <= length(s) && substr(s, j, 1) ~ /[A-Za-z0-9_.*-]/) j++
+      tk[++n] = "I:" tolower(substr(s, i, j - i)); i = j; continue
+    }
+    return 0
+  }
+  tk[n + 1] = "EOF"
+  return 1
+}
+function operand(   t, p, depth) {
+  t = tk[pos]
+  if (t ~ /^S:/) { pos++; ot = "S"; ov = substr(t, 3); return 1 }
+  if (t ~ /^I:/) {
+    p = substr(t, 3); pos++
+    if (tk[pos] == "(") {                       # function call: skip balanced parens
+      depth = 0
+      while (tk[pos] != "EOF") {
+        if (tk[pos] == "(") depth++
+        else if (tk[pos] == ")") { depth--; if (depth == 0) { pos++; break } }
+        pos++
+      }
+      if (depth != 0) return 0
+      ot = "U"; ov = ""; return 1
+    }
+    if (p == "true" || p == "false") { ot = "B"; ov = p; return 1 }
+    if (p == "null") { ot = "N"; ov = ""; return 1 }
+    if (p == "github.event_name") { ot = "S"; ov = "merge_group"; return 1 }
+    if (p ~ /^github\.event\.pull_request/ || p ~ /^github\.event\.number/ || p ~ /^github\.head_ref/ || p ~ /^github\.base_ref/) {
+      prc++; ot = "N"; ov = ""; return 1
+    }
+    ot = "U"; ov = ""; return 1
+  }
+  return 0
+}
+function primary(   v, c0, op, lt, lv, ok) {
+  if (bad) return 0
+  if (tk[pos] == "(") {
+    pos++; v = orx()
+    if (tk[pos] != ")") { bad = 1; return 0 }
+    pos++; return v
+  }
+  if (tk[pos] == "!") {
+    pos++; c0 = prc; v = primary()
+    if (prc > c0) return 0
+    return v ? 0 : 1
+  }
+  if (!operand()) { bad = 1; return 0 }
+  lt = ot; lv = ov
+  if (tk[pos] == "==" || tk[pos] == "!=") {
+    op = tk[pos]; pos++
+    if (!operand()) { bad = 1; return 0 }
+    if (lt == "N" || ot == "N") return 0
+    if (lt == "U" || ot == "U") return 1
+    ok = (lv == ov)
+    return (op == "==") ? (ok ? 1 : 0) : (ok ? 0 : 1)
+  }
+  if (lt == "N") return 0
+  if (lt == "U") return 1
+  if (lt == "B") return (lv == "true") ? 1 : 0
+  return (lv != "") ? 1 : 0
+}
+function andx(   v, w) { v = primary(); while (!bad && tk[pos] == "&&") { pos++; w = primary(); v = (v && w) ? 1 : 0 } return v }
+function orx(   v, w)  { v = andx();    while (!bad && tk[pos] == "||") { pos++; w = andx();    v = (v || w) ? 1 : 0 } return v }
+BEGIN {
+  e = EXPR
+  sub(/^[ \t]*\$\{\{/, "", e); sub(/\}\}[ \t]*$/, "", e)
+  if (!lex(e)) { print "ERR"; exit }
+  pos = 1; prc = 0; bad = 0
+  r = orx()
+  if (bad || tk[pos] != "EOF") { print "ERR"; exit }
+  print (r ? "RUN" : "SKIP")
+}
+AWK_EOF
+)
+if_expr_skips_merge_group() {
+  local e="$1" verdict
+  [ -n "$e" ] || return 1
+  verdict="$(awk -v EXPR="$e" "$MG_EVAL_AWK" 2>/dev/null)" || verdict=ERR
+  case "$verdict" in
+    SKIP) return 0 ;;
+    RUN)  return 1 ;;
+  esac
+  # Fallback (unparsable expression): an exclusion of merge_group skips; any other
+  # mention of the word is taken as an alternative; otherwise an event reference
+  # with no merge_group in it skips. `event_name != <other>` is true on merge_group.
+  if grep -Eq "!=[[:space:]]*['\"]merge_group['\"]|![[:space:]]*\\([^)]*merge_group" <<<"$e"; then return 0; fi
+  case "$e" in *merge_group*) return 1 ;; esac
+  e="$(printf '%s' "$e" | sed -E "s/github\.event_name[[:space:]]*!=[[:space:]]*['\"][A-Za-z_]*['\"]//g")"
+  grep -Eq 'github\.event_name|github\.event\.pull_request|github\.event\.number|github\.head_ref|github\.base_ref' <<<"$e"
+}

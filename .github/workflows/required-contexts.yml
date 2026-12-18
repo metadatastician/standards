@@ -84,7 +84,7 @@ jobs:
           # Strict findings and inspection failures can both exit non-zero.
           # Reconcile JSON verdicts below; inspected:false or a missing report
           # means the rules were not inspected.
-          if ! bash scripts/check-required-contexts.sh . --json "$json" --print-commands; then
+          if ! bash scripts/check-required-contexts.sh . --json "$json" --print-commands --merge-queue; then
             echo "::notice::audit exited non-zero; checking its report below"
           fi
           echo "json=$json" >> "$GITHUB_OUTPUT"
@@ -108,13 +108,19 @@ jobs:
             echo "::error::could not inspect the branch rules at all — this is not a pass"
             exit 1
           fi
+          # MQ-UNPRODUCIBLE and MQ-SKIPPED (--merge-queue) are findings too: a required
+          # context whose workflow lacks `merge_group`, or whose publishing job has an
+          # event-gated `if:` that is false there. The first stalls a merge queue; the
+          # second is worse, because a skipped job reports as a pass. Enabling the
+          # queue before these are zero would merge commits on which a required check
+          # never ran.
           # Findings = every required context that cannot be satisfied on a pull
           # request. `app-owned` and `producible` are not findings.
           # Three verdicts are findings, and the third is easy to forget: a
           # data-dependent RULE (`code_coverage`, `code_quality`) never appears
           # as a status context, so it cannot be caught by looking at contexts,
           # yet it blocks every pull request exactly like an unproducible one.
-          jq -r '[.results[] | select(.verdict == "PR-UNPRODUCIBLE" or .verdict == "UNSATISFIABLE" or .verdict == "UNSATISFIED-RULE") | .context] | .[]' \
+          jq -r '[.results[] | select(.verdict == "PR-UNPRODUCIBLE" or .verdict == "UNSATISFIABLE" or .verdict == "UNSATISFIED-RULE" or .verdict == "MQ-UNPRODUCIBLE" or .verdict == "MQ-SKIPPED") | .context] | .[]' \
             "$JSON" > "$RUNNER_TEMP/findings.txt"
           awk '{ sub(/#.*/, ""); gsub(/^[ \t]+|[ \t]+$/, ""); if ($0 != "") print }' \
             "$ALLOW" > "$RUNNER_TEMP/allow.txt"
@@ -152,7 +158,7 @@ jobs:
             echo "::warning::$n_stale declared exemption(s) no longer match anything — remove them from $ALLOW"
           fi
           if [ "$n_new" -gt 0 ]; then
-            echo "::error::$n_new requirement(s) cannot be satisfied on a pull request and are not declared in $ALLOW — see the findings above; a \`rule:\` entry is a rule whose data nothing uploads, a bare name is a status context nothing publishes"
+            echo "::error::$n_new requirement(s) cannot be satisfied on a pull request or in a merge queue and are not declared in $ALLOW — see the findings above; a \`rule:\` entry is a rule whose data nothing uploads, a bare name is a status context nothing publishes"
             sed 's/^/  /' "$RUNNER_TEMP/undeclared.txt"
             echo "For a status context: publish it on pull_request, or require the name the PR-time workflow actually emits. For a rule: upload the data it needs, or remove the rule — a coverage threshold on a repository that publishes no coverage blocks every pull request forever, and an undecidable gate is one people bypass. Declaring it in $ALLOW is the last resort, not the repair."
             exit 1
