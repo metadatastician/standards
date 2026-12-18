@@ -24,7 +24,7 @@ zero.
 The wiki does not replace the canonical front doors — it *teaches* them:
 
 * Human front door: `README.adoc`
-* Machine front door: `0-AI-MANIFEST.a2ml`
+* Machine front door: `0-AI-MANIFEST.deed`
 
 == Tracks by audience
 
@@ -46,6 +46,11 @@ The wiki does not replace the canonical front doors — it *teaches* them:
 | People *evolving* this repo — the guardrails, the licence policy, the
   drift/staleness automation, the innervation stack.
 | link:../../QUICKSTART-MAINTAINER.adoc[QUICKSTART-MAINTAINER]
+
+| link:theorists/index.adoc[Theorists]
+| People *proving* things: which prover for which obligation, the Agda to
+  Rocq and Lean route, proof witness grades, and negative controls.
+| link:../../3-practice/PROOF-POLICY.adoc[PROOF-POLICY]
 |===
 
 == Format & sync rules
