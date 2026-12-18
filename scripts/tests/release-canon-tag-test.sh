@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell
+#
+# release-canon-tag-test.sh — behavioural tests for scripts/release-canon-tag.sh.
+# Real git against a local bare remote, a throwaway ed25519 key, and a stub `gh`
+# whose verdict list is controlled per case (the stub's refusals are planted
+# positives, so "signed" is not vacuously true).
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+SCRIPT="$ROOT/scripts/release-canon-tag.sh"
+W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
+pass=0; fail=0
+ok()  { echo "PASS: $1"; pass=$((pass+1)); }
+bad() { echo "FAIL: $1"; fail=$((fail+1)); }
+
+ssh-keygen -q -t ed25519 -N '' -f "$W/key" -C test >/dev/null
+cat >"$W/gh" <<'STUB'
+#!/usr/bin/env bash
+# stub: gh api repos/X/commits/<sha> --jq ... ; UNSIGNED holds space-separated shas that are NOT verified
+sha="${2##*/}"
+case " ${UNSIGNED:-} " in *" $sha "*) echo false;; *) echo true;; esac
+STUB
+chmod +x "$W/gh"
+
+lock() { # status tag version commit [tag_target-line-or-empty]
+  printf '[canon]\nversion = "%s"\nstatus = "%s"   # x\nreleased = "2026-12-08"\ncommit = "%s"\ntag = "%s"\n%s' "$3" "$1" "$4" "$2" "${5-tag_target = \"publication\"
+}"
+}
+# mkrepo NAME -> builds $W/NAME (work) + $W/NAME.git (remote); sets SRC (artefact) PUB (publishing commit)
+mkrepo() {
+  rm -rf "$W/$1" "$W/$1.git"; git init -q --bare "$W/$1.git"
+  git init -q -b main "$W/$1"; cd "$W/$1" || exit 2
+  git config user.email t@t; git config user.name t; git config commit.gpgsign false
+  git remote add origin "$W/$1.git"
+  echo a >a; lock draft canon-v2.1.5 2.1.5 0000000000000000000000000000000000000000 >canon.lock
+  git add -A; git commit -qm c1
+  echo b >a; git commit -qam artefact; SRC="$(git rev-parse HEAD)"
+  lock stable canon-v2.1.5 2.1.5 "$SRC" >canon.lock; git commit -qam publish; PUB="$(git rev-parse HEAD)"
+  echo c >c; git add c; git commit -qm later   # main moves on after publication
+  git push -q origin main; git fetch -q origin
+}
+run() { REPO=o/r GH="$W/gh" SIGN_KEY_FILE="${KEY-$W/key}" SIGN_NAME=T SIGN_EMAIL=t@t bash "$SCRIPT" 2>"$W/err" >"$W/out"; echo $?; }
+remote_tag() { git ls-remote --tags origin "refs/tags/canon-v2.1.5^{}" | awk '{print $1}'; }
+
+# 1 positive: cuts a SIGNED annotated tag at the publishing commit (not the later HEAD, not the source)
+mkrepo p; rc="$(run)"
+[ "$rc" = 0 ] && [ "$(remote_tag)" = "$PUB" ] && ok "positive: tag cut at publishing commit" || { bad "positive rc=$rc tag=$(remote_tag)"; cat "$W/err"; }
+git fetch -q origin "refs/tags/canon-v2.1.5:refs/tags/canon-v2.1.5"
+[ "$(git cat-file -t canon-v2.1.5)" = tag ] && ok "positive: tag is annotated" || bad "tag not annotated"
+printf 't@t namespaces="git" %s\n' "$(ssh-keygen -y -f "$W/key")" >"$W/allowed"
+git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$W/allowed" -c gpg.ssh.program=ssh-keygen tag -v canon-v2.1.5 >/dev/null 2>&1 \
+  && ok "positive: tag signature verifies" || bad "tag signature does not verify"
+
+# 2 idempotent re-run: success, no change
+before="$(remote_tag)"; rc="$(run)"
+[ "$rc" = 0 ] && [ "$(remote_tag)" = "$before" ] && grep -q idempotent "$W/out" && ok "idempotent re-run" || bad "idempotent rc=$rc"; [ "$rc" = 0 ] || cat "$W/err" >&2
+
+# 3 negative: tag exists at the WRONG commit -> exit 1, tag untouched
+mkrepo n; git tag -a -m wrong canon-v2.1.5 "$SRC"; git push -q origin canon-v2.1.5; wrong="$(remote_tag)"
+rc="$(run)"
+[ "$rc" = 1 ] && [ "$(remote_tag)" = "$wrong" ] && grep -q 'already exists at' "$W/err" && ok "negative: tag at wrong commit fails loudly, untouched" || bad "wrong-commit rc=$rc"
+
+# 4 negative: lock commit unsigned
+mkrepo u; UNSIGNED="$SRC" rc="$(UNSIGNED="$SRC" run)"
+[ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && ok "negative: unsigned lock commit refused" || bad "unsigned-src rc=$rc"
+# 5 negative: publishing commit unsigned
+mkrepo v; rc="$(UNSIGNED="$PUB" run)"
+[ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && ok "negative: unsigned publishing commit refused" || bad "unsigned-pub rc=$rc"
+# 6 negative: lock commit not on main
+mkrepo m; git checkout -q -b side "$SRC"; echo z >z; git add z; git commit -qm side; off="$(git rev-parse HEAD)"; git checkout -q main
+sed -i "s/^commit = .*/commit = \"$off\"/" canon.lock; git commit -qam badlock; git push -q origin main; git fetch -q origin
+rc="$(run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && ok "negative: commit not on main refused" || bad "off-main rc=$rc"
+# 7 negative: tag name does not match version
+mkrepo t; sed -i 's/^tag = .*/tag = "canon-v9.9.9"/' canon.lock; git commit -qam badtag; git push -q origin main; git fetch -q origin
+rc="$(run)"; [ "$rc" = 1 ] && ok "negative: tag/version mismatch refused" || bad "mismatch rc=$rc"
+# 8 no signing key: stops with exit 3 and creates NOTHING
+mkrepo k; rc="$(KEY= run)"
+[ "$rc" = 3 ] && [ -z "$(remote_tag)" ] && [ -z "$(git tag)" ] && ok "no key: BLOCKED (exit 3), no tag created anywhere" || bad "no-key rc=$rc"
+# 9 draft lock: no-op
+mkrepo d; sed -i 's/^status = "stable"/status = "draft"/' canon.lock
+rc="$(run)"; [ "$rc" = 0 ] && [ -z "$(remote_tag)" ] && ok "draft lock: no-op" || bad "draft rc=$rc"
+# 10 dry run creates nothing
+mkrepo y; rc="$(DRY_RUN=1 run)"; [ "$rc" = 0 ] && [ -z "$(remote_tag)" ] && ok "dry run writes nothing" || bad "dry rc=$rc"
+
+# --- tag_target (owner ruling 2026-12-15): one explicit field, fail closed ---
+setlock() { # NEW_TAG_TARGET_LINES : rewrite the lock on main with the given tag_target text (may be empty or multi-line)
+  lock stable canon-v2.1.5 2.1.5 "$SRC" "$1" >canon.lock; git commit -qam "lock edit"; git push -q origin main; git fetch -q origin; }
+mkrepo tm; setlock ""
+rc="$(run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && grep -q "exactly one" "$W/err" && ok "tag_target missing: fails closed, no tag" || bad "missing tag_target rc=$rc"
+mkrepo td; setlock $'tag_target = "publication"\ntag_target = "'"$SRC"$'"\n'
+rc="$(run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && grep -q "exactly one" "$W/err" && ok "tag_target duplicated (ambiguous): fails closed" || bad "dup tag_target rc=$rc"
+mkrepo tg; setlock $'tag_target = "latest"\n'
+rc="$(run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && grep -q "neither a 40-hex" "$W/err" && ok "tag_target garbage value: fails closed" || bad "garbage tag_target rc=$rc"
+mkrepo th; setlock "tag_target = \"$SRC\"
+"
+rc="$(run)"; [ "$rc" = 0 ] && [ "$(remote_tag)" = "$SRC" ] && ok "tag_target hex: tag cut at exactly that commit" || bad "hex tag_target rc=$rc tag=$(remote_tag)"
+mkrepo ti; first="$(git rev-list --max-parents=0 HEAD)"; setlock "tag_target = \"$first\"
+"
+rc="$(run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && grep -q "not an ancestor of tag_target" "$W/err" && ok "tag_target before the artefact source: refused" || bad "pre-source tag_target rc=$rc"
+mkrepo tj; git checkout -q -b side2 "$SRC"; echo q >q; git add q; git commit -qm side; off="$(git rev-parse HEAD)"; git checkout -q main; setlock "tag_target = \"$off\"
+"
+rc="$(run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && ok "tag_target not on main: refused" || bad "off-main tag_target rc=$rc"
+mkrepo tk; setlock "tag_target = \"$SRC\"
+"; rc="$(UNSIGNED="$SRC" run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && ok "tag_target unsigned: refused" || bad "unsigned tag_target rc=$rc"
+
+# --- review hardening: an existing tag only counts if annotated AND signed by the expected key ---
+mkrepo xl; git tag canon-v2.1.5 "$PUB"; git push -q origin canon-v2.1.5; before="$(git ls-remote --tags origin | sort | md5sum)"
+rc="$(run)"; [ "$rc" = 1 ] && grep -q "lightweight" "$W/err" && [ "$(git ls-remote --tags origin | sort | md5sum)" = "$before" ] && ok "existing LIGHTWEIGHT tag at the target is refused, untouched" || bad "lightweight rc=$rc"
+mkrepo xu; git tag -a -m unsigned canon-v2.1.5 "$PUB"; git push -q origin canon-v2.1.5
+rc="$(run)"; [ "$rc" = 1 ] && grep -q "not signed by the expected key" "$W/err" && ok "existing UNSIGNED annotated tag at the target is refused" || bad "unsigned-existing rc=$rc"
+mkrepo xk; run >/dev/null; ssh-keygen -q -t ed25519 -N "" -f "$W/other" -C other >/dev/null
+rc="$(KEY="$W/other" run)"; [ "$rc" = 1 ] && grep -q "not signed by the expected key" "$W/err" && ok "existing tag signed by a DIFFERENT key is refused" || bad "other-key rc=$rc"
+mkrepo xn; git tag -a -m unsigned canon-v2.1.5 "$PUB"; git push -q origin canon-v2.1.5
+rc="$(KEY= run)"; [ "$rc" = 3 ] && ok "existing tag and no key to verify it: BLOCKED, not green" || bad "no-key-existing rc=$rc"
+# --- the release lock must be the one merged to main ---
+mkrepo xm; sed -i 's/^version = .*/version = "2.1.6"/; s/^tag = .*/tag = "canon-v2.1.6"/' canon.lock
+rc="$(run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && [ -z "$(git ls-remote --tags origin canon-v2.1.6)" ] && grep -q "merged to" "$W/err" && ok "unmerged lock (2.1.6 on a branch) cannot cut a tag" || bad "unmerged-lock rc=$rc"
+
+echo "passed=$pass failed=$fail"; [ "$fail" -eq 0 ]

@@ -1862,6 +1862,23 @@ describe("agentic fixtures", () => {
     expect(r.affirmationRequired).toBe(true);
     expect(r.warnings).toEqual([expect.stringMatching(/recorded but not accepted.*\(J19, J4\)/)]);
   });
+  test("O-9: (repo-settings (exception …)) is read beside the J19 (settings …) clause and changes nothing in it", () => {
+    const p = join(FIX_AG, "valid", "repo-settings-with-j19", "AGENTIC.deed");
+    const r = checkAgentic(readFileSync(p, "utf8"), p, { today: FIXTURE_TODAY });
+    expect(r.affirmationRequired).toBe(true);
+    expect(r.warnings).toEqual([]);
+  });
+  test("O-9: an expired exception is warned, not refused (the applier honours it one more cycle)", () => {
+    const p = join(FIX_AG, "valid", "repo-settings-exceptions", "AGENTIC.deed");
+    const r = checkAgentic(readFileSync(p, "utf8"), p, { today: "2027-06-01" });
+    expect(r.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/"allow_merge_commit" expired on 2027-05-14/)]));
+  });
+  test("O-9: an exception never supplies a value, and every member is required", () => {
+    const v = join(FIX_AG, "invalid", "repo-settings-value-supplied", "AGENTIC.deed");
+    expect(() => checkAgentic(readFileSync(v, "utf8"), v, { today: FIXTURE_TODAY })).toThrow(/has no field :value/);
+    const r = join(FIX_AG, "invalid", "repo-settings-missing-reason", "AGENTIC.deed");
+    expect(() => checkAgentic(readFileSync(r, "utf8"), r, { today: FIXTURE_TODAY })).toThrow(/is missing :reason \(O-9\)/);
+  });
   test("J19: the settings are exactly the three of 14.2", () => {
     expect([...J19_SETTINGS]).toEqual(["affirmation.required", "affirmation.may-change", "affirmation.report-to"]);
   });

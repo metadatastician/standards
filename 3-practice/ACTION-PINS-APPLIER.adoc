@@ -230,6 +230,19 @@ that was not deferred.
   in fix mode with the hook phases (`only: hyperpolymath/gitbot-fleet` for
   apply-workflow-pins, `repo:` for this applier). The first such run is that test.
 
+== Opting a pull request in: the `regen-actions-lock` label
+
+The half-hourly sweep regenerates `actions.lock` on open, non-draft, same-repository
+PRs that edit `.github/workflows/`. It picks PRs by Dependabot, the bot PRs on the
+applier's own branches, and any other PR that carries the `regen-actions-lock` label
+(`OPTIN_LABEL` in `scripts/regen-dependabot-locks.sh`).
+
+Use the label when a change adds, removes or edits a workflow, rather than writing the
+lock by hand or with an agent. The applier then stays the single writer of
+`actions.lock`. As in every other case, it regenerates the lock from the PR's own
+workflows, restores every other file, and commits with `expectedHeadOid`. Applying a
+label takes triage rights, and review still decides whether the PR merges.
+
 == Scheduling: one queue per trigger
 
 The applier runs on four triggers: the half-hourly sweep (`23,53 * * * *`), the daily

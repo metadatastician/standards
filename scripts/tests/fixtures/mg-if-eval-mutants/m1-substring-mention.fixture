@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MPL-2.0
+# Mutant 1 of the if: evaluator, kept as a fixture: ANY mention of merge_group counts as an affirmative alternative. This is the first version Codex reviewed on #1833 (133042d); `event_name != 'merge_group'` read as queue-ready.
+if_expr_skips_merge_group() {
+  local e="$1"
+  [ -n "$e" ] || return 1
+  case "$e" in *merge_group*) return 1 ;; esac
+  # `github.event_name != '<other>'` is TRUE on merge_group: drop it before asking
+  # whether any event reference remains.
+  e="$(printf '%s' "$e" | sed -E "s/github\.event_name[[:space:]]*!=[[:space:]]*['\"][A-Za-z_]*['\"]//g")"
+  grep -Eq 'github\.event_name|github\.event\.pull_request|github\.event\.number|github\.head_ref|github\.base_ref' <<<"$e"
+}

@@ -32,6 +32,11 @@ makes "carry it only if you need it" a *rule with a test*, not a judgement call.
 . *Capability gates (the model)* — every other template module is tagged with
   the *capability* it serves. A repo *declares its capabilities* and carries a
   module **iff** it declares that module's gating capability.
+. *Permits (root entries a capability may carry)* — a short list of generic
+  root entries (`crates/`, `adapters/`, …) that a declared capability *may*
+  carry at the repo root. A permit only widens the root allowlist: it is never
+  required (no `MISSING`) and never flagged when undeclared (no `VESTIGIAL`).
+  Owner ruling 2026-12-15.
 . *Presets (optional sugar)* — named capability bundles (`rust-cli`,
   `rust-ffi-lib`, `rust-service`, `formal-proof-lib`, `docs-site`, …). A repo
   *may* adopt a preset as a shorthand for its base capabilities instead of
@@ -77,10 +82,11 @@ capability set drives everything else.
 | `web-ui` | it ships a browser UI.
 | `docs-site` | it publishes a static site (casket-ssg / Pages).
 
-.3+| Distribution
+.4+| Distribution
 | `published-package` | it publishes to a registry (crates.io / Hackage / JSR).
 | `container` | it ships a container image.
 | `reproducible-build` | it provides a Guix reproducible build.
+| `data-contracts` | it publishes versioned machine-readable contracts as its own product (JSON Schemas, policy and source registries) at the root. Gates nothing; only the permits below name it.
 
 .2+| Governance tier
 | `governance-tier` | it is load-bearing/critical enough to carry the full `AUDIT` / `AFFIRMATION` / `GOVERNANCE` / `MAINTAINERS` trio. Small leaf repos may decline it.
@@ -128,6 +134,30 @@ and the SPDX licence invariant (`LICENCE-POLICY.adoc`).
 | `AUDIT.adoc`, `AFFIRMATION.adoc`, `0-canon/GOVERNANCE.adoc`, `MAINTAINERS.adoc`, `3-practice/MAINTAINERS.adoc` | `governance-tier`
 | `.github/workflows/release.yml`, registry metadata | `published-package`
 |===
+
+*Permitted root entries* (`[permits]`; permit-only, owner ruling 2026-12-15):
+
+A gate row means "carried *iff* declared", in both directions. A generic
+directory name is a legitimate layout for a capability without being its only
+layout, so as a gate row it either fails every repo using the other layout
+(`MISSING`: a single-crate Rust repo has no `crates/`) or every repo of another
+language using the same name (`VESTIGIAL`: measured, a `crates/|src/` rust row
+flags `src/` on the spine and on every Julia library). A permit says only what
+a declared capability *may* carry at the root.
+
+[cols="1,1"]
+|===
+| Root entry | Permitted when the profile declares
+
+| `crates/` (cargo workspace members) | `rust`
+| `adapters/` (Zig adapter/gateway packages) | `zig`
+| `schemas/`, `policies/`, `sources/` | `data-contracts`
+|===
+
+Each permit names one literal root entry (a name, or `name/` for a directory:
+no alternation, glob or nested path), a known capability, and nothing a gate or
+baseline row already names. `scripts/check-rsr-profile.sh` refuses a table that
+breaks these rules (exit 2) and reports nothing else about permits.
 
 == Presets (optional)
 
@@ -208,15 +238,17 @@ subtracts); at least one of `capabilities` / `preset` is required.
 
 ----
 effective-allowlist(repo) = baseline ∪ { M : gate(M) ⊆ profile(repo).capabilities }
+                                    ∪ { P : permit(P) ∈ profile(repo).capabilities }
 ----
 
 * `scripts/check-rsr-profile.sh` (reference implementation, this repo) reads a
   repo's `rsr-profile.a2ml` + `template-capability-gates.toml` and reports
-  `MISSING` / `VESTIGIAL` modules.
-* `check-root-shape.sh` / `validate-template.sh` evolve to consume
-  `effective-allowlist(repo)` instead of a static `root-allow.txt` (follow-up;
-  the static file remains valid as the `governance-tier` + all-capabilities
-  maximum until then).
+  `MISSING` / `VESTIGIAL` modules. It validates `[permits]` and never reports
+  a permit as `MISSING` or `VESTIGIAL`.
+* `check-root-shape.sh` in `rsr-template-repo` consumes the gate half of
+  `effective-allowlist(repo)` from a vendored copy of this table, pinned by
+  the spine deed's `(canon :gates-sha256)` (rsr-template-repo#448). Reading
+  `[permits]` lands with the spine's adoption of this table.
 
 A repo opts in by adding its `rsr-profile.a2ml` and running the check in CI.
 
@@ -238,7 +270,8 @@ rather than a judgement call.
 
 == Status
 
-DRAFT (first pass). Open items: fold `effective-allowlist` into
-`check-root-shape.sh`; confirm the `governance-tier` boundary (which repos must
+DRAFT (first pass). The gate half of `effective-allowlist` is folded into
+`check-root-shape.sh` (rsr-template-repo#448); its permit half follows the
+spine's adoption of gate table 0.4.0. Open items: confirm the `governance-tier` boundary (which repos must
 carry the full trio); enumerate the remaining maximal-template modules into the
 gate table as they are profiled.
