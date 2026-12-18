@@ -128,3 +128,15 @@ This section governs evidence for zigzag claims. It does not make
 Mathesis the owner of test policy (standards owns this document), nor
 does a zigzag receipt prove theorem truth, protocol conformance, or
 production readiness beyond the routes, aspects and invariants it names.
+
+=== 6. Executable and proof home
+
+This document remains the normative policy. The executable/proof home is
+https://github.com/hyperpolymath/zigzag-testing[hyperpolymath/zigzag-testing]:
+the paper, the Agda proof scaffold (checked `--safe --without-K` and full
+Cubical, no postulates), the Idris 2 port, the receipt schema and worked
+examples live there, so the methodology is maintained as running evidence
+rather than only as policy text. Proof claims are registered in the
+Mathesis integrated maths registry / proof atlas
+(`hyperpolymath/mathesis`, claims `ZZ-1` to `ZZ-4`); grades are derived
+there from home-repository receipts, never self-assigned (§5.3).
