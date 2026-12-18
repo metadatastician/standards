@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Handover: provisioning engine 0.7.0 and the praxis-deed grammar (#1785, #1786)
+:toc:
+:toc-placement: preamble
+
+Written 2026-12-15 about work done and merged on 2026-12-07 and 2026-12-08.
+It states what receipts show: the merged pull requests, their check runs, and
+the exit codes of commands run in the working session. Where something is
+relayed from another session and not checked here, it says so.
+
+== 1. What landed
+
+[cols="1,2,2,2",options="header"]
+|===
+|PR |Merge commit |Merged |Files in the squash
+
+|#1785
+|`0ed31efb8064de57d8e68852c51b58760796957c` (squash, GitHub-signed, `verified: true`)
+|2026-12-08T07:42:03Z by `hyperpolymath`
+|`3-practice/provisioning/templates/build/just/provision-lib.sh`,
+`1-formats/deed/spec/abnf/clauses/praxis.abnf` (new),
+`1-formats/deed/spec/DEED-GRAMMAR-SPEC.adoc`,
+`tools/deed-abnf-differential/differential.js`
+
+|#1786
+|`0ab96255c677bd53dc0f252c46305837e4b0f6af` (squash, GitHub-signed, `verified: true`)
+|2026-12-08T07:42:50Z by `hyperpolymath`
+|`1-formats/deed/spec/abnf/clauses/praxis.abnf`,
+`1-formats/deed/tools/deed_lint.test.js`,
+`tools/deed-abnf-differential/differential.js`
+|===
+
+#1785 is the canon half of `hyperpolymath/rsr-template-repo#538`. #1786 adds
+the typed tooling clause ruled by the owner, whose grammar came from
+`hyperpolymath/rsr-template-repo#542`. Both were opened as drafts and merged
+by the owner; nothing was merged by the working session.
+
+=== 1.1 #1785: engine 0.7.0 and the praxis module
+
+Branch commits (squashed on merge):
+
+* `5c28956` the patch from `rsr-template-repo#538`, applied verbatim. sha256
+  `c97076ed6d93eb3ea092a9fe0fb54a50d3888c042ce49c2644ee689c6880ece6`, 222
+  lines, matched before applying. It arrived on a transport branch because the
+  pull request body could not be read from the working session.
+* `0df7b6c` fix: `first()` expanded `"${x[@]}"` while `x` was an empty array,
+  which is an unbound-variable error under `set -u` in bash 3.2 (macOS
+  `/bin/bash`). It is now `${x[@]+"${x[@]}"}`. Kept as its own commit so the
+  patch commit stayed byte-verifiable.
+* `303c31b` fix: `praxis.abnf` defined `repo-field`, which `anchor.abnf` also
+  defines, so the two could not be compiled together (apg-js: "Rule name
+  'repo-field' previously defined"). The rule is now `praxis-repo-field`, the
+  module is registered in `tools/deed-abnf-differential/differential.js`, and
+  `DEED-GRAMMAR-SPEC.adoc` References lists it.
+
+What the engine gained (from the patch): a typed `PROVISION-RESULT` line on
+stderr per verb, `result-protocol: 1` in `version`, clause-aware reads, and
+the readers `deed-get` and `workspaces`, which query `deed_lint.js --ast-json`
+and fail closed with exit codes 3, 4 and 5. `PROVISION_ROOT` is honoured.
+`PROVISION_LIB_VERSION` is `0.7.0`. `provisioning-standard_praxis.deed` has no
+engine-version field, so nothing in it needed a bump; the `0.6.0` strings in
+the standard are the launcher-standard version, a different thing.
+`praxis.abnf` carries the praxis-deed fields, the archetype enum
+`app|library|tool|theory|docs`, and the `(workspaces (workspace :path …
+:archetype …))` clause.
+
+=== 1.2 #1786: the `(tooling …)` clause
+
+Branch commits (squashed on merge):
+
+* `03612d0` the patch from `rsr-template-repo#542`, sha256
+  `167dd4081e461e237156db17bc1060deed71a2771c0b322983778d610a257f5d`, 38
+  lines, matched. Hunk 1's context line named `repo-field`, which #1785 had
+  renamed, so it applied with fuzz 1 only; the added line is unchanged.
+* `f2965e8` fix: the #542 grammar required a separator after the `(` of
+  `:paths`, so `:paths ("a.sh")` was refused although `deed_lint` accepts it
+  and `deed.abnf`'s own `list` rule has `"(" [token-sep]`. The rule is now
+  `"(" [token-sep] glob …`. Three of the four new accept cases failed before
+  this fix.
+* `639055d` tests: two in `deed_lint.test.js` (a valid clause lints and
+  `--ast-json` exposes both sets; an unbalanced one fails closed), and in the
+  differential four accepted shapes and nine refused ones (unknown or empty
+  `:check`, empty `:paths`, a set missing a member, bare-symbol `:check`,
+  unquoted glob, glob with a space, unknown member of `tooling`).
+* `abd4d4c` a merge of main into the branch, pushed by the owner's account
+  after #1785 was squash-merged. Its tree was identical to the working
+  session's own merge, which was discarded; no history was rewritten.
+
+`:check` is a closed enum, `"shell"` or `"js"`. The typed refusals are the
+grammar's; `deed_lint` is generic by design and accepts them, and its pin and
+behaviour were not changed.
+
+== 2. Receipts
+
+=== 2.1 Run in the working session
+
+[cols="3,1,2",options="header"]
+|===
+|Command |Exit |Result
+
+|`bash -n` on `provision-lib.sh` |0 |
+|`shellcheck` 0.9.0 on `provision-lib.sh` |0 |no findings
+|`tests/language-detection.sh`, `crate-generation.sh`, `doctor-summary.sh`, `guix-estate-channel.sh` |0, 0, 0, 0 |5, 8, 3, 22 controls
+|`bun test` in `1-formats/deed/tools` (after #1785's changes) |0 |359 pass, 0 fail
+|`bun test` in `1-formats/deed/tools` (after #1786's tests) |0 |361 pass, 0 fail
+|`deed_lint.js` on every tracked `.deed` except `invalid/` fixtures |0 |no `FAIL`, includes `provisioning-standard_praxis.deed`
+|`bun test` in `1-formats/deed/tools` on main `17b1b50`, 2026-12-15 |0 |392 pass, 0 fail
+|`deed_lint.js` on every tracked `.deed` except `invalid/` fixtures, main `17b1b50` plus this document |0 |no `FAIL`
+|`asciidoctor` 2.0.20 `--failure-level=WARN` on this document |0 |no warnings
+|`bun differential.js` in `tools/deed-abnf-differential`, praxis registered |0 |49 seeds, 4051 variants, "deed_lint.js and deed.abnf agree"
+|`rsr-template-repo` `tests/quality-gate-test.sh` at `4e9df4e`, patched canon engine copied in (`just` 1.59.0) |0 |45 of 45 passed
+|Same test, the template's own engine (control) |0 |45 of 45 passed
+|===
+
+With `just` 1.21.0 from apt both the patched and the control run failed the
+same 34 of 45 checks; the cause was the old `just`, not the engine.
+
+=== 2.2 Check runs on the pull request heads
+
+* #1785 at `303c31b`: `language-detection` succeeded on macOS, Windows and
+  Linux. K9 conformance and the Hypatia grid were green. Failed: `Converted
+  JSON stays canonical`, `Report non-canonical JSON (report-only)`, `Repo
+  self-tests (light)` and its roll-up `Repo self-tests`. In the light job the
+  only `FAIL` lines were the seven `.jsonl` controls of
+  `scripts/tests/check-ijson-jcs-test.sh`. See 3.1.
+* #1786 at `abd4d4c`: the same four failed, plus `Call CI Pipeline / Rust /
+  Detect Cargo.toml` and `Call CI Pipeline / Pipeline report`. The Detect job
+  log reads `fatal: couldn't find remote ref refs/pull/1786/merge`; its run
+  started at 07:45, after the merge at 07:42:50, so the ref was gone. The
+  report job failed after it. Neither was investigated further.
+
+== 3. Open items
+
+=== 3.1 The ijson `.jsonl` reds: cause found, fixed on main
+
+The reds on both pull requests were not caused by them (neither touched a
+`.jsonl`, the ijson scripts or a workflow). `#1787` (merged
+2026-12-08T18:52:21Z, `c46166e`) states the cause: main had been red since
+#1777 because `scripts/check-ijson-jcs.sh` calls `ijson-jcs check-jsonl`, and
+the workflows built `ijson-jcs` at `0fdeea71`, which has no such command. #1787
+moves the gate to `ijson-jcs gate` pinned at `d8325c4c`.
+
+Checked on 2026-12-15 on main `17b1b50`, with `ijson-jcs` built from
+`d8325c4c`: `scripts/tests/check-ijson-jcs-test.sh` exits 0 (passed 48, failed
+0), and `--enforce` on the three ledgers reports 3 canonical, 0 invalid, exit
+0. Not checked: a green CI run on main for the two JSON checks. The reds are
+therefore resolved by #1787 on this evidence, and are not an open unknown.
+
+=== 3.2 `praxis.abnf` is checked by apg-js only
+
+The only grammar check is the apg-js differential and the cases added to it.
+No second ABNF tool was run. The semantic rules in the `praxis.abnf` comments
+(`:schema-version` exactly once, no leading `/` or `..` in a path, a stale
+tooling path fails, an extension that does not fit `:check` fails) are not
+exercised by any test run in this work; `deed_lint` is generic and does not
+enforce them.
+
+=== 3.3 Unsigned working-session commits
+
+The branch commits (`5c28956`, `0df7b6c`, `303c31b`, `03612d0`, `f2965e8`,
+`639055d`) were unsigned and committed as `noreply@anthropic.com`
+(`git log --format=%G?` showed `N` for `5c28956` and `0df7b6c`, the two
+checked; the others were made the same way). The squash commits on main are
+GitHub-signed, so main's history is verified; only the branch commits
+remain unsigned, and they are no longer on main. If the owner wants the
+authorship re-signed, that needs a fresh owner-confirmed signing step
+(`STANDING-RULES.adoc` SR-011).
+
+=== 3.4 In `hyperpolymath/rsr-template-repo`
+
+Not changed by this work, which was scoped to `metadatastician/standards`:
+
+* The template's `provision-lib.sh` has the same `first()` line and needs the
+  same bash 3.2 fix.
+* The #542 copy of the tooling grammar has the `paths-field` separator defect
+  fixed in #1786.
+* The template's engine is not byte-identical to canon's: canon already had
+  `provision_timeout`, `LIB_DIR` and the `STANDARD_DEED` lookup, which the
+  template's merged copy lacks. Its quality gate passes either way (45 of 45).
+* The two transport branches `claude/canon-patch-538` and
+  `claude/canon-patch-542-tooling` are no longer needed and can be deleted.
+
+=== 3.5 Relayed by the hub, not verified by this work
+
+These were passed on by the hub session and are listed so they are not lost;
+this work has no evidence for their current state, except where noted.
+
+* `hyperpolymath/standards` workflow `uses:` references resolving to zero
+  jobs.
+* The G7b specification change.
+* An estate audit for stale mint-time rulesets. `scripts/remove-ruleset-bypass.sh`
+  exists in this repository.
+* Owner action: the Actions allowlist for `metadatastician/standards` refs.
