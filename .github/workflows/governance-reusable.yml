@@ -226,8 +226,11 @@ jobs:
     permissions:
       contents: read
     # The check compares the PR base with the PR head. On push there is no
-    # base to compare to.
-    if: ${{ github.event_name == 'pull_request' }}
+    # base to compare to. On merge_group the base and head are the queue's own
+    # (github.event.merge_group.base_sha and .head_sha), so a queued commit is
+    # compared with the base it will land on. A skipped job reports as a pass,
+    # so this must RUN on merge_group, not skip.
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
     steps:
       - name: Checkout caller repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -262,10 +265,13 @@ jobs:
 
       - name: Reject added A2ML files
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: |
           set -euo pipefail
+          # Fail closed: an event with neither a PR nor a merge group has no base.
+          : "${BASE_SHA:?no base SHA: this job runs on pull_request and merge_group only}"
+          : "${HEAD_SHA:?no head SHA: this job runs on pull_request and merge_group only}"
           # Stage the script outside the scanned tree, so the helper checkout
           # is never read as part of the caller's change.
           cp .standards-no-new-a2ml/scripts/check-no-new-a2ml.sh "$RUNNER_TEMP/"
@@ -327,13 +333,15 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-    if: ${{ github.event_name == 'pull_request' }}
+    # Runs on merge_group too (the diff is base_sha..head_sha of the queue); a skip
+    # would report as a pass.
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
     steps:
       - name: Checkout caller repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
       - name: Assert this reusable's own commit resolved
@@ -363,10 +371,12 @@ jobs:
 
       - name: Lint every touched .deed
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: |
           set -euo pipefail
+          : "${BASE_SHA:?no base SHA: this job runs on pull_request and merge_group only}"
+          : "${HEAD_SHA:?no head SHA: this job runs on pull_request and merge_group only}"
           mkdir -p "$RUNNER_TEMP/deed-lint"
           cp .standards-deed-lint/scripts/check-deed-lint-changed.sh "$RUNNER_TEMP/deed-lint/"
           cp .standards-deed-lint/1-formats/deed/tools/deed_lint.js "$RUNNER_TEMP/deed-lint/"
@@ -603,7 +613,7 @@ jobs:
         env:
           # A pull request compares with its base; a push with the commit the
           # push replaced (all zeros when the ref is new: nothing to compare).
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           LEDGER: .machine_readable/k9-contract-debt.txt
           ADVISORY: ${{ inputs.conformance-mode != 'enforce' }}
@@ -626,7 +636,7 @@ jobs:
         # with (a pull request's merge base; a push's `before`), so "This PR vs
         # its base" is like-for-like by construction.
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           LEDGER: .machine_readable/k9-contract-debt.txt
           ADVISORY: ${{ inputs.conformance-mode != 'enforce' }}
@@ -2434,6 +2444,7 @@ jobs:
           bash standards/scripts/check-licence-consistency.sh caller
 
   exemption-ratchet:
+    # PR-only on purpose; see debt-ratchet for why. A skip reports as a pass.
     name: Exemption ratchet
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 5
@@ -2519,6 +2530,12 @@ jobs:
           bash "$RUNNER_TEMP/check-baseline-expiry.sh" "${args[@]}"
 
   debt-ratchet:
+    # PR-only on purpose, and left so after review: it reads the PR's commit
+    # messages for a declared override, and a merge-queue commit is one squash
+    # commit whose message need not carry them, so running it there could reject
+    # a queued merge that passed on the pull request. Unverified on a live queue
+    # run. A required check backed by this job reports as skipped (a pass) in a
+    # merge queue.
     name: Debt ratchet
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 5

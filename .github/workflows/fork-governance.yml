@@ -38,6 +38,8 @@ name: Fork governance
 
 on:
   pull_request:
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
 
 # A new push supersedes the previous run for the same PR. The comment is
@@ -81,6 +83,9 @@ jobs:
   # not in the shared Hypatia reusable, so existing pinned/floating callers
   # that do not grant PR read keep starting normally.
   previous-grid:
+    # PR-only on purpose: it fetches the grid comment of the pull request, and a
+    # merge-queue run has no PR. `hypatia` needs this job but runs under
+    # `if: !cancelled()`, so it still runs when this is skipped.
     name: Capture previous bot-authored Hypatia grid
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
@@ -291,6 +296,9 @@ jobs:
       HYPATIA_SCAN_PAT: ${{ secrets.HYPATIA_SCAN_PAT }}
 
   verdict:
+    # PR-only on purpose: it posts the PR comment, and a merge-queue run has no PR.
+    # It is the reporting job, not a gate; the lanes it summarises run on
+    # merge_group and are the checks.
     name: Post the fork governance summary
     needs: [deed, k9, hypatia]
     if: ${{ always() && github.event_name == 'pull_request' }}

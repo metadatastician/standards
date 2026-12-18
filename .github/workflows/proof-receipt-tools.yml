@@ -19,6 +19,8 @@ name: proof-receipt-tools
 # scripts/run-shell-test-suite.sh.
 on:
   pull_request:
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
   workflow_dispatch:

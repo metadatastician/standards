@@ -24,6 +24,7 @@
 ;   * no model pin and no language allow or ban list (YD04, YL3), and no
 ;     (rule …) (YF02);
 ;   * the J19 journal: see ag-relaxation;
+;   * the settings exceptions (owner ruling O-9): see ag-repo-settings;
 ;   * with the chora deed read alongside, a chora (agentic …) is warned, and
 ;     refused in strict mode (J33, YF05).
 
@@ -93,6 +94,31 @@ relaxation-member = ( %s":seq"         token-sep integer )
                   / ( %s":changed-on"  token-sep date-string )
                   / ( %s":reported-to" token-sep symbol )
                   / ( %s":receipt"     token-sep string )
+ag-repo-settings = "(" %s"repo-settings" 1*(token-sep ag-exception) [token-sep] ")"
+                ; Owner ruling O-9 (2026-12-15). Exceptions to the GitHub
+                ; settings canon (standards config/settings/), read by
+                ; scripts/apply-settings-canon.sh --class-map. A sibling of
+                ; (settings …), not part of it: J19's journal relaxes
+                ; affirmation; this clause relaxes settings enforcement.
+ag-exception    = "(" %s"exception" 1*(token-sep exception-member) [token-sep] ")"
+exception-member = ( %s":setting"     token-sep string )
+                 / ( %s":reason"      token-sep string )
+                 / affirm-member
+                ; affirm-member is common.abnf's (:affirmed, :affirmed-by,
+                ; :expires).
+                ; SEMANTIC (deed_lint.js --agentic): (repo-settings …) at most
+                ; once and not empty; it holds (exception …) entries only.
+                ; Every member exactly once, all five required: :setting,
+                ; :reason (non-empty), :affirmed, :affirmed-by (a symbol) and
+                ; :expires. :setting is a key as the applier reports it,
+                ; dotted snake_case ("allow_merge_commit",
+                ; "security_and_analysis.secret_scanning"); a prefix covers
+                ; its children. No key twice. :expires not before :affirmed;
+                ; an :expires already past is warned, not refused (the
+                ; applier honours it one more cycle, then enforces the key).
+                ; There is no :value: an exception only stops a write and
+                ; never supplies one, so no deed edit can cause a write.
+
 ag-setting      = %s"affirmation.required" / %s"affirmation.may-change" / %s"affirmation.report-to"
                 ; SEMANTIC (J19): every member exactly once. :value is a
                 ; boolean for affirmation.required and a symbol list for the

@@ -24,7 +24,14 @@ permissions:
 
 jobs:
   scorecard:
-    if: github.event_name != 'pull_request'
+    # Skipped on merge_group on purpose, and stated so rather than left to an
+    # `!= pull_request` that would silently start running it there: this job
+    # uploads to code scanning with id-token, ossf/scorecard-action documents only
+    # branch_protection_rule, push, schedule, workflow_dispatch and (experimental)
+    # pull_request, and a merge-queue ref (gh-readonly-queue/...) is none of them.
+    # Not verified on a live queue run; revisit with one. The same tree was
+    # analysed on the pull request.
+    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
     name: Run Scorecard
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -139,6 +146,9 @@ jobs:
           exit 1
 
   pull-request:
+    # PR-only on purpose (see the `scorecard` job above for merge_group). A
+    # required check backed by this job reports as skipped, which counts as a
+    # pass, in a merge queue.
     if: github.event_name == 'pull_request'
     name: Run Scorecard PR
     runs-on: ubuntu-latest
