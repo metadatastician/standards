@@ -1,0 +1,9 @@
+;; SPDX-License-Identifier: CC-BY-SA-4.0
+(descriptile-deed
+  :schema-version "1.0.0"
+  :canonical-name "example-game"
+  :of-chora #uuid"00000000-0000-8000-8000-0000000000a1"
+  :affirmed "2026-11-14" :affirmed-by agent
+  (repo-settings
+    (exception :setting "allow_merge_commit" :reason "default branch has local merge commits (D216)" :affirmed "2026-11-14" :affirmed-by owner :expires "2027-05-14")
+    (exception :setting "security_and_analysis" :reason "secret scanning paused while a vendored corpus is cleaned" :affirmed "2026-11-14" :affirmed-by owner :expires "2027-05-14")))
