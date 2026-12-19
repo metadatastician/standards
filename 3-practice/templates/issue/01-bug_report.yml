@@ -95,8 +95,8 @@ body:
     id: additional
     attributes:
       label: Additional context
-      validations:
-        required: false
+    validations:
+      required: false
 
   - type: checkboxes
     id: troubleshooting
