@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath)
+= Experiment results
+:revdate: 2026-12-07
+
+All checks: Agda 2.7.0.1, standard library 2.3, cubical library 0.8, installed
+by binary download in this session (not Guix, so these are planning evidence,
+not receipts). E4, E5 and E6 were not run.
+
+== E1: is one shared grade core real?  Yes, for the fidelity coordinate.
+
+`resource-algebra` already contains the core proposed as SH-1. Checked here:
+`All.agda` passes under the canonical flags in 22 s, and all 26 of its
+negative controls are rejected.
+
+`E1-shared-grade/PathLemma.agda` proves, for every resource algebra that is a
+dioid with annihilation, that fusing any number of incoming grades and then
+taking a step equals fusing the stepped grades. This is the lemma the trope
+checker lacks (register TR-CHK). `Instances.agda` instantiates it at
+`MaxPlusTop` and `MinMax` with no new proof. `Reject.agda`, which claims the
+lemma for an arbitrary algebra, is rejected.
+
+Not shown: that the full trope grade (four fates, bond, merge, the A1-A3
+amendments) is an instance. That needs trope-checker's Agda files beside
+this one. Also undecided: whether fidelity is worst-case (`MaxPlusTop`) or
+bottleneck (`MinMax`).
+
+== E2: cost of the policy route on the recovery proof.  Lower than expected.
+
+Correction to the audit: `echo-types/proofs/agda/EchoPartialSection.agda`
+already is the Agda source for the fill and merge rungs that `Recovery.v`
+rechecks (it passes here). What has no Agda source is the convergence rung:
+`step_progress`, `iter_9_fixpoint`, `iter_9_no_conflicts`.
+
+`E2-recovery-statements/RecoveryStatements.agda` ports that rung's definitions
+and statements (checked, no warnings, nothing postulated). The statements are
+open; three small lemmas are proved. One practical note: phrasing `normalise`
+with a `with` over the 64 modality pairs exhausted memory; helper functions
+fixed it.
+
+Dedukti transport was not attempted: the tool is not installed here.
+
+== E3: does cubical earn its review cost?  For quandledb, yes.
+
+[cols="2,2,2",options="header"]
+|===
+| |Setoid, canonical flags |Cubical set quotient
+
+|Lines |64 |120 (47 generic, 73 instance)
+|Check time |131 s, mostly the standard library |46 s
+|Result |Axioms hold up to a relation on Z |Z/n is a type; axioms are equalities
+|Generality |Z only |any commutative ring, any element
+|Reuse |none |the generic file applies to any quotient, including diagrams modulo Reidemeister moves
+|Seeded fault (2b + a) |killed |killed
+|Trust surface |standard library |cubical library, `--cubical` (outside the canonical profile)
+|===
+
+The 47-line generic theorem is the point: once a relation is shown to be
+respected, the quotient inherits the structure, and every later user gets
+ordinary equality. With setoids, every later user carries the relation by
+hand. For the other three pairs the quotient is not the subject, so this
+trial does not justify cubical there.

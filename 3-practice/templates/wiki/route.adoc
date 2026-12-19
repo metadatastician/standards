@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: MPL-2.0
+= Route: <name>
+:toc: macro
+
+toc::[]
+
+[NOTE]
+====
+BerryWiki page template. Copy this file, replace every `<...>` placeholder,
+delete this note. Address all four audiences; keep claims receipted.
+====
+
+Which approach this route takes and why.
+
+== For users
+
+<What a user needs to know or do.>
+
+== For platform maintainers
+
+<Operational facts: versions, pins, checks, failure modes.>
+
+== For developers
+
+Design, what is checked, known walls/stumbles, status with denominators, how to build and verify.
+
+== For theorists
+
+<Definitions, assumptions, what is proven / tested / argued / open.
+Name the support for each claim; do not rank families.>
+
+== Evidence
+
+* <Link to code, proof, test, receipt or issue. Exit code alone is not evidence.>
+
+== See also
+
+* <Neighbouring pages and regions.>

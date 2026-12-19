@@ -1,0 +1,4 @@
+{
+  "_note": "Owner ruling O8 (2026-12-15): squash-only plus linear history, with merge commits kept per D216 where the default branch already has local merge commits. The applier adds this area when linear_history_ready is false (class map first, then the live property); when it is unknown, allow_merge_commit is held, never guessed.",
+  "repo": { "allow_merge_commit": true }
+}

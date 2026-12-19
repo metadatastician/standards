@@ -138,6 +138,97 @@ build. A pin too old to have `gate` exits 2; it never reports a pass.
 Making the gate blocking here, or adding it to the estate's reusable gates, is
 a separate owner decision. It should follow conversion, not precede it.
 
+=== 3a. The gate contract
+
+This subsection is normative. It is the contract of the `ijson-jcs gate`
+subcommand of hyperpolymath/ijson-jcs, which `scripts/check-ijson-jcs.sh` runs
+(§3); the script adds nothing to the verdicts and only holds the exit codes to
+0, 1 and 2. A gate build conforms when `scripts/tests/check-ijson-jcs-test.sh`
+passes against it, and a workflow MUST NOT pin a build that does not. The words MUST and MUST NOT
+are used in the RFC 2119 sense.
+
+*Invocation.* `gate [--enforce] [PATH...]`. With no PATH the scan root is `.`.
+
+*Existence.* Every PATH MUST exist (following symlinks). If any does not, the
+gate prints `PATH: scan path does not exist` to stderr, prints nothing to
+stdout, and exits 2.
+
+*Scan set.* The files under every PATH, found without following symlinks
+(a symlink, to a file or to a directory, is never scanned or entered). A
+directory is not entered when its own name is `.git`, `node_modules`,
+`target` or `_build`; this applies to a PATH named so as well. A regular file
+is scanned when its name ends in `.json` (checked as one JSON document) or
+`.jsonl` (checked as JSON Lines); a name ending in `.jsonl` is JSON Lines.
+A file reachable from two PATHs is scanned and counted twice.
+
+*Fail closed on listing.* If a directory cannot be listed or an entry cannot
+be read, the gate prints a diagnostic to stderr, prints nothing to stdout,
+and exits 2. A shorter list is never a pass.
+
+*Order and names.* Scanned paths are sorted bytewise (the order of `LC_ALL=C
+sort`). A path is shown as given by the walk (the PATH, then `/`, then the
+entry name), with one leading `./` removed. Names are bytes: one that is not
+UTF-8 is scanned, and its bytes at or above 0x80 are shown as they are.
+
+*Shown form.* In a report line the path is shown with every byte below 0x20,
+the byte 0x7F and the backslash (0x5C) written as `\xNN`, where `NN` is two
+upper-case hexadecimal digits: a line feed is `\x0A` and a backslash is
+`\x5C`. Because the backslash is itself escaped the shown form is unambiguous
+and a reader can recover the original bytes. All other bytes are shown
+unchanged, so an ordinary name is unchanged. The escape exists because a
+file name can hold a line feed: printed raw, it could start a line with `::`
+and forge a workflow command in a CI log. No output line the gate writes for
+a path may start with `::`.
+
+*Carve-out.* A path (before escaping, with one leading `./` removed) matching `devcontainer.json`, `*/devcontainer.json`,
+`.vscode/*.json` or `*/.vscode/*.json`, where `*` matches any bytes
+including `/`, is not read. It is counted as skipped. See section 4.
+
+*Verdict per file.* Exactly one of:
+
+* `.json`: the file is *canonical* when its bytes are the JCS form of a valid
+  I-JSON document followed by exactly one line feed. It is *invalid* when it
+  is not parseable I-JSON (duplicate keys, lone surrogates, an unsafe
+  integer, invalid UTF-8, a truncated or empty file). The unsafe-integer rule
+  is not yet enforced at the pinned commit; see §1. Any other valid
+  document is *not canonical* (extra whitespace, unsorted members, no final
+  line feed, two final line feeds).
+* `.jsonl`: every line is one record. The file is *invalid* when any line is
+  blank, any record is not valid I-JSON, or any line contains a NUL byte.
+  Otherwise it is *not canonical* when any record differs from its JCS form
+  or the file does not end in exactly one line feed. Otherwise it is
+  *canonical*. An empty file is canonical. Invalid outranks not canonical
+  wherever in the file the records sit.
+* A file that cannot be read, or whose size exceeds the tool's input limit,
+  is *invalid*. A checker failure of any kind (a crash, a signal, a panic) is
+  *invalid*; it MUST NOT be read as canonical.
+
+*Output.* One line per file that is not canonical, in scan order:
+`NOT CANONICAL <path>` or `INVALID <path>`, the path in its shown form. Then exactly one summary line:
+`ijson-jcs: N file(s) checked, C canonical, X not canonical, I invalid; S
+JSONC carve-out(s) skipped`. N counts scanned files, carve-outs excluded.
+When the environment variable `GITHUB_ACTIONS` is set and non-empty, one more
+line follows: `::notice title=ijson-jcs (report-only)::<summary>. Fix with:
+ijson-jcs fix <file>`. The gate prints no per-line detail; a tool's own
+per-record diagnostics (such as a line number) are not part of the gate's
+output.
+
+*Exit status.* 0 by default, whatever the findings. With `--enforce`, 1 when
+at least one file is not canonical or invalid, else 0. 2 when the gate could
+not look: a missing path, an unlistable directory, a missing tool, an output
+failure, a usage error, or an internal failure outside a single file's check.
+Exit 2 outranks 1, and nothing is printed to stdout before an exit-2 caused
+by the listing.
+
+*Differences from the first script.* Four, all enforced by the gate. A `.jsonl` record holding a NUL byte is invalid (bash dropped
+it and passed the file). An unlistable directory exits 2 (the first script's
+`find` ran inside a process substitution, so its error never reached the exit
+status and `--enforce` exited 0). Sorting is bytewise whatever the locale (the
+first script sorted in the caller's locale). Reported paths are escaped (see
+Shown form; the first script printed them raw). `scripts/tests/check-ijson-jcs-test.sh` holds a case for
+each, and the unlistable-directory case is skipped, with a
+stated reason, when run as a user who can read a mode-000 directory.
+
 == 4. Carve-out: tool-demanded JSONC
 
 Some tools demand a file named `*.json` whose content is JSON with comments:
@@ -221,4 +312,9 @@ would differ from another JCS implementation's.
   ruling 2026-12-08, by selector). Not yet enforced: since #60 ijson-jcs
   passes such an integer when binary64 holds it exactly and rounds it
   otherwise; hyperpolymath/ijson-jcs#83 tracks that.
+
+| 2026-12-16
+| Gate contract (3a)
+| The verdicts, shown form of paths, output and exit codes of `ijson-jcs gate`
+  written down; the test proves a pinned build against them.
 |===

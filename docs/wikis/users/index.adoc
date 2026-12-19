@@ -58,3 +58,10 @@ ARG / FRG / CRG / TRG tell you how mature a repo/component is.
 
 * `QUICKSTART-USER.adoc`, `llm-warmup-user.md`.
 * Issues: https://github.com/metadatastician/standards/issues
+
+== See also: the database proof plan (2026-12-07)
+
+`docs/audits/database-proof-plan-2026-12-07/README.adoc` is a dated plan for
+the proofs of four database and query-language pairs. It is a proposal and
+changes no proof status. The theorists track
+(link:../theorists/index.adoc[theorists]) explains how to read it.

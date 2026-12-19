@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: MPL-2.0
+= Wiki page templates
+:toc: macro
+
+toc::[]
+
+Copy a template to start a BerryWiki page; every page addresses users,
+platform maintainers, developers and theorists, and names its evidence.
+
+[cols="1,3",options="header"]
+|===
+|Template |Use for
+|link:concept.adoc[concept] |A single idea, defined with examples and non-examples
+|link:family-region.adoc[family-region] |A region of the topological type-family map
+|link:route.adoc[route] |One of the approaches/routes and its status
+|link:decision.adoc[decision] |A recorded decision with its falsifier
+|link:stumble.adoc[stumble] |What went wrong and what it taught
+|===
