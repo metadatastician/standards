@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell
+
+= Advanced Testing Policy: A Living Standard
+
+== 1. Status and purpose
+
+This document is the *normative, living standard* for advanced testing
+across every estate. It is policy, not a task. It does not finish.
+
+Per-repository "advanced testing framework" issues are *conformance
+cycles* against this standard: one cycle assesses one repository at one
+revision, records evidence, and closes when that cycle's acceptance is
+met. Closing a cycle closes that assessment, never the obligation.
+Testing is not a thing a repository completes; it is a thing a
+repository keeps doing while it changes.
+
+This standard sits alongside, and does not replace:
+
+* link:TESTING-TAXONOMY.adoc[Testing Taxonomy] — categories, aspects,
+  benchmark classes, N/A justification.
+* link:../ZIGZAG-TESTING.adoc[Zigzag Testing] — aspect-oriented routes,
+  receipts, derived grades.
+* `hyperpolymath/proven-tests-and-benches` — proven test/bench catalogue,
+  manifest, evidence tiers.
+* `hyperpolymath/proven-cicd-and-workflows` — granular CI/CD lanes,
+  CI gate (`CI / gate`) profiles and callers.
+* `hyperpolymath/cicd-squabbler` — gate-fighter: squabble is not bypass.
+* `hyperpolymath/mathesis` — status/grades derived from home-repository
+  receipts, never self-assigned.
+
+== 2. The conformance cycle (not terminal)
+
+Each repository MUST maintain a conformance issue shaped as a cycle:
+
+. *Open a cycle* naming: repository, exact base revision, standard
+  version/date assessed against, and ordered PR-shaped sub-issues.
+. *Work the tick boxes* (§4). A box may be ticked only with evidence:
+  PR, commit, CI run, or receipt link. An unticked box is honest;
+  a ticked box without evidence is a defect in the record.
+. *Close the cycle* only when every sub-issue is closed and acceptance
+  evidence is recorded, or every remaining item is explicitly carried
+  into a named next cycle. The closing comment MUST state the revision
+  assessed and the denominators (§5).
+. *Reopen or open a new cycle* on any trigger in §3. A closed cycle is
+  history; it MUST NOT be cited as current conformance after a trigger.
+
+Parent issues do not auto-close in GitHub. Each PR uses
+`Closes #<sub-issue>` only when that sub-issue is truly complete;
+otherwise `Refs #<parent>`. The parent closes only after all children
+and acceptance evidence are done — for that cycle.
+
+== 3. Reassessment triggers
+
+A new cycle MUST be opened (or the previous cycle reopened with a dated
+addendum) when any of these occurs:
+
+* a release, or a release candidate intended for users;
+* material drift: new subsystem, new trust boundary, new language/FFI
+  surface, dependency major-version change, or workflow/gate change;
+* a security advisory, secret-scanning alert, or incident touching the
+  repository;
+* this standard, the taxonomy, or a proven catalogue changes in a way
+  that adds or alters a requirement;
+* evidence goes stale: receipts no longer describe current main, a
+  gate stops reporting, or a required job is renamed/removed;
+* twelve months pass since the last cycle closed, whichever is sooner
+  for actively developed repositories.
+
+== 4. Tick-box checklist (evidence required)
+
+Copy into each cycle issue. Tick only with evidence links.
+
+=== 4.1 Census and denominators
+* [ ] Test/bench/fuzz/mutation/coverage census at named revision
+* [ ] `.proven.toml` manifest present; every N/A justified in writing
+* [ ] Denominators recorded (§5); no percentage without denominator
+
+=== 4.2 Proven tests and benches
+* [ ] Suitable proven-tests-and-benches lanes adopted, or gaps filed
+* [ ] Negative controls: tests that must fail, and are seen to fail
+* [ ] Benchmarks with baselines and regression thresholds
+* [ ] Coverage floor recorded and enforced, or explicitly waived
+
+=== 4.3 Zigzag
+* [ ] Aspect map: aspects, invariants, owners
+* [ ] Seeded, replayable routes crossing aspect intersections
+* [ ] Fault injection on routes, with recovery assertions
+* [ ] Receipts: revisions, seed/replay, gaps, OND boundary; grade
+      derived from receipt, never self-assigned
+* [ ] Consumer receipt sent to `hyperpolymath/zigzag-testing` where
+      the repository claims zigzag conformance
+
+=== 4.4 Granular proven CI/CD
+* [ ] proven-cicd caller SHA-pinned; lanes granular, not one blob job
+* [ ] CI gate `CI / gate` profile lists exact jobs that actually report
+* [ ] `CI / gate` required only after reliable reporting is evidenced
+* [ ] Workflow permissions least-privilege; actions SHA-pinned;
+      timeouts on every job
+
+=== 4.5 CICD squabbler
+* [ ] Squabbler attached and operable in this repository
+* [ ] Squabble path exercised: a gate dispute is recorded, not bypassed
+* [ ] No false green: auto-merge never armed without required contexts
+* [ ] No false red left inherited: main-red causes named and owned
+
+=== 4.6 Adversarial and contract lanes
+* [ ] Fuzzing (coverage-guided where feasible) with corpus/receipt
+* [ ] Mutation testing with survivor triage, not a zero-survivor claim
+* [ ] Contract/conformance tests at every trust boundary
+* [ ] Chaos/fault lanes for stateful or networked behaviour
+
+=== 4.7 Receipts and claims
+* [ ] Every claim in README/docs true of the code as merged
+* [ ] Receipts (`.deed` where applicable) sufficient to replay claims
+* [ ] Mathesis/atlas rows updated from receipts, grades derived
+* [ ] Alerts triaged by cluster; stale alerts named, not silently aged
+
+== 5. Denominators
+
+Every cycle report MUST state, at minimum: sub-issues done/total,
+coverage numerator/denominator and tool, taxonomy categories and
+aspects assessed/total, open alerts by severity/tool, and gate jobs
+reporting/expected. "100% coverage" without its denominator is not a
+claim this standard recognises.
+
+== 6. Current cycles (examples, not exhaustive)
+
+* Burble: https://github.com/metadatastician/burble/issues/335
+* Game-Server-Admin:
+  https://github.com/catachresis-colloquium/Game-Server-Admin/issues/150
+* IDApTIK: https://github.com/catachresis-colloquium/IDApTIK/issues/296
+* CICD squabbler itself:
+  https://github.com/hyperpolymath/cicd-squabbler/issues/195
+
+The squabbler MUST pass its own gate before estate-wide attachment is
+claimed credible: a gate-fighter that manufactures false green defeats
+its own doctrine.
+
+== 7. Changing this standard
+
+Changes are by PR to this repository, reviewed like code. A change that
+adds a requirement MUST say which repositories it affects and whether
+it triggers new cycles under §3. Departures follow the taxonomy
+departure encoding; an unlabelled departure is non-conformance, not
+flexibility.

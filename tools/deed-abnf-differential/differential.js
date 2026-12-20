@@ -676,7 +676,7 @@ for (const { c, text } of edictCases("valid")) {
 {
   const AG_FIELDS = new Set(["version", "last-updated", "tools", "project-specific"]);
   const CLAUSE_RULES = { patterns: "ag-patterns", permissions: "ag-permissions", integrity: "ag-integrity",
-    methodology: "ag-methodology", hooks: "ag-hooks", settings: "ag-settings" };
+    methodology: "ag-methodology", hooks: "ag-hooks", settings: "ag-settings", "repo-settings": "ag-repo-settings" };
   const fieldsOf = (t) => topLevelFields(t, AG_FIELDS);
   const clausesOf = (t) => Object.entries(CLAUSE_RULES).flatMap(([n, rule]) => allClauses(t, n).map((c) => [rule, c]));
   const cases = (sub) => readdirSync(join(FIXTURES, "agentic", sub)).sort().map((c) => {
@@ -701,12 +701,15 @@ for (const { c, text } of edictCases("valid")) {
     for (const [r, c] of clausesOf(k.text)) if (!grammarAccepts(grammar, r, c)) fail(`agentic.abnf refuses a valid clause as ${r}`, `${k.c}: ${c.slice(0, 60)}`);
   }
   const grammarRejects = ["hooks-empty", "integrity-unknown", "patterns-unknown", "permissions-string", "relaxation-setting-unknown",
-    "settings-no-affirmation", "tools-strings"];
+    "settings-no-affirmation", "tools-strings",
+    "repo-settings-empty", "repo-settings-stray-field", "repo-settings-value-supplied"];
   const semanticOnly = ["agentic-clause", "agentic-in-chora-strict", "agentic-lang-ban", "agentic-model-pin", "beholding-chora",
     "clause-constructor", "methodology-both", "methodology-dir-absolute", "missing-affirmed", "of-chora-mismatch", "patterns-twice",
     "relaxation-missing-receipt", "relaxed-policy-change-unauthorised", "relaxed-policy-value", "relaxed-self-authorised",
     "relaxed-seq-duplicate", "relaxed-seq-gap", "relaxed-seq-not-one", "relaxed-unauthorised", "relaxed-unreported",
-    "rule-in-descriptile", "settings-twice", "unknown-clause", "unknown-field", "version-twice"];
+    "rule-in-descriptile", "settings-twice", "unknown-clause", "unknown-field", "version-twice",
+    "repo-settings-bad-key", "repo-settings-duplicate-key", "repo-settings-expires-before-affirmed",
+    "repo-settings-missing-expires", "repo-settings-missing-reason", "repo-settings-twice"];
   for (const k of cases("invalid")) {
     if (!gateVerdict(k.text).ok) fail("agentic invalid fixture is not a valid deed (YD01)", k.c);
     if (profile(k)) fail("deed_lint.js --agentic accepts an invalid fixture", k.c);

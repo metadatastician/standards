@@ -3799,6 +3799,11 @@ export class AgenticError extends LintError {
   }
 }
 
+/** The members of a (repo-settings (exception …)) entry, every one required (O-9). */
+const REPO_SETTINGS_EXCEPTION_MEMBERS = ["setting", "reason", "affirmed", "affirmed-by", "expires"];
+/** A settings key as scripts/apply-settings-canon.sh reports it: dotted snake_case. */
+const REPO_SETTINGS_KEY = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/;
+
 /** The three settings a J19 relaxation entry may change (14.2). */
 export const J19_SETTINGS = new Set(["affirmation.required", "affirmation.may-change", "affirmation.report-to"]);
 
@@ -3887,6 +3892,7 @@ export function checkAgentic(text, filename, opts = {}) {
   const fields = new Map();
   const sub = new Map();
   let settings = null;
+  let repoSettings = null;
   for (const it of items) {
     if (it[0] === "field") {
       if (it[3]) throw E(`'!' belongs only on a rule's :id in a contractile-deed, not on :${it[1]}`);
@@ -3906,6 +3912,11 @@ export function checkAgentic(text, filename, opts = {}) {
     if (it[1] === "settings") {
       if (settings !== null) throw E("AGENTIC.deed carries (settings …) at most once (J19)");
       settings = it[2];
+      continue;
+    }
+    if (it[1] === "repo-settings") {
+      if (repoSettings !== null) throw E("AGENTIC.deed carries (repo-settings …) at most once (O-9)");
+      repoSettings = it[2];
       continue;
     }
     if (!Object.hasOwn(AGENTIC_SUBCLAUSES, it[1])) throw E(`AGENTIC.deed has no clause (${it[1]} …)`);
@@ -3946,6 +3957,37 @@ export function checkAgentic(text, filename, opts = {}) {
     const j = readJ19(clauses[0][2], clauses.slice(1).map((c) => c[2]), E);
     affirmationRequired = j.required;
     warnings.push(...j.warnings);
+  }
+
+  // (repo-settings (exception …)…): owner ruling O-9 (2026-12-15). Each
+  // exception stops the settings applier writing one modelled key (or a key
+  // and its children); it never supplies a value. All five members are
+  // required, so no exception is open-ended or unexplained.
+  if (repoSettings !== null) {
+    if (repoSettings.length === 0) throw E("(repo-settings) is empty: it takes at least one (exception …), or is left out (O-9)");
+    const seen = new Set();
+    repoSettings.forEach((m, i) => {
+      if (m[0] !== "clause" || m[1] !== "exception") {
+        throw E(`(repo-settings …) holds (exception …) entries only, not ${m[0] === "field" ? `:${m[1]}` : `(${m[1]} …)`} (O-9)`);
+      }
+      const where = `(repo-settings (exception …) entry ${i + 1})`;
+      const f = stateMembers(m[2], where, REPO_SETTINGS_EXCEPTION_MEMBERS, E);
+      for (const k of REPO_SETTINGS_EXCEPTION_MEMBERS) if (!f.has(k)) throw E(`${where} is missing :${k} (O-9)`);
+      const setting = f.get("setting");
+      if (setting[0] !== "string" || !REPO_SETTINGS_KEY.test(setting[1])) {
+        throw E(`${where} :setting must be a settings key as the applier reports it, such as "allow_merge_commit" or "security_and_analysis.secret_scanning"`);
+      }
+      if (seen.has(setting[1])) throw E(`${where} repeats :setting "${setting[1]}": one exception per key (O-9)`);
+      seen.add(setting[1]);
+      metaString(f.get("reason"), `${where} :reason`, E);
+      if (f.get("affirmed-by")[0] !== "symbol") throw E(`${where} :affirmed-by must be a symbol (owner, agent, or a named check)`);
+      stateDate(f, "affirmed", where, E);
+      stateDate(f, "expires", where, E);
+      const affirmed = f.get("affirmed")[1], expires = f.get("expires")[1];
+      if (expires < affirmed) throw E(`${where} :expires ${expires} is before :affirmed ${affirmed}`);
+      const today = opts.today ?? todayUtc();
+      if (expires < today) warnings.push(`${where} for "${setting[1]}" expired on ${expires}: the applier honours it for one more cycle, then enforces the key`);
+    });
   }
 
   if ((opts.choraClauses || []).includes("agentic")) {

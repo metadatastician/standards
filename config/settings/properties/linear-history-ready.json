@@ -1,0 +1,9 @@
+{
+  "_note": "linear_history_ready per repository, by owner ruling or measured census (O8, 2026-12-15). true: squash-only and linear history from now on (existing merge commits stay in history). false: merge commits stay on (D216, overlays/area/merge-history.json). A repository not listed here is unknown, and the applier holds allow_merge_commit. scripts/sync-class-properties.sh carries each value into the class map (both arms) and, for organisations, the linear_history_ready custom property. Every entry names its ruling; a repository that is not in the registry is refused.",
+  "repos": {
+    "hyperpolymath/nexia-list": {
+      "value": true,
+      "ruling": "owner ruling 2026-12-15 (relayed by the hub): squash-only from now on; the 4 existing merge commits (latest #124, #121 on 2026-12-06) stay in history"
+    }
+  }
+}

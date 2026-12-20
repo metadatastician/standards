@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath)
+= The document set a serious database needs
+:revdate: 2026-12-07
+
+Checked by filename search in each clone, not by reading every file. "yes"
+means a file of that kind exists, not that it is correct or current.
+"template" means the file is the unedited estate template.
+
+[cols="3,1,1,1,1,1,1,1,1",options="header"]
+|===
+|Document |verisimdb |vcl-ut |lithoglyph |gnpl |quandledb |krl |vocarium |hermeneia
+
+|Data model |yes |- |yes |- |partial |- |no |-
+|Language grammar |yes (two) |yes |yes |yes |yes |yes (two) |- |partial
+|Static semantics (type system) |partial |yes |no |partial |yes |no |- |no
+|Dynamic semantics |yes |no |no |no |yes |no |- |partial
+|Consistency and isolation statement |no |- |no |- |no |- |no |-
+|Durability and recovery specification |no |- |no |- |no |- |no |-
+|Storage and on-disk format |no |- |yes |- |no |- |partial |-
+|Wire protocol or API |partial |yes |yes |no |partial |no |no |no
+|Query planning and cost model |partial |- |no |- |no |- |- |-
+|Threat model |no |yes |yes |no |no |no |template |template
+|Proof obligations register |yes (stale) |yes |template |yes |partial |partial |template |template
+|Conformance test corpus |no |partial |no |partial |no |no |no |partial
+|Fault-injection or Jepsen-style plan |no |- |no |- |no |- |no |-
+|Benchmarks with method |yes |- |no |- |no |- |no |-
+|Migration and versioning policy |no |no |yes |no |no |no |no |no
+|Operations and observability |no |- |yes |- |no |- |no |-
+|Comparison with existing systems |partial |- |no |- |partial |- |no |no
+|===
+
+The three rows no repository has are the ones reviewers of a database look for
+first: consistency and isolation, recovery, and a fault-injection plan. Each
+should be written before the proofs that depend on it (phase P1).

@@ -119,11 +119,11 @@ check "the comment line above the reusable-workflow permission is not the dismis
 check "the reusable's line before block-on-critical is no longer dismissed" -- \
   plan_is '' <(mk 213 TokenPermissionsID .github/workflows/hypatia-scan-reusable.yml 98)
 check "the comment line above the fork-governance permission is not the dismissal" -- \
-  plan_is '' <(mk 212 TokenPermissionsID .github/workflows/fork-governance.yml 288)
+  plan_is '' <(mk 212 TokenPermissionsID .github/workflows/fork-governance.yml 293)
 check "the old fork-governance line is no longer dismissed" -- \
   plan_is '' <(mk 208 TokenPermissionsID .github/workflows/fork-governance.yml 81)
 check "the current fork-governance permission line is matched" -- \
-  plan_is '209 ' <(mk 209 TokenPermissionsID .github/workflows/fork-governance.yml 289)
+  plan_is '209 ' <(mk 209 TokenPermissionsID .github/workflows/fork-governance.yml 294)
 check "aggregate rule with a real path does not inherit the SASTID entry" -- \
   plan_is '' <(mk 204 SASTID .github/workflows/ci.yml 12)
 check "unlisted rule id: no match" -- \
