@@ -11,6 +11,8 @@
 #   3. an endpoint that ignores dry-run reads IGNORED for POST and PUT, never creates a
 #      second probe, and still cleans up;
 #   4. a write refused before GitHub (proxy 403) is BLOCKED / UNMEASURED, not a verdict;
+#      a failed request (500 on the dry-run POST, 403 on a dry-run PUT) is UNMEASURED, never
+#      HONOURED or VALIDATES; a list that fails after the real POST still cleans up;
 #      a read that fails mid-probe is FAIL with no verdict, and the EXIT trap still
 #      removes the probe; a DELETE that leaves the probe listed is FAIL;
 #   5. an existing Probe-DryRun refuses the run; --cleanup deletes an inert one and
@@ -40,7 +42,7 @@ other='{"id": 7, "name": "Base", "source_type": "Repository", "target": "branch"
 reset() { # extra-rulesets-json refs-json
   jq -n --argjson o "$other" --argjson x "${1:-[]}" --argjson refs "${2:-[]}" \
     '{rulesets: ([$o] + $x), refs: $refs, next_id: 100, history: {}}' > "$STUB_STATE"
-  rm -f "$STUB_STATE.put"
+  rm -f "$STUB_STATE.put" "$STUB_STATE.posted"
   : > "$STUB_LOG"
 }
 
@@ -64,6 +66,7 @@ if [ "$method" != GET ] && [ "${STUB_BLOCK:-0}" = 1 ]; then reply 403 '{"message
 IFS=/ read -r _ _ _ a b c <<<"$path"
 case "$method $a $c" in
   "GET rulesets ")
+    if [ -z "$b" ] && [ "${STUB_LIST_FAIL_AFTER_POST:-0}" = 1 ] && [ -e "$f.posted" ]; then rm -f "$f.posted"; reply 500 '{"message":"boom"}'; fi
     if [ -n "$b" ] && [ "${STUB_GET_FAIL:-0}" = 1 ] && [ -e "$f.put" ]; then rm -f "$f.put"; reply 500 '{"message":"boom"}'; fi
     if [ -z "$b" ]; then reply 200 "$(jq -c '[.rulesets[] | {id, name, source_type, enforcement}]' "$f")"; fi
     j=$(jq -c --argjson i "$b" '.rulesets[] | select(.id == $i)' "$f"); [ -n "$j" ] || reply 404 '{"message":"Not Found"}'
@@ -71,11 +74,14 @@ case "$method $a $c" in
   "GET rulesets history") reply 200 "$(jq -c --arg i "$b" '[range(.history[$i] // 0)]' "$f")" ;;
   "GET git "*) reply 200 "$(jq -c '[.refs[] | select(startswith("refs/heads/probe-dryrun"))]' "$f")" ;;
   "POST rulesets ")
+    if [ "$dry" = 1 ] && [ -n "${STUB_DRYPOST_STATUS:-}" ]; then reply "$STUB_DRYPOST_STATUS" '{"message":"server error"}'; fi
     [ "$dry" = 1 ] && reply 200 '{}'
+    : > "$f.posted"
     upd --slurpfile bd "$input" '.rulesets += [$bd[0] + {id: .next_id, source_type: "Repository"}] | .history[(.next_id|tostring)] = 1 | .next_id += 1'
     reply 201 "$(jq -c '.rulesets[-1]' "$f")" ;;
   "PUT rulesets ")
     : > "$f.put"
+    if [ "$dry" = 1 ] && [ "${STUB_DRYPUT_DENY:-0}" = 1 ]; then reply 403 '{"message":"Resource not accessible by integration"}'; fi
     if jq -e 'any(.rules[]; .type == "probe_invalid_rule_type")' "$input" >/dev/null; then reply 422 '{"message":"Invalid rule"}'; fi
     [ "$dry" = 1 ] && reply 200 '{}'
     upd --argjson i "$b" --slurpfile bd "$input" '.rulesets |= map(if .id == $i then . + $bd[0] else . end) | .history[($i|tostring)] += 1'
@@ -135,6 +141,19 @@ echo "4c. a DELETE that does not delete"
 reset; STUB_DELETE_NOOP=1 run --repo o/r --run
 [ "$rc" = 1 ] && grep -q $'^delete\tFAIL\truleset 100 still listed' "$tmp/out" \
   && pass "a probe still listed after DELETE is FAIL, exit 1" || bad "noop delete: rc=$rc $(cat "$tmp/out")"
+
+echo "4d. a failed request is never evidence"
+reset; STUB_DRYPOST_STATUS=500 run --repo o/r --run
+grep -q '^UNMEASURED' <<<"$(verdict post-dry-run)" && pass "a 500 on the dry-run POST is UNMEASURED, not HONOURED" || bad "post 500: $(verdict post-dry-run)"
+[ "$(left)" = 0 ] && pass "probe removed" || bad "$(left) probe(s) left"
+reset; STUB_DRYPUT_DENY=1 run --repo o/r --run
+grep -q '^UNMEASURED' <<<"$(verdict put-dry-run)" && pass "a 403 on the dry-run PUT is UNMEASURED, not HONOURED" || bad "put 403: $(verdict put-dry-run)"
+grep -q '^UNMEASURED' <<<"$(verdict validation)" && pass "a 403 on the invalid PUT is UNMEASURED, not VALIDATES" || bad "val 403: $(verdict validation)"
+[ "$(left)" = 0 ] && pass "probe removed" || bad "$(left) probe(s) left"
+
+echo "4e. the re-list after the real POST fails"
+reset; STUB_LIST_FAIL_AFTER_POST=1 run --repo o/r --run
+[ "$(left)" = 0 ] && pass "the id from the POST response lets cleanup remove the probe" || bad "$(left) probe(s) left; rc=$rc $(cat "$tmp/out")"
 
 echo "5. leftover probe"
 inert='[{"id": 50, "name": "Probe-DryRun", "source_type": "Repository", "target": "branch", "enforcement": "disabled",

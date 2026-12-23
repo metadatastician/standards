@@ -89,6 +89,8 @@ is_inert() { # id
     .name == $n and .enforcement == "disabled" and .source_type == "Repository"
     and .conditions.ref_name.include == [$ref] and (.bypass_actors | length) == 0' >/dev/null
 }
+# The id in the body of the last response (gh -i: headers, a blank line, then the body).
+resp_id() { awk 'body {print} /^\r?$/ {body=1}' "$WORK/out" | jq -r '.id // empty' 2>/dev/null | head -1; }
 history_n() { "$GH" api "$R/rulesets/$1/history" 2>/dev/null | jq 'length' 2>/dev/null || echo "?"; }
 remove() { # id -> 0 removed
   is_inert "$1" || { row delete REFUSED "ruleset $1 is not the inert probe shape; not deleting"; return 1; }
@@ -134,11 +136,18 @@ case "$s" in
                row VERDICT post-dry-run "UNMEASURED: the write was refused before GitHub evaluated dry-run"; exit 1 ;;
   *) row 1-post-dry-run "HTTP-$s" "$(tail -1 "$WORK/out" | head -c 200)" ;;
 esac
-after="$(probe_ids)"
-if [ -n "$after" ]; then
-  PROBE_ID="$(head -1 <<<"$after")"
+rid="$(resp_id)"
+if ! after="$(probe_ids)"; then
+  PROBE_ID="$rid"   # if the flag was ignored this is the created ruleset: let the EXIT trap remove it
+  row 1-post-dry-run FAIL "re-list after the dry-run POST failed; no verdict. Check for a $NAME ruleset, then --cleanup"; exit 1
+fi
+PROBE_ID="$(head -1 <<<"$after")"   # the verdict rests on the list, not on the response body
+if [ -n "$PROBE_ID" ]; then
   row 1-post-dry-run CREATED "HTTP $s; ruleset $PROBE_ID now exists"
   v_post="IGNORED: POST ?dry-run=true created ruleset $PROBE_ID"
+elif [ "${s:0:1}" != 2 ]; then
+  row 1-post-dry-run NOT-CREATED "HTTP $s; nothing listed"
+  v_post="UNMEASURED: POST ?dry-run=true failed with HTTP $s, so creating nothing is no evidence"
 else
   row 1-post-dry-run NOT-CREATED "HTTP $s; nothing listed"
   v_post="HONOURED: POST ?dry-run=true returned $s and created nothing"
@@ -148,7 +157,11 @@ fi
 if [ -z "$PROBE_ID" ]; then
   s=$(call POST "$R/rulesets" "$B1")
   [ "${s:0:1}" = 2 ] || { row 2-post FAIL "HTTP $s: $(tail -1 "$WORK/out" | head -c 200)"; exit 1; }
-  PROBE_ID="$(probe_ids | head -1)"
+  PROBE_ID="$(resp_id)"   # from the response, before any request that can fail
+  if [ -z "$PROBE_ID" ]; then
+    ids="$(probe_ids)" || { row 2-post FAIL "HTTP $s, no id in the response and the re-list failed; check for a $NAME ruleset, then --cleanup"; exit 1; }
+    PROBE_ID="$(head -1 <<<"$ids")"
+  fi
   [ -n "$PROBE_ID" ] || { row 2-post FAIL "HTTP $s but no $NAME listed"; exit 1; }
   row 2-post CREATED "ruleset $PROBE_ID"
 fi
@@ -163,6 +176,8 @@ fi
 h1=$(history_n "$PROBE_ID")
 if [ "$types" != '["deletion"]' ]; then
   v_put="IGNORED: PUT ?dry-run=true (HTTP $s) changed the rules to $types (history $h0 -> $h1)"
+elif [ "${s:0:1}" != 2 ]; then
+  v_put="UNMEASURED: PUT ?dry-run=true failed with HTTP $s, so unchanged rules are no evidence"
 elif [ "$h0" != "$h1" ]; then
   v_put="IGNORED?: rules unchanged but history went $h0 -> $h1 after PUT ?dry-run=true (HTTP $s)"
 else
@@ -173,9 +188,9 @@ row 3-put-dry-run "HTTP-$s" "rules now $types; history $h0 -> $h1"
 # 4. invalid body, dry-run
 s=$(call PUT "$R/rulesets/$PROBE_ID?dry-run=true" "$B3")
 case "$s" in
-  4??) v_val="VALIDATES: an invalid body under ?dry-run=true was rejected with HTTP $s" ;;
+  400|422) v_val="VALIDATES: an invalid body under ?dry-run=true was rejected with HTTP $s" ;;
   2??) v_val="NO-VALIDATION: an invalid body under ?dry-run=true returned HTTP $s" ;;
-  *)   v_val="UNCLEAR: an invalid body under ?dry-run=true returned HTTP $s" ;;
+  *)   v_val="UNMEASURED: an invalid body under ?dry-run=true returned HTTP $s, which is not a validation answer" ;;
 esac
 row 4-invalid-dry-run "HTTP-$s" "$(tail -1 "$WORK/out" | head -c 160)"
 
