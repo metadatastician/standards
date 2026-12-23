@@ -80,3 +80,27 @@ It refuses the neighbouring cases (an untagged `Fused` merge, a `Conflated` merg
 The Idris reference was not run.
 
 The hermeneia defects (pull request 98) and two further vocarium defects (pull request 84) were merged by the owner on 2026-12-15.
+
+== Update, 2026-12-23
+
+Tested here on trope-checker main `469a5fb`: `cargo test` 20 passed; the 67-case conformance corpus passes on the Rust checker and on the Idris2 reference.
+Nothing below is proved.
+
+[cols="1,3,1",options="header"]
+|===
+|Entry |What changed |Status
+
+|TR-P0-2 |Fixed by trope-checker pull requests 141 and 142. Both checkers refuse a `fuse` edge whose merge is not `Fused`, wrong input counts, and a `Fused` merge on any other effect. |Tested
+|TR-P0-3 |New. A floor of the wrong type was read as an empty floor, so a demand could vanish. Fixed by pull request 144. |Tested
+|TR-P0-4 |New. Both checkers drop a floor demand under an unknown key: a floor that demands `merge` gives `p-insufficient`, and the same floor spelt `mrege` gives `p-sufficient`. The schema refuses the second document. |Open; owner ruling
+|TR-DEC |The two decoders now agree on effect and profile. Both still give a verdict on some documents the schema refuses (unknown keys, bad `present` entries, an empty edge id). |Open
+|TR-PORT |One differential mutation run by hand: 15,615 mutants, no crash. No differential test in CI. |Tested
+|TR-RA |Both repositories record that trope infinity is the top of `MaxPlusTop`. No map between the carriers is stated or proved. |Open
+|VO-V |vocarium pull request 86: the door refuses the fuse shapes the checker now refuses. |Tested
+|HE-H2 |hermeneia pull request 102: store edges can express a `fuse`, and the merge-demand test passes again. |Tested
+|TR-PIN |New. vocarium and hermeneia pin the checker before the floor fix. haec is reported to pin it before all of these fixes and was not checked. |Open
+|===
+
+The mutation run compared each checker with the IR schema.
+A schema-invalid document that gets a verdict is a decoder gap.
+That comparison is not in any CI; it is proposed as a gate for trope-checker and, in the form of schema validation of emitted IR, for each producer.
