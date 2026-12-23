@@ -147,6 +147,8 @@ gate_case "older green hidden by newer red refuses" 1 "concluded 'failure'" "pus
 gate_case "a pull_request run does not count" 1 "never ran on main" "pull_request main completed success 2026-12-18T18:00:00Z"
 gate_case "a run on another branch does not count" 1 "never ran on main" "push side completed success 2026-12-18T18:00:00Z"
 gate_case "a run from a fork repository does not count" 1 "never ran on main" "push main completed success 2026-12-18T18:00:00Z @SHA@ fork/r"
+gate_case "older green with a newer pending run refuses" 1 "has not finished" "push main completed success 2026-12-18T18:00:00Z" "workflow_dispatch main in_progress null 2026-12-19T09:00:00Z"
+gate_case "newer green with an older run re-running refuses" 1 "has not finished" "push main queued null 2026-12-18T18:00:00Z" "workflow_dispatch main completed success 2026-12-19T09:00:00Z"
 gate_case "cancelled gate refuses" 1 "concluded 'cancelled'" "push main completed cancelled 2026-12-18T18:00:00Z"
 gate_case "newer green dispatch after a red push passes" 0 "Gate A passed" "push main completed failure 2026-12-18T18:00:00Z" "workflow_dispatch main completed success 2026-12-19T09:00:00Z"
 mkrepo gz; rc="$(GATE_A_API_DOWN=1 run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && grep -q "Failing closed" "$W/err" && ok "Gate A: API failure fails closed" || bad "Gate A api-failure rc=$rc"

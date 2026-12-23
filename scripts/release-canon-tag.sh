@@ -122,18 +122,20 @@ signed "$target" || die "tag target $target is not a verified-signed commit"
 # Gate A (owner ruling 2026-12-19): a tag is cut only at a commit where the canon/spine
 # lockstep gate PASSED. Only push and workflow_dispatch runs on main whose head is exactly
 # the target count (a pull_request or merge_group run tests another commit). The NEWEST
-# completed run decides, so an old green run cannot hide a newer red one. No completed
-# run, or the newest one not a success, refuses: a red or missing gate never gets a tag.
+# completed run decides, so an old green run cannot hide a newer red one. Any run still
+# queued or running refuses, as do no run and a newest run that is not a success.
 gate_a_green() { # sha
   local runs newest
   runs="$($GH api "repos/${REPO:?REPO is required}/actions/workflows/$GATE_A_WORKFLOW/runs?head_sha=$1&per_page=100" \
     --jq ".workflow_runs[] | select(.head_sha == \"$1\" and .head_branch == \"main\" and (.head_repository.full_name // \"\") == \"$REPO\" and (.event == \"push\" or .event == \"workflow_dispatch\")) | \"\(.created_at) \(.id) \(.status) \(.conclusion)\"" 2>/dev/null)" \
     || die "cannot list $GATE_A_WORKFLOW runs for $1 (needs actions: read). Failing closed."
-  newest="$(printf '%s\n' "$runs" | awk '$3 == "completed"' | sort | tail -n 1)"
-  if [ -z "$newest" ]; then
-    if [ -n "$runs" ]; then die "Gate A ($GATE_A_WORKFLOW) has not finished at $1. A tag waits for a passed gate."; fi
-    die "Gate A ($GATE_A_WORKFLOW) never ran on main at $1. Dispatch it (qualify_release) on that commit first."
+  [ -n "$runs" ] || die "Gate A ($GATE_A_WORKFLOW) never ran on main at $1. Dispatch it (qualify_release) on that commit first."
+  # Any eligible run still queued or running (a new run, or an older one being re-run) blocks:
+  # it may yet fail, and a pushed tag cannot be taken back.
+  if printf '%s\n' "$runs" | awk '$3 != "completed" {found=1} END {exit !found}'; then
+    die "Gate A ($GATE_A_WORKFLOW) has not finished at $1. A tag waits for a passed gate."
   fi
+  newest="$(printf '%s\n' "$runs" | sort | tail -n 1)"
   set -- $newest
   [ "$4" = success ] || die "Gate A ($GATE_A_WORKFLOW) run $2 at $1 concluded '$4', not success. A release tag is cut only where the lockstep gate passed."
   echo "Gate A passed at $1 (run $2)"
