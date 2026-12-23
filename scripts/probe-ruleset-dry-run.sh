@@ -91,7 +91,8 @@ is_inert() { # id
 }
 # The id in the body of the last response (gh -i: headers, a blank line, then the body).
 resp_id() { awk 'body {print} /^\r?$/ {body=1}' "$WORK/out" | jq -r '.id // empty' 2>/dev/null | head -1; }
-history_n() { "$GH" api "$R/rulesets/$1/history" 2>/dev/null | jq 'length' 2>/dev/null || echo "?"; }
+# Version count of a ruleset, or nothing (exit 1) when the history cannot be read.
+history_n() { local o; o="$("$GH" api "$R/rulesets/$1/history" 2>/dev/null)" || return 1; jq -er 'length' <<<"$o" 2>/dev/null; }
 remove() { # id -> 0 removed
   is_inert "$1" || { row delete REFUSED "ruleset $1 is not the inert probe shape; not deleting"; return 1; }
   [ "$(call DELETE "$R/rulesets/$1")" = 204 ] || { row delete FAIL "DELETE $1: $(tail -1 "$WORK/out")"; return 1; }
@@ -166,24 +167,26 @@ if [ -z "$PROBE_ID" ]; then
   row 2-post CREATED "ruleset $PROBE_ID"
 fi
 is_inert "$PROBE_ID" || { row 2-post FAIL "ruleset $PROBE_ID does not read back inert"; exit 1; }
-h0=$(history_n "$PROBE_ID")
+h0=$(history_n "$PROBE_ID") || h0=""
 
 # 3. dry-run PUT with a change
 s=$(call PUT "$R/rulesets/$PROBE_ID?dry-run=true" "$B2")
 if ! types="$("$GH" api "$R/rulesets/$PROBE_ID" 2>/dev/null | jq -ce '[.rules[].type] | sort')"; then
   row 3-put-dry-run FAIL "ruleset $PROBE_ID unreadable after the dry-run PUT (HTTP $s); no verdict"; exit 1
 fi
-h1=$(history_n "$PROBE_ID")
+h1=$(history_n "$PROBE_ID") || h1=""
 if [ "$types" != '["deletion"]' ]; then
   v_put="IGNORED: PUT ?dry-run=true (HTTP $s) changed the rules to $types (history $h0 -> $h1)"
 elif [ "${s:0:1}" != 2 ]; then
   v_put="UNMEASURED: PUT ?dry-run=true failed with HTTP $s, so unchanged rules are no evidence"
+elif [ -z "$h0" ] || [ -z "$h1" ]; then
+  v_put="HONOURED-RULES-ONLY: PUT ?dry-run=true returned $s and the rules are unchanged, but the history could not be read, so a version bump is not ruled out"
 elif [ "$h0" != "$h1" ]; then
   v_put="IGNORED?: rules unchanged but history went $h0 -> $h1 after PUT ?dry-run=true (HTTP $s)"
 else
   v_put="HONOURED: PUT ?dry-run=true returned $s; rules and history ($h0) unchanged"
 fi
-row 3-put-dry-run "HTTP-$s" "rules now $types; history $h0 -> $h1"
+row 3-put-dry-run "HTTP-$s" "rules now $types; history ${h0:-unreadable} -> ${h1:-unreadable}"
 
 # 4. invalid body, dry-run
 s=$(call PUT "$R/rulesets/$PROBE_ID?dry-run=true" "$B3")

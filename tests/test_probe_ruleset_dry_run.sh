@@ -13,6 +13,7 @@
 #   4. a write refused before GitHub (proxy 403) is BLOCKED / UNMEASURED, not a verdict;
 #      a failed request (500 on the dry-run POST, 403 on a dry-run PUT) is UNMEASURED, never
 #      HONOURED or VALIDATES; a list that fails after the real POST still cleans up;
+#      an unreadable history gives HONOURED-RULES-ONLY, never HONOURED or IGNORED?;
 #      a read that fails mid-probe is FAIL with no verdict, and the EXIT trap still
 #      removes the probe; a DELETE that leaves the probe listed is FAIL;
 #   5. an existing Probe-DryRun refuses the run; --cleanup deletes an inert one and
@@ -71,7 +72,9 @@ case "$method $a $c" in
     if [ -z "$b" ]; then reply 200 "$(jq -c '[.rulesets[] | {id, name, source_type, enforcement}]' "$f")"; fi
     j=$(jq -c --argjson i "$b" '.rulesets[] | select(.id == $i)' "$f"); [ -n "$j" ] || reply 404 '{"message":"Not Found"}'
     reply 200 "$j" ;;
-  "GET rulesets history") reply 200 "$(jq -c --arg i "$b" '[range(.history[$i] // 0)]' "$f")" ;;
+  "GET rulesets history")
+    if [ "${STUB_HISTORY_FAIL:-0}" = all ] || { [ "${STUB_HISTORY_FAIL:-0}" = after-put ] && [ -e "$f.put" ]; }; then reply 403 '{"message":"Forbidden"}'; fi
+   reply 200 "$(jq -c --arg i "$b" '[range(.history[$i] // 0)]' "$f")" ;;
   "GET git "*) reply 200 "$(jq -c '[.refs[] | select(startswith("refs/heads/probe-dryrun"))]' "$f")" ;;
   "POST rulesets ")
     if [ "$dry" = 1 ] && [ -n "${STUB_DRYPOST_STATUS:-}" ]; then reply "$STUB_DRYPOST_STATUS" '{"message":"server error"}'; fi
@@ -109,8 +112,8 @@ reset; run --repo o/r
 echo "2. endpoint honours dry-run"
 reset; STUB_DRYRUN=honour run --repo o/r --run
 [ "$rc" = 0 ] && pass "exit 0" || bad "rc=$rc: $(cat "$tmp/out" "$tmp/err")"
-grep -q '^HONOURED' <<<"$(verdict post-dry-run)" && pass "POST HONOURED" || bad "post: $(verdict post-dry-run)"
-grep -q '^HONOURED' <<<"$(verdict put-dry-run)" && pass "PUT HONOURED" || bad "put: $(verdict put-dry-run)"
+grep -q '^HONOURED:' <<<"$(verdict post-dry-run)" && pass "POST HONOURED" || bad "post: $(verdict post-dry-run)"
+grep -q '^HONOURED:' <<<"$(verdict put-dry-run)" && pass "PUT HONOURED" || bad "put: $(verdict put-dry-run)"
 grep -q '^VALIDATES' <<<"$(verdict validation)" && pass "validation seen" || bad "val: $(verdict validation)"
 [ "$(grep -cE -- '-X POST repos/o/r/rulesets$|-X POST repos/o/r/rulesets ' "$STUB_LOG")" = 1 ] && pass "exactly one real POST" || bad "real POSTs: $(grep -- '-X POST' "$STUB_LOG")"
 [ "$(left)" = 0 ] && pass "probe removed" || bad "$(left) probe(s) left"
@@ -150,6 +153,14 @@ reset; STUB_DRYPUT_DENY=1 run --repo o/r --run
 grep -q '^UNMEASURED' <<<"$(verdict put-dry-run)" && pass "a 403 on the dry-run PUT is UNMEASURED, not HONOURED" || bad "put 403: $(verdict put-dry-run)"
 grep -q '^UNMEASURED' <<<"$(verdict validation)" && pass "a 403 on the invalid PUT is UNMEASURED, not VALIDATES" || bad "val 403: $(verdict validation)"
 [ "$(left)" = 0 ] && pass "probe removed" || bad "$(left) probe(s) left"
+
+echo "4f. unreadable history is not evidence"
+for mode in all after-put; do
+  reset; STUB_HISTORY_FAIL=$mode run --repo o/r --run
+  grep -q '^HONOURED-RULES-ONLY:' <<<"$(verdict put-dry-run)" \
+    && pass "history unreadable ($mode): HONOURED-RULES-ONLY, not HONOURED or IGNORED?" || bad "history $mode: $(verdict put-dry-run)"
+  [ "$(left)" = 0 ] && pass "probe removed" || bad "$(left) probe(s) left"
+done
 
 echo "4e. the re-list after the real POST fails"
 reset; STUB_LIST_FAIL_AFTER_POST=1 run --repo o/r --run
