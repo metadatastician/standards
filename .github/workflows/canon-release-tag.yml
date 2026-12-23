@@ -23,10 +23,14 @@
 name: Canon release tag
 
 on:
-  push:
+  # After Gate A finishes on a main push (it runs whenever canon.lock changes), never alongside
+  # it: the script refuses unless Gate A passed at the tag target (owner ruling 2026-12-19).
+  # workflow_run runs this file from main with main's secrets; the job below accepts only
+  # runs of this repository's own main push.
+  workflow_run:
+    workflows: [ "Canon / Spine Lockstep" ]
+    types: [ completed ]
     branches: [ main ]
-    paths:
-      - 'canon.lock'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -36,6 +40,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # list Gate A runs at the tag target (scripts/release-canon-tag.sh)
 
 concurrency:
   group: canon-release-tag
@@ -45,6 +50,11 @@ jobs:
   tag:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

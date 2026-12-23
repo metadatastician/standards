@@ -18,6 +18,17 @@ ssh-keygen -q -t ed25519 -N '' -f "$W/key" -C test >/dev/null
 cat >"$W/gh" <<'STUB'
 #!/usr/bin/env bash
 # stub: gh api repos/X/commits/<sha> --jq ... ; UNSIGNED holds space-separated shas that are NOT verified
+# stub: gh api repos/X/actions/workflows/W/runs?head_sha=<sha>... --jq EXPR : applies the script's
+#   REAL jq filter to a runs listing. GATE_A_RUNS names a JSON file to serve; unset serves one
+#   successful push run on main at the queried sha (so planted failures are the negatives).
+case "$2" in
+  */actions/workflows/*/runs\?*)
+    [ -n "${GATE_A_API_DOWN:-}" ] && { echo "HTTP 403" >&2; exit 1; }
+    sha="${2#*head_sha=}"; sha="${sha%%&*}"
+    if [ -n "${GATE_A_RUNS:-}" ]; then sed "s/@SHA@/$sha/g" "$GATE_A_RUNS"
+    else printf '{"workflow_runs":[{"id":1,"head_sha":"%s","head_branch":"main","head_repository":{"full_name":"o/r"},"event":"push","status":"completed","conclusion":"success","created_at":"2026-12-18T18:00:00Z"}]}' "$sha"
+    fi | jq -r "$4"; exit ;;
+esac
 sha="${2##*/}"
 case " ${UNSIGNED:-} " in *" $sha "*) echo false;; *) echo true;; esac
 STUB
@@ -116,5 +127,28 @@ rc="$(KEY= run)"; [ "$rc" = 3 ] && ok "existing tag and no key to verify it: BLO
 # --- the release lock must be the one merged to main ---
 mkrepo xm; sed -i 's/^version = .*/version = "2.1.6"/; s/^tag = .*/tag = "canon-v2.1.6"/' canon.lock
 rc="$(run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && [ -z "$(git ls-remote --tags origin canon-v2.1.6)" ] && grep -q "merged to" "$W/err" && ok "unmerged lock (2.1.6 on a branch) cannot cut a tag" || bad "unmerged-lock rc=$rc"
+
+# --- Gate A must have passed at the tag target (owner ruling 2026-12-19) ---
+runs() { # one JSON run object per arg: "event branch status conclusion created_at [head]"
+  local out='{"workflow_runs":[' sep='' e b s c t h
+  for r in "$@"; do read -r e b s c t h repo <<<"$r"
+    out="$out$sep{\"id\":${#sep}$RANDOM,\"head_sha\":\"${h:-@SHA@}\",\"head_branch\":\"$b\",\"head_repository\":{\"full_name\":\"${repo:-o/r}\"},\"event\":\"$e\",\"status\":\"$s\",\"conclusion\":\"$c\",\"created_at\":\"$t\"}"; sep=,
+  done; printf '%s]}' "$out" >"$W/runs.json"; }
+gate_case() { # name expect_rc grep_pattern run-specs...
+  local name="$1" want="$2" pat="$3"; shift 3; mkrepo "g$RANDOM"; runs "$@"
+  local rc; rc="$(GATE_A_RUNS="$W/runs.json" run)"
+  local tag_ok=1; if [ "$want" = 0 ]; then [ "$(remote_tag)" = "$PUB" ] || tag_ok=0; else [ -z "$(remote_tag)" ] || tag_ok=0; fi
+  if [ "$rc" = "$want" ] && [ "$tag_ok" = 1 ] && grep -q "$pat" "$W/err" "$W/out"
+  then ok "Gate A: $name"; else bad "Gate A: $name rc=$rc tag=$(remote_tag)"; cat "$W/err" >&2; fi; }
+gate_case "red gate at target refuses, no tag" 1 "concluded 'failure'" "push main completed failure 2026-12-18T18:00:00Z"
+gate_case "no run at target refuses" 1 "never ran on main" "push main completed success 2026-12-18T18:00:00Z 0123456789012345678901234567890123456789"
+gate_case "only a pending run refuses" 1 "has not finished" "push main in_progress null 2026-12-18T18:00:00Z"
+gate_case "older green hidden by newer red refuses" 1 "concluded 'failure'" "push main completed success 2026-12-18T18:00:00Z" "workflow_dispatch main completed failure 2026-12-19T09:00:00Z"
+gate_case "a pull_request run does not count" 1 "never ran on main" "pull_request main completed success 2026-12-18T18:00:00Z"
+gate_case "a run on another branch does not count" 1 "never ran on main" "push side completed success 2026-12-18T18:00:00Z"
+gate_case "a run from a fork repository does not count" 1 "never ran on main" "push main completed success 2026-12-18T18:00:00Z @SHA@ fork/r"
+gate_case "cancelled gate refuses" 1 "concluded 'cancelled'" "push main completed cancelled 2026-12-18T18:00:00Z"
+gate_case "newer green dispatch after a red push passes" 0 "Gate A passed" "push main completed failure 2026-12-18T18:00:00Z" "workflow_dispatch main completed success 2026-12-19T09:00:00Z"
+mkrepo gz; rc="$(GATE_A_API_DOWN=1 run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && grep -q "Failing closed" "$W/err" && ok "Gate A: API failure fails closed" || bad "Gate A api-failure rc=$rc"
 
 echo "passed=$pass failed=$fail"; [ "$fail" -eq 0 ]
