@@ -21,19 +21,25 @@ it supersedes the sequencing in D90.
   `git push` a locally made commit. A squash merge is *not* a way round this:
   see <<pr-branch-commits>>.
 
-| **Humans and interactive agents** (the owner, collaborators, Claude Code and
-  other agents running on a person's machine)
+| **Humans, and agents running on a person's own machine** (the owner,
+  collaborators, Claude Code run locally)
 | **SSH** signing key registered on the GitHub account as a *signing* key
 | `gpg.format=ssh`, `user.signingkey=<key>.pub`, `commit.gpgsign=true`,
   `tag.gpgsign=true`. The committer email must be verified on the account that
   holds the key.
+
+| **AI services running in the cloud** (Claude Code cloud sessions and others)
+| Any signature GitHub shows as `Verified`
+| The service's own signing. Rule and check:
+  link:../STANDING-RULES.adoc[STANDING-RULES] SR-011.
 |===
 
 A signature is only `Verified` when the committer email is verified on the
 account holding the key. That is why an agent that signs under its own vendor
 address (for example `vibe@mistral.ai`, which produced `UNKNOWN_KEY` commits)
 cannot be fixed by registering its key on the owner's account. Such an agent
-must write through the API, or commit under an identity the owner controls.
+must write through the API, or use a signer GitHub already shows as `Verified`
+(STANDING-RULES SR-011).
 
 NOTE: `required_signatures` accepts *any* valid signature. The GPG/SSH split
 above is policy, enforced by how each writer is set up, not by the ruleset.
