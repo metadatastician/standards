@@ -10,14 +10,17 @@
 set -euo pipefail
 REAL="$(cd "$(dirname "$0")/.." && pwd)/run-shell-test-suite.sh"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
-# The fixture trees below hold no dedicated test, so run a copy of the runner
-# with DEDICATED_TESTS empty; that list is proved by
+# The fixture trees below hold no dedicated test, and one heavy test of their own,
+# so run a copy of the runner with those two lists replaced. The shipped HEAVY
+# list is checked at the end of this file; the dedicated one is proved by
 # run-shell-test-suite-dedicated-test.sh.
 SCRIPT="$WORK/runner.sh"
 awk '/^# BEGIN DEDICATED_TESTS$/ { print "DEDICATED_TESTS=()"; skip = 1; next }
-     /^# END DEDICATED_TESTS$/ { skip = 0; next }
+     /^# BEGIN HEAVY_TESTS$/ { print "HEAVY_TESTS=(tests/test_apply_workflow_pins_remote.sh)"; skip = 1; next }
+     /^# END (DEDICATED|HEAVY)_TESTS$/ { skip = 0; next }
      !skip' "$REAL" > "$SCRIPT"
 grep -qx 'DEDICATED_TESTS=()' "$SCRIPT" || { echo "FATAL: could not empty DEDICATED_TESTS in the runner copy" >&2; exit 1; }
+grep -qx 'HEAVY_TESTS=(tests/test_apply_workflow_pins_remote.sh)' "$SCRIPT" || { echo "FATAL: could not pin HEAVY_TESTS in the runner copy" >&2; exit 1; }
 
 pass=0; fail=0
 expect() { # expect <wanted-exit> <label>   (runs the suite with cwd = $WORK/t)
@@ -89,6 +92,26 @@ shard_expect bogus 2 "an unknown shard is refused"
 fresh; t_fail tests/test_apply_workflow_pins_remote.sh; t_pass tests/a.sh
 shard_expect light 0 "a failing heavy test does not fail the light shard"
 shard_expect heavy 1 "a failing heavy test fails the heavy shard"
+
+# The shipped HEAVY_TESTS: every entry exists in this repository, none twice, and
+# the shipped runner puts exactly those in heavy and none of them in light.
+ROOT="$(cd "$(dirname "$REAL")/.." && pwd)"
+mapfile -t heavy < <(sed -n '/^# BEGIN HEAVY_TESTS$/,/^# END HEAVY_TESTS$/p' "$REAL" | sed -n 's/^  \([^ ]*\.sh\)$/\1/p')
+fresh; t_pass tests/a.sh
+missing=0; for h in "${heavy[@]}"; do [ -f "$ROOT/$h" ] || missing=$((missing+1)); t_pass "$h"; done
+check() { local label="$1"; shift; if "$@"; then pass=$((pass+1)); echo "  ok    $label"; else fail=$((fail+1)); echo "  FAIL  $label"; fi; }
+check "the shipped heavy list is not empty" test "${#heavy[@]}" -gt 0
+check "every shipped heavy entry exists" test "$missing" = 0
+repeated="$(printf '%s\n' "${heavy[@]}" | sort | uniq -d)"
+check "no shipped heavy entry is listed twice" test -z "$repeated"
+awk '/^# BEGIN DEDICATED_TESTS$/ { print "DEDICATED_TESTS=()"; skip = 1; next }
+     /^# END DEDICATED_TESTS$/ { skip = 0; next }
+     !skip' "$REAL" > "$WORK/shipped-runner.sh"
+SCRIPT="$WORK/shipped-runner.sh"
+shard_expect heavy 0 "the shipped heavy shard runs"
+said "heavy runs exactly the shipped entries" "Shard 'heavy': ${#heavy[@]} of $((${#heavy[@]} + 1))"
+shard_expect light 0 "the shipped light shard runs"
+said "light runs only what is not listed" "Shard 'light': 1 of $((${#heavy[@]} + 1))"
 
 echo "PASS=$pass FAIL=$fail"
 [ "$fail" -eq 0 ]
