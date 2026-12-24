@@ -44,7 +44,7 @@ exempt() {
 
 SEMVER='[0-9]+\.[0-9]+\.[0-9]+'
 title_version() { grep -m1 -oE "^; .*, v$SEMVER" "$1" | grep -oE "$SEMVER\$"; }
-newest_change() { grep -m1 -oE "CHANGELOG \(v$SEMVER[^)]*(->|→) ?v$SEMVER" "$1" | grep -oE "$SEMVER\$"; }
+newest_change() { grep -m1 -oE "CHANGELOG \(v${SEMVER}[^)]*(->|→) ?v$SEMVER" "$1" | grep -oE "$SEMVER\$"; }
 
 mapfile -d '' TRACKED < <(git ls-files -z --cached --others --exclude-standard)
 LIVE=() ARCHIVED=()

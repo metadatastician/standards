@@ -16,7 +16,6 @@
 // (2-protocols/k9-coordination/tools/validate), so it needs
 // `bun install --frozen-lockfile` there first. Exit 0 agree, 1 disagree,
 // 2 cannot run.
-import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -51,9 +50,11 @@ function byGrammar(bytes) {
 
 /** The validator's verdict on the same envelope rules, from --layer L0 --json. */
 function byValidator(files) {
-  const r = spawnSync("bash", [VALIDATOR, "--layer", "L0", "--json", "--no-route", "-q", ...files], { encoding: "utf8" });
-  if (r.status === 2 && !r.stdout) { console.error(r.stderr); process.exit(2); }
-  return r.stdout.trim().split("\n").map((line) => {
+  // Bun.spawnSync takes an argv array and never starts a shell.
+  const r = Bun.spawnSync(["bash", VALIDATOR, "--layer", "L0", "--json", "--no-route", "-q", ...files]);
+  const out = r.stdout.toString();
+  if (r.exitCode === 2 && !out) { console.error(r.stderr.toString()); process.exit(2); }
+  return out.trim().split("\n").map((line) => {
     const v = JSON.parse(line);
     const rules = new Set(v.findings.map((f) => f.rule));
     return {
@@ -121,7 +122,7 @@ const MUTANTS = {
 const dir = mkdtempSync(join(tmpdir(), "k9-envelope-"));
 let failed = 0, checked = 0;
 try {
-  const tracked = execFileSync("git", ["-C", ROOT, "ls-files", "-z", "*.k9", "*.k9.ncl", "1-formats/k9/tools/fixtures/*"], { encoding: "utf8" })
+  const tracked = Bun.spawnSync(["git", "-C", ROOT, "ls-files", "-z", "*.k9", "*.k9.ncl", "1-formats/k9/tools/fixtures/*"]).stdout.toString()
     .split("\0").filter(Boolean).map((f) => join(ROOT, f));
   const mutants = Object.entries(MUTANTS).map(([name, text]) => {
     const p = join(dir, name);
