@@ -65,7 +65,7 @@ secret-name     = ( UPPER / "_" ) *( UPPER / DIGIT / "_" )
 UPPER           = %x41-5A
 
 endpoints-field = %s":endpoints" token-sep "(" [token-sep]
-                  [endpoint-str *(token-sep endpoint-str)] [token-sep] ")"
+                  [endpoint-str *(token-sep endpoint-str) [token-sep]] ")"
                 ; May be empty: "()" attests that the job reaches only the
                 ; GitHub platform (github.com, api.github.com and the Actions
                 ; service hosts), which is implicit for every job.
