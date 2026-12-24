@@ -43,9 +43,10 @@ const FIXTURES = join(ROOT, "1-formats/deed/tools/fixtures");
 // no other: the grammar must accept the case and the gate must refuse it for
 // that reason. A case is a committed fixture under fixtures/, or text built
 // here, its id assembled at runtime, when scripts/check-uuid-v8.sh (which
-// reads committed files by name) would flag it. The list is exhaustive for fixtures/invalid: one that
-// the grammar accepts must be named here. The filename rules, which need a
-// file name and not only a text, are checked with the names below.
+// reads committed files by name) would flag it. The list is exhaustive for
+// fixtures/invalid: one that the grammar accepts must be named here. The
+// file-name rules, which need a name and not only a text, are checked with the
+// names below.
 const SPDX = ";; SPDX-License-Identifier: CC-BY-SA-4.0\n";
 const withField = (f) => `${SPDX}(repo-deed :schema-version "1.0.0" ${f})\n`;
 const V5_ID = `#uuid"b32d6be4-73ba-${5}73e-9d61-e57f43c75cd1"`;
@@ -437,6 +438,21 @@ for (const { rule, why, fixtures, texts = [] } of VALIDATOR_ONLY) {
     const gate = gateVerdict(text);
     if (gate.ok || !why.test(gate.why)) fail(`${rule}: deed_lint.js does not refuse a case for this rule`, `${name}: ${gate.ok ? "accepted" : gate.why}`);
   }
+}
+// The specification lists the same rules for a reader (its '[[validator-only]]'
+// table). Each rule here has a row there that names its fixtures, and each row
+// there is a rule here or one of the file-name rules.
+{
+  const spec = readFileSync(join(ROOT, "1-formats/deed/spec/DEED-GRAMMAR-SPEC.adoc"), "utf8");
+  const table = spec.split("[[validator-only]]")[1]?.split("\n|===")[1] ?? "";
+  const rows = new Map(table.split(/\n(?=\| `[a-z0-9-]+`\n)/).slice(1).map((r) => [/^\| `([a-z0-9-]+)`/.exec(r)[1], r]));
+  const FILE_NAME_RULES = ["file-name", "head-matches-name", "estate-first"];
+  for (const { rule, fixtures } of VALIDATOR_ONLY) {
+    if (!rows.has(rule)) fail("a validator-only rule has no row in DEED-GRAMMAR-SPEC.adoc", rule);
+    else for (const f of fixtures) if (!rows.get(rule).includes(f)) fail("a fixture is missing from its row in DEED-GRAMMAR-SPEC.adoc", `${rule}: ${f}`);
+  }
+  for (const r of FILE_NAME_RULES) if (!rows.has(r)) fail("a validator-only rule has no row in DEED-GRAMMAR-SPEC.adoc", r);
+  for (const r of rows.keys()) if (!FILE_NAME_RULES.includes(r) && !VALIDATOR_ONLY.some((v) => v.rule === r)) fail("a row in DEED-GRAMMAR-SPEC.adoc is no rule of deed_lint.js", r);
 }
 for (const name of readdirSync(join(FIXTURES, "invalid")).sort()) {
   const listed = VALIDATOR_ONLY.some((r) => r.fixtures.includes(`invalid/${name}`));

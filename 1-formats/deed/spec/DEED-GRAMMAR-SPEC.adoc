@@ -1005,6 +1005,102 @@ the symbol, so `(estate-deed` is always column-adjacent.
 Do *not* match `:estate-authority` or `:agent-id` until they are in the
 identity table.
 
+[[validator-only]]
+=== Rules the grammar does not carry
+
+`deed.abnf` alone accepts more than the deeds that conform. These are the
+rules `deed_lint.js FILE` enforces on top of it, taken from its code on
+2026-12-24. This table adds no rule; it puts in one place what the ABNF
+comments, this document and CHORA-SPEC 7.1 say. The clause profiles below add
+their own rules under their own flags.
+
+Each fixture is a deed by the grammar and breaks that rule only. Paths are
+under `tools/fixtures/`. `tools/deed-abnf-differential` fails when a rule, a
+row or a fixture goes missing.
+
+[cols="1,3,2"]
+|===
+| Rule | What is refused | Invalid fixture
+
+| `schema-version-once`
+| A form whose top level does not hold exactly one `:schema-version`. One
+  inside a clause does not count.
+| `invalid/inmissing-schema_chora.deed`, `invalid/inschema-nested_chora.deed`,
+  `invalid/inschema-twice_chora.deed`
+
+| `schema-version-string`
+| A top-level `:schema-version` whose value is not a STRING. Any string is
+  accepted: no version syntax is checked.
+| `invalid/inschema-symbol_chora.deed`
+
+| `spdx-line-not-empty`
+| In the unbroken run of `;; SPDX-` lines that opens the file, a line with
+  nothing but white space after `SPDX-`.
+| `invalid/inheader-empty_chora.deed`
+
+| `line-998`
+| A line longer than 998 octets, line-end excluded.
+| `invalid/inline-999_chora.deed`
+
+| `uuid8-colon`
+| A `#u8` body with no `:`.
+| `invalid/inu8-no-colon_chora.deed`
+
+| `uuid8-domain`
+| A `#u8` body whose part before the first `:` is empty or holds anything but
+  printable ASCII (`%x21-7E`).
+| `invalid/inu8-empty-domain_chora.deed`,
+  `invalid/inu8-space-domain_chora.deed`
+
+| `boolean-word`
+| The bare symbol `true`, `false`, `yes` or `no` as the value of a field. The
+  same symbol inside a list, or quoted, is accepted.
+| `invalid/intrue-literal_chora.deed`
+
+| `bang-placement`
+| `!` anywhere but after the `:id` value of a `(rule …)` clause at the top
+  level of a `contractile-deed`.
+| `bang/invalid/Bustfile.deed`, `bang/invalid/Dustfile.deed`,
+  `bang/invalid/Mustfile.deed`, `bang/invalid/rules_praxis.deed`,
+  `bang/invalid/top_chora.deed`
+
+| `identity-no-u5`
+| A `#u5` literal as the value of an identity field (CHORA-SPEC 7.1). The
+  rule reads by name (owner ruling, 2026-11-14), so the same text in a comment
+  or a string is refused too.
+| `invalid/inu5-identity_chora.deed`
+
+| `identity-v8`
+| A `#uuid` of version 5 as the value of an identity field; read by name in
+  the same way.
+| None on disk: `scripts/check-uuid-v8.sh` would flag the file. The case is
+  built at run time in the differential and in `deed_lint.test.js`.
+
+| `file-name`
+| A file name that no pattern in <<chora-dispatch-exclusion>> admits, or a
+  stem with another character than an ASCII letter, a digit, `-`, `.` or `_`.
+| `heads/invalid/ANCHOR.deed`, `State.deed`, `anchor.deed`, `mustfile.deed`,
+  `_praxis.deed`, `a+b_praxis.deed`
+
+| `head-matches-name`
+| A doc-head other than the one the file name dispatches to.
+| `heads/invalid/INTENT.deed`, `heads/invalid/Trustfile.deed`
+
+| `estate-first`
+| `estate_chora.deed` with the head `repo-deed`, although the name also
+  matches `<stem>_chora.deed`.
+| `heads/invalid/estate_chora.deed`
+|===
+
+These are *not* in the table, because the grammar already carries them: no tab
+anywhere, no leading BOM, no control character, lower-case hex, exact case in
+every literal, and nothing but separators after the closing `)`.
+
+This document also says things that `deed_lint.js FILE` does not check. With no
+profile flag it accepts a deed with no `SPDX-License-Identifier` line (only
+some `;; SPDX-` line is needed), with none of the identity fields in
+<<identity>>, with an unknown clause, or with `_` in a symbol.
+
 === Exemptions carry over unchanged
 
 The existing identity exemptions remain: basenames containing
