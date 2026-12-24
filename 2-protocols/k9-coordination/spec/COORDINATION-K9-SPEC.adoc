@@ -25,8 +25,9 @@ Every example in this document parses under that ABNF. Read them closely:
 between sections, never inside one.
 
 NOTE: *Line-length limit, 2026-11-12.* Owner ruling I4 caps every line at
-998 octets (rule 14), so that the registered `8bit` encoding label is
-exact. The version stays 1.2.0: no file in this repository came near the
+998 octets (rule 14). That does not make a file `8bit`: a line may end in a bare
+LF, so the encoding label is `binary` (owner ruling, 2026-12-24).
+The version stays 1.2.0: no file in this repository came near the
 limit, and the media type is not yet filed. A 1.1.1 file with a longer line
 is not a 1.2.0 file, so the inclusion below holds for the grammars, not for
 every conforming 1.1.1 file.
@@ -410,8 +411,8 @@ bind the hub and the hook, not the validator.
     entry MUST have `path` and `reason`.
 13. Severity defaults to `critical` if omitted.
 14. No line is longer than 998 octets, not counting its CR and LF. This
-    is the RFC 5322 Section 2.1.1 bound, and it makes the registered
-    `8bit` encoding label exact (RFC 2045 Section 2.8). The grammar states
+    is the RFC 5322 Section 2.1.1 bound. It does not make a file `8bit`,
+    because a line may end in a bare LF (RFC 2045 Section 2.8). The grammar states
     it in its header as a constraint on the whole file; ABNF cannot express
     it compactly. Owner ruling I4, 2026-11-12.
 15. In `reach`, `merge`, `force_push`, `delete_branch`,
