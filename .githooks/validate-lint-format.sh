@@ -37,7 +37,7 @@ RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; BLUE='\033[0;34m'; NC
 REPO_ROOT="${INPUT_PATH:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 cd "$REPO_ROOT"
 
-STAGED="${INPUT_STAGED_FILES:-$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null || true)}"
+STAGED="${INPUT_STAGED_FILES:-$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACM 2>/dev/null || true)}"
 
 ERRORS=0
 LEDGER=()
@@ -58,7 +58,7 @@ staged_matching() {
 # different verdicts. A warning cannot stop a commit; only `fail` can.
 # NOTE: reads git directly — INPUT_STAGED_FILES carries names but not statuses.
 added_matching() {
-  git diff --cached --name-only --diff-filter=A 2>/dev/null | grep -E "$1" || true
+  git -c core.quotePath=false diff --cached --name-only --diff-filter=A 2>/dev/null | grep -E "$1" || true
 }
 
 # Does this repo TRACK a marker file? Distinct from "is a file staged":

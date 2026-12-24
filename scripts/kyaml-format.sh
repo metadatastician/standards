@@ -20,7 +20,8 @@
 #   0 = every FILE is KYAML (after the rewrite, in format mode)
 #   1 = --check: at least one FILE is not KYAML (each one is named)
 #   2 = refused: no FILE given, a FILE is missing or unparseable, a FILE has no
-#       final newline, or the rewrite would change the parsed data. A refusal
+#       final newline, is a symlink in format mode, or the rewrite would change
+#       the parsed data. A refusal
 #       never rewrites that FILE and never counts as clean.
 #
 # Why the final-newline refusal: a `|` block scalar that ends at EOF with no
@@ -42,6 +43,7 @@ if [ "$#" -eq 0 ]; then
 fi
 
 command -v yq >/dev/null 2>&1 || { echo "kyaml-format: yq is not on PATH" >&2; exit 2; }
+yq --version 2>&1 | grep -q "mikefarah" || { echo "kyaml-format: this needs Mike Farah yq (Go, 4.53.3+); the yq on PATH is a different tool" >&2; exit 2; }
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -69,6 +71,9 @@ i=0
 for f in "$@"; do
   i=$((i + 1))
   out="$TMP/$i.kyaml"
+  if [ "$MODE" = format ] && [ -L "$f" ]; then
+    refuse "$f" "symlink; format its target explicitly"; continue
+  fi
   if [ ! -f "$f" ]; then
     refuse "$f" "no such file"; continue
   fi
@@ -89,7 +94,17 @@ for f in "$@"; do
     echo "::error file=$f::kyaml-format: $f is not KYAML — run scripts/kyaml-format.sh $f" >&2
     drift=$((drift + 1))
   else
-    cat "$out" > "$f"
+    staged=""
+    if ! staged="$(mktemp "$(dirname "$f")/.kyaml.XXXXXX")" || ! cp -p "$f" "$staged" 2>/dev/null && ! : > "$staged"; then
+      [ -n "$staged" ] && rm -f "$staged"
+      refuse "$f" "could not stage temporary file in $(dirname "$f")"
+      continue
+    fi
+    if ! cat "$out" > "$staged" || ! cmp -s "$out" "$staged" || ! mv -f "$staged" "$f"; then
+      rm -f "$staged"
+      refuse "$f" "failed to atomically replace $f"
+      continue
+    fi
     echo "kyaml-format: rewrote $f"
     rewritten=$((rewritten + 1))
   fi
