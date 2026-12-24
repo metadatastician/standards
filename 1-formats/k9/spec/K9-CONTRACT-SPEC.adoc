@@ -181,11 +181,11 @@ precisely the disagreement K9-E001 forbids a reader to paper over.
 === K9-E006 — line length
 
 No line of a K9 file may be longer than 998 octets, not counting the LF that
-ends it. The bound is the one RFC 5322 Section 2.1.1 sets, and it is what makes
-the registered `8bit` encoding label exact (RFC 2045 Section 2.8): without
-it, a conforming file could contain a line that `8bit` does not describe.
-Nickel itself sets no limit, so this is a K9 envelope rule, checked on raw
-octets before the body is read. Owner ruling I4, 2026-11-12.
+ends it. The bound is the one RFC 5322 Section 2.1.1 sets. It does not make a
+file `8bit`: lines end in a bare LF, so the encoding label is `binary`
+(RFC 2045 Section 2.8; owner ruling, 2026-12-24). Nickel itself sets no limit,
+so this is a K9 envelope rule, checked on raw octets before the body is read.
+Owner ruling I4, 2026-11-12.
 
 === K9-E005 — reading the body
 
