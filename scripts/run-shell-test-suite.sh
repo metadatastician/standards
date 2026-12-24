@@ -12,9 +12,12 @@
 # A HEAVY_TESTS entry that no longer exists fails the run, so a rename cannot
 # silently drop a test out of both shards.
 #
-# HEAVY_TESTS holds the tests that dominate the wall time (mutation suites that
-# run one mutant after another). Add a file here only with a measured reason;
-# the slowest tests of every run are printed at the end.
+# HEAVY_TESTS holds the tests that dominate the wall time, to keep both shards
+# clear of their 20-minute limit. Add a file here only with a measured reason;
+# the slowest tests of every run are printed at the end. Measured 2026-12-24 on
+# main (run of 833d6e2, seconds): proof-receipt 96, check-rsr-profile 70,
+# post-pin-bump-hook 64, issue-evidence 58, a2ml-retire-check 54; the light shard
+# then took 14 to 20.5 minutes and the heavy shard 5.5 to 9.
 #
 # DEDICATED_TESTS holds the tests that need a toolchain the self-test shards do
 # not install (owner ruling 2026-12-01, standards#1726), each as
@@ -31,9 +34,16 @@
 # instead of being skipped.
 set -uo pipefail
 
+# BEGIN HEAVY_TESTS
 HEAVY_TESTS=(
   tests/test_apply_workflow_pins_remote.sh
+  scripts/tests/a2ml-retire-check-test.sh
+  scripts/tests/check-rsr-profile-test.sh
+  scripts/tests/issue-evidence-test.sh
+  scripts/tests/post-pin-bump-hook-test.sh
+  scripts/tests/proof-receipt-test.sh
 )
+# END HEAVY_TESTS
 
 # BEGIN DEDICATED_TESTS
 DEDICATED_TESTS=(
