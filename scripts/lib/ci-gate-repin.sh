@@ -157,8 +157,8 @@ cg_sandbox() {
     elif [ -d "$d" ]; then args+=(--ro-bind "$d" "$d"); fi
   done
   for d in /etc/alternatives /etc/ld.so.cache /etc/ld.so.conf /etc/ld.so.conf.d; do args+=(--ro-bind-try "$d" "$d"); done
-  args+=(--proc /proc --dev /dev --tmpfs /tmp --dir /tmp/home --dir /sandbox/bin
-         --setenv HOME /tmp/home --setenv LANG C.UTF-8 --setenv PATH /sandbox/bin:/usr/bin:/bin)
+  args+=(--proc /proc --dev /dev --tmpfs /tmp --dir /sandbox/home --dir /sandbox/bin
+         --setenv HOME /sandbox/home --setenv LANG C.UTF-8 --setenv PATH /sandbox/bin:/usr/bin:/bin)
   # Tools installed outside /usr are bound one file at a time.
   for t in yq jq git; do
     p=$(command -v "$t") && p=$(readlink -f "$p") || return 1
