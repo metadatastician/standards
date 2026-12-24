@@ -13,16 +13,22 @@ pass=0 failed=0
 mk_up() { git init -q -b main "$T/up/$1"; }
 tag() { git -C "$T/up/$1" commit -q --allow-empty -m "$2"; if [ "${3:-}" = a ]; then git -C "$T/up/$1" tag -a -m "$2" "$2"; else git -C "$T/up/$1" tag "$2"; fi; git -C "$T/up/$1" rev-parse HEAD; }
 mk_up acme/tool; OLD="$(tag acme/tool v1.0.0)"; NEW="$(tag acme/tool v1.1.0 a)"
+mk_up acme/flows; FLOW="$(tag acme/flows v1.0.0)"
 mk_up evil/tool; EVIL="$(tag evil/tool v1.1.0)"
 
 W=.github/workflows/ci.yml L=.github/workflows/actions.lock
 wf() { # wf <sha> <tag>
-  printf 'name: ci\non: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: acme/tool@%s # %s\n      - run: |\n          echo hello\n' "$1" "$2"
+  printf 'name: ci\non: push\nenv:\n  uses: acme/tool@%s # v1.0.0\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: acme/tool@%s # %s\n      - uses: ./\n      - run: |\n          echo hello\n' "$OLD" "$1" "$2"
 }
+# A workflow whose only dependency is a job-level reusable call.
+reuse() { printf 'name: r\non: push\njobs:\n  r:\n    uses: acme/flows/.github/workflows/x.yml@%s\n' "$FLOW"; }
 lock() { # lock <sha> <tag> [repo_id]
-  printf "version: 'v0.0.3'\nworkflows:\n    '%s':\n        - 'acme/tool@%s'\ndependencies:\n    'acme/tool@%s':\n        ref: '%s'\n        commit: 'sha1-%s'\n        owner_id: 1\n        repo_id: %s\n" "$W" "$1" "$1" "$2" "$1" "${3:-2}"
+  printf "version: 'v0.0.3'\nworkflows:\n    '%s':\n        - 'acme/tool@%s'\n    '.github/workflows/reuse.yml':\n        - 'acme/flows@%s'\ndependencies:\n    'acme/tool@%s':\n        ref: '%s'\n        commit: 'sha1-%s'\n        owner_id: 1\n        repo_id: %s\n" "$W" "$1" "$FLOW" "$1" "$2" "$1" "${3:-2}"
+  printf "    'acme/flows@%s':\n        ref: 'v1.0.0'\n        commit: 'sha1-%s'\n        owner_id: 1\n        repo_id: 7\n" "$FLOW" "$FLOW"
 }
 R="$T/repo"; git init -q -b main "$R"; mkdir -p "$R/.github/workflows"
+printf 'name: root\nruns:\n  using: composite\n  steps:\n    - run: true\n      shell: bash\n' > "$R/action.yml"
+reuse > "$R/.github/workflows/reuse.yml"
 wf "$OLD" v1.0.0 > "$R/$W"; lock "$OLD" v1.0.0 > "$R/$L"
 echo readme > "$R/README"; git -C "$R" add -A; git -C "$R" commit -qm base; BASE="$(git -C "$R" rev-parse HEAD)"
 : > "$T/holds"
@@ -60,6 +66,9 @@ t "lock commit swapped" 1 "disagrees with its own record" 'sed -i "s/sha1-$NEW/s
 t "lock record wholly forged" 1 "not $EVIL" 'lock "$EVIL" v1.1.0 > $L'
 t "lock repo_id moved" 1 "different owner_id or repo_id" 'lock "$NEW" v1.1.0 999 > $L'
 t "lock gains a dependency" 1 "new dependency" 'printf "    %s:\n        ref: %s\n        commit: %s\n        owner_id: 3\n        repo_id: 4\n" "'\''evil/tool@$EVIL'\''" v1.1.0 "sha1-$EVIL" >> $L'
+t "env key named uses" 1 "parsed YAML" 'sed -i "s/^  uses: acme\/tool@$OLD # v1.0.0/  uses: acme\/tool@$NEW # v1.1.0/" $W'
+t "lock drops a reusable call's coverage" 1 "coverage" 'wf "$OLD" v1.0.0 > $W; lock "$OLD" v1.0.0 > $L; FLOW="$FLOW" yq -i ".workflows[\".github/workflows/reuse.yml\"] = [] | del(.dependencies[\"acme/flows@\" + strenv(FLOW)])" $L'
+echo 'ACME/Tool' > "$T/holds"; t "hold matches case-insensitively" 1 "is held" ':'; : > "$T/holds"
 echo acme/tool > "$T/holds"; t "held action" 1 "is held" ':'; : > "$T/holds"
 FIRST_PARTY_OWNERS=acme t "first-party owner" 1 "first-party" ':'
 mv "$T/up" "$T/up.gone"; t "upstream unreachable is an error, not a pass" 2 "cannot read tags" ':'; mv "$T/up.gone" "$T/up"

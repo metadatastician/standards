@@ -57,7 +57,7 @@ held() {
     pat="${pat%%#*}"; pat="${pat//[[:space:]]/}"
     [ -n "$pat" ] || continue
     # shellcheck disable=SC2254
-    case "$1" in $pat) return 0 ;; esac
+    case "${1,,}" in ${pat,,}) return 0 ;; esac
   done < "$BUMP_HOLDS"
   return 1
 }
@@ -110,7 +110,10 @@ for path in "${yamls[@]+"${yamls[@]}"}"; do
   # Parsed view: with every `uses` value blanked, the documents must be equal.
   for f in a b; do
     yq -o=json -I=0 '.' "$tmp/$f" 2>/dev/null \
-      | jq -S 'walk(if type == "object" and (.uses|type) == "string" then .uses |= sub("@[0-9a-f]{40}$"; "@SHA") else . end)' \
+      | jq -S 'def pin: if type == "object" and (.uses|type) == "string" then .uses |= sub("@[0-9a-f]{40}$"; "@SHA") else . end;
+               def steps: if type == "array" then map(pin) else . end;
+               if (.jobs|type) == "object" then .jobs |= map_values(pin | if type == "object" and has("steps") then .steps |= steps else . end) else . end
+               | if (.runs|type) == "object" and (.runs|has("steps")) then .runs.steps |= steps else . end' \
       > "$tmp/$f.json" || fail "$path: does not parse as YAML"
   done
   cmp -s "$tmp/a.json" "$tmp/b.json" || fail "$path: something other than a pinned SHA changed in the parsed YAML"
@@ -164,8 +167,38 @@ if g cat-file -e "$head:$LOCK" 2>/dev/null; then
       [ "$at" = "$ref" ] || [ "$at" = "${commit#sha1-}" ] || fail "lock: $key disagrees with its own record"
       check_tag "$slug" "$ref" "${commit#sha1-}" "lock $key"
     done < "$tmp/deps"
+    # Coverage: HEAD's lock must be BASE's with versions substituted, nothing
+    # dropped, added or rewired. Each replaced record maps to the one record of
+    # the same name; a version never goes backwards.
+    jq -r -n --slurpfile a "$tmp/base.lock" --slurpfile b "$tmp/head.lock" '
+      def name: split("@")[0];
+      ($a[0].dependencies // {}) as $old | ($b[0].dependencies // {}) as $new
+      | (($new|keys) - ($old|keys)) as $added
+      | (reduce (($old|keys) - ($new|keys))[] as $r ({};
+          ($r|name) as $n | ([$added[] | select(name == $n)]) as $c
+          | (if ($c|length) == 0 then [$new|keys[] | select(name == $n)] else $c end) as $c
+          | if ($c|length) == 1 then .[$r] = $c[0] else .[$r] = null end)) as $m
+      | def to: . as $k | if $m|has($k) then $m[$k] else $k end;
+        def ren: map(to) | unique;
+        (if any($m[]; . == null) then "ambiguous or removed record"
+         elif ($a[0].workflows | map_values(ren)) != ($b[0].workflows | map_values(unique)) then "a workflow lost, gained or swapped an entry"
+         elif ([$old|keys[]] | ren) != ($new|keys) then "records were added or removed"
+         elif any($new|keys[]; . as $k
+                | ([$old|to_entries[] | select((.key|to) == $k) | (.value.uses // [])[]] | ren) != (($new[$k].uses // []) | unique))
+           then "a dependency edge changed"
+         else empty end) | "BAD\t\(.)",
+        ($old|to_entries[] | (.key|to) as $k | select($k != null and $new[$k] != null and $new[$k].ref != .value.ref)
+          | "VER\t\(.value.ref)\t\($new[$k].ref)")' > "$tmp/cover" || die "jq failed on lock coverage"
+    while IFS=$'\t' read -r kind x y; do
+      [ "$kind" = VER ] || fail "lock: dependency coverage changed: $x"
+      [ "$(printf '%s\n%s\n' "${x#[vV]}" "${y#[vV]}" | sort -V | head -n1)" = "${x#[vV]}" ] \
+        || fail "lock: version goes backwards ($x -> $y)"
+    done < "$tmp/cover"
   fi
-  mkdir -p "$tmp/tree" && g archive "$head" .github | tar -x -C "$tmp/tree" || die "cannot export HEAD"
+  # .github plus local action metadata anywhere (`uses: ./`), regular files
+  # only, so no symlink from the head tree is ever followed.
+  mapfile -t export < <(g ls-tree -r "$head" | awk -F'\t' '$1 ~ /^100(644|755) / && ($2 ~ /^\.github\// || $2 ~ /(^|\/)action\.ya?ml$/) {print $2}')
+  mkdir -p "$tmp/tree" && g --literal-pathspecs archive "$head" -- "${export[@]}" | tar -x -C "$tmp/tree" || die "cannot export HEAD"
   (cd "$tmp/tree" && bash "$HERE/check-lock-sync.sh" .github/workflows) > "$tmp/sync" 2>&1 \
     || { tail -n 15 "$tmp/sync"; fail "lock does not agree with the workflows"; }
 fi
