@@ -19,7 +19,9 @@
 #   4. each added or changed lock record names a tag that resolves upstream to
 #      its commit, for a repository already locked in BASE, with the same
 #      owner_id and repo_id;
-#   5. HEAD's lock agrees with HEAD's workflows (check-lock-sync.sh).
+#   5. every action the new release calls is listed by its lock record;
+#      third-party reusable workflows always need a human;
+#   6. HEAD's lock agrees with HEAD's workflows (check-lock-sync.sh).
 # Anything else is FAIL (exit 1) and needs a human, including a legitimate
 # first-party reusable-pin move or a release that adds a new dependency.
 # Exit 2: the check itself could not run. Never read that as a pass.
@@ -53,7 +55,7 @@ trap 'rm -rf -- "${tmp:?}"' EXIT
 held() {
   local pat
   [ -f "$BUMP_HOLDS" ] || return 1
-  while IFS= read -r pat; do
+  while IFS= read -r pat || [ -n "$pat" ]; do
     pat="${pat%%#*}"; pat="${pat//[[:space:]]/}"
     [ -n "$pat" ] || continue
     # shellcheck disable=SC2254
@@ -72,6 +74,14 @@ tag_commit() {
   printf '%s' "$sha"
 }
 
+# fetch_tag owner/repo tag -> sets REL to a bare repo holding that tag's commit.
+fetch_tag() {
+  REL="$tmp/rel/$1/$2"
+  [ -d "$REL" ] && return 0
+  git init -q --bare "$REL" && git -C "$REL" fetch -q --depth 1 "$UPSTREAM/$1" "refs/tags/$2" 2>/dev/null \
+    || { rm -rf -- "${REL:?}"; return 1; }
+}
+
 check_tag() { # owner/repo tag expected-sha context
   local got
   got="$(tag_commit "$1" "$2")"
@@ -81,9 +91,32 @@ check_tag() { # owner/repo tag expected-sha context
     *) die "$4: cannot read tags of $1" ;;
   esac
   [ "$got" = "$3" ] || fail "$4: $1 tag $2 is $got, not $3"
+  fetch_tag "$1" "$2" || die "$4: cannot fetch $1 $2"
+  [ "$(git -C "$REL" cat-file -t "$got" 2>/dev/null)" = commit ] || fail "$4: $1 tag $2 is not a commit"
 }
 
-version='[vV]?[0-9]+(\.[0-9]+){0,3}([._-][A-Za-z0-9]+)*'
+# closure owner/repo tag subpath context: every external action the new release
+# itself calls must be one the lock record lists for this repository.
+closure() {
+  local meta f n
+  fetch_tag "$1" "$2" || die "$4: cannot fetch $1 $2"
+  meta=""
+  for f in action.yml action.yaml; do
+    meta="$(git -C "$REL" show "FETCH_HEAD^{commit}:${3:+$3/}$f" 2>/dev/null)" && break
+  done
+  [ -n "$meta" ] || return 0   # a Docker-only action calls nothing
+  printf '%s\n' "$meta" | yq -o=json -I=0 '.' | jq -r '.runs.steps[]?.uses // empty | select(startswith("docker://") | not)' \
+    > "$tmp/calls" || die "$4: cannot read the metadata of $1 $2"
+  while IFS= read -r n; do
+    jq -e --arg slug "$1" --arg ref "$2" --arg n "$n" \
+      '[.dependencies // {} | to_entries[] | select((.key|split("@")[0]|ascii_downcase) == ($slug|ascii_downcase) and .value.ref == $ref) | .value.uses // [] | .[]] | index([$n]) != null' \
+      "$tmp/head.lock" >/dev/null || fail "$4: $1 $2 calls $n, which is not covered by the lock"
+  done < "$tmp/calls"
+}
+
+# Releases only, as bump-action-pins.sh's version_of: a pre-release has no
+# honest place in `sort -V` order.
+version='[vV]?[0-9]+(\.[0-9]+){0,3}'
 # The spellings bump-action-pins.sh writes: optional quotes, words after the tag.
 uses_re="^([[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+)([\"']?)([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)@([0-9a-f]{40})([\"']?)(([[:space:]]+#[[:space:]]*)($version)([[:space:]].*)?)?[[:space:]]*$"
 
@@ -97,7 +130,7 @@ policy() {
 # ── 1. paths and modes ───────────────────────────────────────────────────────
 g diff --raw --no-renames -z "$base" "$head" > "$tmp/raw" || die "git diff failed"
 [ -s "$tmp/raw" ] || fail "no change at all"
-yamls=() lock_changed=0
+yamls=() lock_changed=0 bumped=()
 while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
   read -r m1 m2 _ _ status <<<"${meta#:}"
   [ "$status" = M ] && [ "$m1" = "$m2" ] && { [ "$m1" = 100644 ] || [ "$m1" = 100755 ]; } \
@@ -130,10 +163,10 @@ for path in "${yamls[@]+"${yamls[@]}"}"; do
     at="$path:$((i + 1))"
     [[ "${a[i]}" =~ $uses_re ]] || fail "$at: old line is not a SHA-pinned uses:"
     p1="${BASH_REMATCH[1]}" q1="${BASH_REMATCH[3]}" name1="${BASH_REMATCH[4]}" q1e="${BASH_REMATCH[6]}"
-    s1="${BASH_REMATCH[8]}" v1="${BASH_REMATCH[9]}" t1="${BASH_REMATCH[12]}"
+    s1="${BASH_REMATCH[8]}" v1="${BASH_REMATCH[9]}" t1="${BASH_REMATCH[11]}"
     [[ "${b[i]}" =~ $uses_re ]] || fail "$at: new line is not a SHA-pinned uses:"
     p2="${BASH_REMATCH[1]}" q2="${BASH_REMATCH[3]}" name="${BASH_REMATCH[4]}" sha="${BASH_REMATCH[5]}" q2e="${BASH_REMATCH[6]}"
-    s2="${BASH_REMATCH[8]}" v2="${BASH_REMATCH[9]}" t2="${BASH_REMATCH[12]}"
+    s2="${BASH_REMATCH[8]}" v2="${BASH_REMATCH[9]}" t2="${BASH_REMATCH[11]}"
     [ "$q1" = "$q1e" ] && [ "$q2" = "$q2e" ] && [ "$q1" = "$q2" ] || fail "$at: quoting changed"
     [ "$s1" = "$s2" ] && [ "$t1" = "$t2" ] || fail "$at: trailing text changed"
     [ "$p1" = "$p2" ] && [ "$name1" = "$name" ] || fail "$at: indentation or action changed ($name1 -> $name)"
@@ -144,6 +177,9 @@ for path in "${yamls[@]+"${yamls[@]}"}"; do
     [ "$(printf '%s\n%s\n' "${v1#[vV]}" "${v2#[vV]}" | sort -V | head -n1)" = "${v1#[vV]}" ] \
       || fail "$at: version goes backwards ($v1 -> $v2)"
     check_tag "$slug" "$v2" "$sha" "$at"
+    [[ "$name" != */.github/workflows/* ]] || fail "$at: third-party reusable workflow needs a human"
+    sub=""; [ "$rest" = "${rest#*/}" ] || sub="${rest#*/}"
+    bumped+=("$slug|$v2|$sub|$at")
   done
 done
 
@@ -177,6 +213,7 @@ if g cat-file -e "$head:$LOCK" 2>/dev/null; then
       at="${key#*@}"
       [ "$at" = "$ref" ] || [ "$at" = "${commit#sha1-}" ] || fail "lock: $key disagrees with its own record"
       check_tag "$slug" "$ref" "${commit#sha1-}" "lock $key"
+      bumped+=("$slug|$ref||lock record")
     done < "$tmp/deps"
     # Coverage: HEAD's lock must be BASE's with versions substituted, nothing
     # dropped, added or rewired. Each replaced record maps to the one record of
@@ -216,6 +253,11 @@ if g cat-file -e "$head:$LOCK" 2>/dev/null; then
   fi
   # .github plus local action metadata anywhere (`uses: ./`), regular files
   # only, so no symlink from the head tree is ever followed.
+  g show "$head:$LOCK" | yq -o=json -I=0 '.' > "$tmp/head.lock" || fail "head lock does not parse"
+  for b in "${bumped[@]+"${bumped[@]}"}"; do
+    IFS='|' read -r slug ref sub at <<<"$b"
+    closure "$slug" "$ref" "$sub" "$at"
+  done
   mapfile -t export < <(g ls-tree -r "$head" | awk -F'\t' '$1 ~ /^100(644|755) / && ($2 ~ /^\.github\// || $2 ~ /(^|\/)action\.ya?ml$/) {print $2}')
   mkdir -p "$tmp/tree" && g --literal-pathspecs archive "$head" -- "${export[@]}" | tar -x -C "$tmp/tree" || die "cannot export HEAD"
   (cd "$tmp/tree" && bash "$HERE/check-lock-sync.sh" .github/workflows) > "$tmp/sync" 2>&1 \

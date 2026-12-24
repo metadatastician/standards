@@ -17,6 +17,17 @@ mk_up acme/flows; FLOW="$(tag acme/flows v1.0.0)"
 mk_up lib/dep
 # shellcheck disable=SC2034  # DEP2 is used inside the single-quoted mutations
 DEP1="$(tag lib/dep v1.0.0)"; DEP2="$(tag lib/dep v1.1.0)"
+# shellcheck disable=SC2034  # used inside the single-quoted mutations
+{
+# Later releases of acme/tool: one with a covered nested action, one with an
+# uncovered one, a tag on a tree, a pre-release, and a new reusable release.
+rel() { printf 'name: t\nruns:\n  using: composite\n  steps:\n    - uses: %s\n' "$2" > "$T/up/acme/tool/action.yml"; git -C "$T/up/acme/tool" add action.yml; tag acme/tool "$1"; }
+COVERED="$(rel v1.2.0 "lib/dep@$DEP1")"
+UNCOVERED="$(rel v1.3.0 "other/thing@$DEP1")"
+git -C "$T/up/acme/tool" tag v1.4.0 'HEAD^{tree}'; TREE="$(git -C "$T/up/acme/tool" rev-parse 'HEAD^{tree}')"
+RC="$(tag acme/tool v1.5.0-rc.1)"
+FLOW2="$(tag acme/flows v1.1.0)"
+}
 mk_up evil/tool; EVIL="$(tag evil/tool v1.1.0)"
 
 W=.github/workflows/ci.yml L=.github/workflows/actions.lock
@@ -24,7 +35,7 @@ wf() { # wf <sha> <tag>
   printf 'name: ci\non: push\nenv:\n  uses: acme/tool@%s # v1.0.0\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: acme/tool@%s # %s\n      - uses: ./\n      - run: |\n          echo hello\n' "$OLD" "$1" "$2"
 }
 # A workflow whose only dependency is a job-level reusable call.
-reuse() { printf 'name: r\non: push\njobs:\n  r:\n    uses: acme/flows/.github/workflows/x.yml@%s\n' "$FLOW"; }
+reuse() { printf 'name: r\non: push\njobs:\n  r:\n    uses: acme/flows/.github/workflows/x.yml@%s # v1.0.0\n' "$FLOW"; }
 lock() { # lock <sha> <tag> [repo_id]
   printf "version: 'v0.0.3'\nworkflows:\n    '%s':\n        - 'acme/tool@%s'\n    '.github/workflows/reuse.yml':\n        - 'acme/flows@%s'\ndependencies:\n    'acme/tool@%s':\n        ref: '%s'\n        commit: 'sha1-%s'\n        owner_id: 1\n        repo_id: %s\n" "$W" "$1" "$FLOW" "$1" "$2" "$1" "${3:-2}"
   printf "        uses:\n            - 'lib/dep@%s'\n" "${DEP:-$DEP1}"
@@ -92,6 +103,14 @@ t "quoted value with words after the version" 0 PASS 'quoted "$NEW" v1.1.0 > $W'
 t "words after the version changed" 1 "trailing text changed" 'quoted "$NEW" v1.1.0 | sed "s/extra words/other words/" > $W'
 t "quotes dropped" 1 "quoting changed" ':'
 BASE="$PLAIN"
+
+bump() { wf "$1" "$2" > $W; lock "$1" "$2" > $L; }
+t "nested action already covered by the lock" 0 PASS 'bump "$COVERED" v1.2.0'
+t "release adds an uncovered nested action" 1 "not covered" 'bump "$UNCOVERED" v1.3.0'
+t "tag points at a tree" 1 "not a commit" 'bump "$TREE" v1.4.0'
+t "pre-release is refused" 1 "not a SHA-pinned" 'bump "$RC" v1.5.0-rc.1'
+t "third-party reusable workflow bump needs a human" 1 "reusable workflow" 'wf "$OLD" v1.0.0 > $W; lock "$OLD" v1.0.0 | sed "s/$FLOW/$FLOW2/g; /acme\/flows@$FLOW2\x27:/{n;s/v1.0.0/v1.1.0/}" > $L; reuse | sed "s/$FLOW/$FLOW2/; s/v1.0.0/v1.1.0/" > .github/workflows/reuse.yml'
+printf '%s' acme/tool > "$T/holds"; t "hold on a last line with no newline" 1 "is held" ':'; : > "$T/holds"
 
 echo acme/tool > "$T/holds"; t "held action" 1 "is held" ':'; : > "$T/holds"
 FIRST_PARTY_OWNERS=acme t "first-party owner" 1 "first-party" ':'
