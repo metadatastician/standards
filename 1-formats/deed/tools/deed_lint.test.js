@@ -71,6 +71,27 @@ const EXPECTED = [
   ["invalid-unbalanced", false],
 ];
 
+// The specification's table of clause modules says each module's version and
+// status, so a reader need not open seventeen files. It must not drift from
+// what each header says of itself.
+describe("clause module status table (DEED-GRAMMAR-SPEC.adoc)", () => {
+  const SPEC = join(import.meta.dir, "../spec");
+  const table = readFileSync(join(SPEC, "DEED-GRAMMAR-SPEC.adoc"), "utf8").split("[[clause-modules]]")[1]?.split("\n|===")[1] ?? "";
+  const rows = new Map([...table.matchAll(/^\| `([a-z-]+\.abnf)` ([0-9.]+)\n\| (\S+)/gm)].map((m) => [m[1], { version: m[2], status: m[3] }]));
+  const modules = readdirSync(join(SPEC, "abnf/clauses")).filter((n) => n.endsWith(".abnf")).sort();
+  test("one row for each module, and no other", () => {
+    expect([...rows.keys()].sort()).toEqual(modules);
+  });
+  for (const m of modules) {
+    test(`${m}: version and DRAFT mark as in its header`, () => {
+      const title = readFileSync(join(SPEC, "abnf/clauses", m), "utf8").split("\n").slice(3, 7).join(" ");
+      const [, version, rest] = /, v([0-9.]+)(.*?)(?:; Prose|; Where|$)/.exec(title);
+      expect(rows.get(m)?.version).toBe(version);
+      expect(rows.get(m)?.status === "DRAFT").toBe(/DRAFT/.test(rest));
+    });
+  }
+});
+
 describe("embedded self-test cases", () => {
   test("14 cases, names and order match the Python", () => {
     expect(SELF_TEST_CASES.map((c) => [c.name, c.expectOk])).toEqual(EXPECTED);

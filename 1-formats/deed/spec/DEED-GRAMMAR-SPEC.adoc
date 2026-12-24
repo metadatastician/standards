@@ -1109,6 +1109,112 @@ containing `template`; any file with unfilled placeholders; and any path
 under a configured design tree. These exist because a template
 legitimately has no identity of its own.
 
+[[clause-modules]]
+== Clause modules and their status
+
+`abnf/clauses/` holds 17 modules. Each narrows `clause` or `field` for one
+use; none changes `deed.abnf`. *DRAFT* means not ratified: such a module gates
+only its own fixtures, and no text may cite it as a conformance requirement.
+*PROPOSED* means the header carries no DRAFT mark but the prose specification
+or its decision record is still marked proposed. The table records what the
+files say on 2026-12-24 and ratifies nothing. `deed_lint.test.js` holds the
+version and the DRAFT mark to each header.
+
+[cols="2,1,3,3"]
+|===
+| Module and version | Status | Receipt | What checks it
+
+| `agentic.abnf` 1.0.0
+| DRAFT
+| None: A7 is not ratified
+| `--agentic`; fixtures in CI
+
+| `anchor.abnf` 2.0.0
+| DRAFT
+| None: A7 is not ratified
+| `--anchor`; fixtures in CI
+
+| `common.abnf` 1.0.0
+| DRAFT
+| None: A7 is not ratified
+| Shared rules, no clause of its own; the differential
+
+| `contractiles.abnf` 1.0.0
+| DRAFT
+| None: A7 is not ratified
+| `--contractiles`; fixtures in CI
+
+| `ecosystem.abnf` 1.2.0
+| DRAFT
+| None: A7 is not ratified
+| `--ecosystem`; fixtures in CI
+
+| `edict.abnf` 1.0.0
+| DRAFT
+| None: A7 is not ratified
+| `--edict`; fixtures in CI
+
+| `egress.abnf` 1.0.0
+| PROPOSED
+| None: link:./EGRESS-CLAUSE-SPEC.adoc[its prose] and
+  link:../../../docs/decisions/ADR-009-declared-egress-for-secret-bearing-jobs.adoc[ADR-009]
+  are proposed
+| `--egress`; run on every deed of every repository that calls
+  `deed-conformance.yml`
+
+| `language.abnf` 1.0.0
+| DRAFT
+| None
+| `--chora-language`; fixtures in CI
+
+| `meta.abnf` 1.0.0
+| DRAFT
+| None: A7 is not ratified
+| `--meta`; fixtures in CI
+
+| `neurosym.abnf` 2.0.0
+| DRAFT
+| None: A7 is not ratified
+| `--neurosym`; fixtures in CI
+
+| `praxis.abnf` 1.0.0
+| DRAFT
+| None
+| No flag; the differential only
+
+| `proof-scope.abnf` 1.0.0
+| PROPOSED
+| Owner ruling 2026-12-08 on the clause;
+  link:./PROOF-SCOPE-CLAUSE-SPEC.adoc[its prose] is marked proposed
+| `--proof-scope`; fixtures in the unit tests
+
+| `rsr-criteria.abnf` 0.1.0
+| DRAFT
+| None: "for owner approval"
+| Nothing: no flag, no fixture, not in the differential
+
+| `rsr-profile.abnf` 1.1.0
+| DRAFT
+| None: A7 is not ratified
+| `--rsr-profile`; fixtures in CI
+
+| `rsr-scorecard.abnf` 0.2.0
+| RATIFIED
+| Owner, 2026-11-14 (its header)
+| `--rsr-scorecard`; run on every deed of every repository that calls
+  `deed-conformance.yml`
+
+| `state.abnf` 1.0.0
+| DRAFT
+| None: A7 is not ratified
+| `--state`; fixtures in CI
+
+| `verb-descriptile.abnf` 1.0.0
+| DRAFT
+| None: A7 is not ratified
+| `--verb-descriptile`; fixtures in CI
+|===
+
 == Rulings settled, and rulings still open
 
 === Settled by the owner, 2026-09-08
