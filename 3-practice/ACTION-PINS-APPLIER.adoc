@@ -351,6 +351,12 @@ It opens pull requests only. It never labels, merges or approves. Each pull
 request changes the gate's own files, so it waits for the owner's
 `gate-change-approved` label.
 
+*Do not merge without the label, even if green.* Until the re-pin is on the
+default branch, the old gate runs from there and writes to the same status, and
+the last write wins. An old gate that does not ask for the label can turn the
+new gate's failure into success, so a green check is not approval and nothing
+technical holds the merge. Each pull request and the run summary say so.
+
 A repository it cannot change safely gets a `CI-GATE-REFUSED` row with the
 reason, and the run exits 1. The reasons are listed at the top of
 `scripts/lib/ci-gate-repin.sh`. The ones to expect are a repository whose

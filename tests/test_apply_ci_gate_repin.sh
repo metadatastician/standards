@@ -151,7 +151,7 @@ case "$*" in
   "api repos/"*"/git/refs -X POST "*|"api -X DELETE repos/"*"/git/refs/heads/"*) exit 0 ;;
   "api graphql --input -") cat > "$W_DIR/payload"; [ -n "${GRAPHQL_FAILS:-}" ] && { echo '{"errors":[{"message":"no"}]}'; exit 1; }
      echo '{"data":{"createCommitOnBranch":{"commit":{"oid":"0123456789012345678901234567890123456789"}}}}' ;;
-  "pr create"*) [ -n "${PR_CREATE_FAILS:-}" ] && exit 1; echo "https://example.invalid/pr/1" ;;
+  "pr create"*) printf "%s\n" "$@" > "$W_DIR/prargs"; [ -n "${PR_CREATE_FAILS:-}" ] && exit 1; echo "https://example.invalid/pr/1" ;;
   "pr list"*) [ -n "${PR_LIST_FAILS:-}" ] && exit 1; [ -n "${PR_OPEN:-}" ] && echo https://example.invalid/pr/7; exit 0 ;;
   "api repos/o/archived "*) echo "true main" ;;
   "api repos/"*) echo "false main" ;;
@@ -213,6 +213,12 @@ one --fix-ci-gate guarded
   && ok "the commit is made on the head that was judged" || bad "payload head"
 jq -r '.variables.input.message.body' "$W/payload" > "$W/body"
 grep -q 'gate-change-approved' "$W/body" && ok "the body names the owner's label" || bad "body"
+warning='Do not merge without the label, even if green.'
+grep -qxF "$warning" "$W/body" && ok "the commit message warns that green is not approval" || bad "commit warning"
+grep -qxF "$warning" "$W/prargs" && ok "the pull request text warns that green is not approval" || bad "pull request warning"
+grep -qF "$warning" "$W/err" && ok "the run summary warns after opening a pull request" || bad "summary warning (write)"
+one --ci-gate oldname
+grep -qF "$warning" "$W/err" && ok "the run summary warns in a dry run too" || bad "summary warning (dry)"
 if grep -qE '/labels|/merge|/reviews|^pr (merge|review|edit)' "$W/calls"; then bad "a label, merge or review call was made"; else ok "no label, merge or review call"; fi
 echo "== review findings on #1857"
 expect proc    CI-GATE-WOULD-REPIN "check 'CI/gate'" 0 "the consumer's checker cannot reach the applier's environment, HOME or network"

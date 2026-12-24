@@ -59,6 +59,9 @@ CG_DEFAULT_CTX='CI/gate'
 # The render at a target drops the old guard workflow, so a target without this
 # commit would leave the repository with no working guard. No override.
 CG_GUARD_SHA=6544e30d275c7a47b81ee3cc67528c869025a8f2
+# Nothing technical holds a re-pin until the new gate is on the default
+# branch, so every pull request text and the run summary carry this line.
+CG_WARNING='Do not merge without the label, even if green.'
 CG_CALLER=.github/workflows/ci-gate.yml
 CG_LOCK=.github/workflows/actions.lock
 
@@ -373,8 +376,9 @@ cg_repo() {
   CG_TRIED=$((CG_TRIED+1))
   local headline body url
   headline="chore(ci): re-pin CI gate to ${sha:0:12}"
-  body=$(printf '%s\n\nRe-points %s from %s to %s of %s.\nThe check keeps its name, %s.\n\nFiles:\n%s\n\nThis changes the gate'"'"'s own files, so the gate is expected to fail here until\nthe owner applies the label gate-change-approved, after the newest commit. The\napplier does not apply labels, merge or approve.%s' \
+  body=$(printf '%s\n\n%s\n\nRe-points %s from %s to %s of %s.\nThe check keeps its name, %s.\n\nFiles:\n%s\n\nThis changes the gate'"'"'s own files, so the owner applies the label\ngate-change-approved, after the newest commit. Until this merges, the default\nbranch runs the old gate, which can write success on this pull request without\nthe label. The applier does not apply labels, merge or approve.%s' \
     "Opened by the standards pin applier (scripts/apply-workflow-pins-remote.sh --fix-ci-gate)." \
+    "$CG_WARNING" \
     "$CG_CALLER" "$pins" "$sha" "$CG_SUITE_REPO" "$ctx" "- ${changes//$'\n'/$'\n'- }" \
     "${note:+$'\n\nNote: '"$note"'.'}")
   if url=$(cg_land "$repo" "$branch" "$head" "$box" "$changes" "$headline" "$body"); then
@@ -452,6 +456,7 @@ cg_main() {
   done
 
   log "== walked ${walked} profiled repo(s); ${CG_BAD} refused, unreadable or failed =="
+  log "== A re-pin needs the label gate-change-approved from the owner. ${CG_WARNING}"
   awk -F'\t' 'NR>1{c[$3]++} END{for(k in c) printf "   %-28s %d\n", k, c[k]}' "$tsv" >&2
   if [ -n "$OUT_FILE" ]; then cp "$tsv" "$OUT_FILE"; log "== census: ${OUT_FILE} =="; else cat "$tsv"; fi
   [ "$CG_BAD" -eq 0 ]
