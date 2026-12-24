@@ -195,7 +195,7 @@ conforming deed. The bound is the one RFC 5322 Section 2.1.1 sets, and it
 makes the `8bit` encoding label of the media type registration exact
 (link:../docs/iana/application-vnd.metadatastician.deed-registration.txt[registration draft];
 owner ruling I4, 2026-11-12). `deed.abnf` v1.3.0 states the same
-constraint beside its `deed-file` rule (metadatastician/standards#1473).
+constraint beside its `deed` rule (metadatastician/standards#1473).
 
 Keywords, document heads, booleans, UUID prefixes, filename dispatch
 literals, and string-escape letters are *case-sensitive*. `repo-deed` is
@@ -286,6 +286,7 @@ part of the deed grammar. A `[section]` header in a `.deed` file is a
 speciation artefact, not a deed.
 ====
 
+[[concrete-syntax]]
 == Concrete syntax
 
 The productions below are *informative EBNF*. If they disagree with
@@ -303,7 +304,7 @@ DocHead      ::= "estate-deed" | "repo-deed" | "estate-atlas-deed"
                | "praxis-deed" | "contractile-deed" | "descriptile-deed"
                                             ; exact, case-sensitive
 
-Field        ::= KEYWORD Sep Value
+Field        ::= KEYWORD Sep Value ( Sep "!" )?   ; "!" marks a blocking rule (J17)
 Value        ::= STRING | SYMBOL | INTEGER | BOOLEAN | UUID5 | UUID8
                | UUID | QUOTED | List
 List         ::= "(" Sep? ( Value ( Sep Value )* )? Sep? ")"
@@ -428,6 +429,7 @@ The stem is everything before the final suffix (`_chora.deed`,
 `_praxis.deed`, …). Do *not* split on `.` — stems may contain dots
 (`my.project_chora.deed` → stem `my.project`).
 
+[[chora-dispatch-exclusion]]
 Dispatch is exact-stem-first, and `*_chora.deed` *excludes*
 `estate_chora.deed`. The two patterns overlap: the literal string
 `estate_chora.deed` also matches the glob `*_chora.deed`, so a naive glob
@@ -551,6 +553,7 @@ question.
 — a noun, a record of what exists — and keeps its own head. A praxis deed
 is a verb.
 
+[[one-declaration-site]]
 === One declaration site
 
 Vocabulary — types, tropes, lattices — is declared in `estate_chora.deed`
@@ -599,6 +602,7 @@ restore the split with definitions.
  OPERATIONAL TOOLS  — read the MAPS; they do not re-parse repo choras
 ----
 
+[[uuid-semantics]]
 === UUID semantics — state the claim honestly
 
 `#u5"…"` is a UUIDv5: SHA-1 over a public namespace and a public name.
@@ -626,6 +630,7 @@ check that the id belongs to the repository takes its place.
 
 == Semantics: identity, and the self-assertion rule
 
+[[identity]]
 === Identity maps onto BaseRecord
 
 A deed’s identity is not a new invention. It is the already-typed
@@ -686,6 +691,7 @@ forms” without defining atlas/praxis. v0.1 §8.2 matched
 MUST NOT be accepted as identity until they are defined here.
 ====
 
+[[self-assertion]]
 === A self-declaration is an input, never a conclusion
 
 This is the load-bearing semantic rule of the whole format, and it
@@ -713,6 +719,7 @@ owner’s own term, replacing the coinage `veracity-claim`); it does not
 state a veracity state. The cadastre derives the state and emits a
 witness. A bare symbol that a repo writes about itself is not a witness.
 
+[[typechecking]]
 == Typechecking — PROPOSED, pending the typed core
 
 [IMPORTANT]
@@ -956,6 +963,7 @@ A `.deed` file in `strict` mode MUST:
 . Carry the required identity fields in the table in <<identity>>.
 . Not use `_` in any symbol, `#T`/`#F` as booleans, or unknown escapes.
 
+[[validator-change]]
 === The single change the validator needs
 
 Add a fifth identity form — the s-expression head — and accept hyphenated
