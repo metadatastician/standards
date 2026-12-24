@@ -84,7 +84,15 @@ check_tag() { # owner/repo tag expected-sha context
 }
 
 version='[vV]?[0-9]+(\.[0-9]+){0,3}([._-][A-Za-z0-9]+)*'
-uses_re="^([[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+)([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)@([0-9a-f]{40})([[:space:]]+#[[:space:]]*($version))?[[:space:]]*$"
+# The spellings bump-action-pins.sh writes: optional quotes, words after the tag.
+uses_re="^([[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+)([\"']?)([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)@([0-9a-f]{40})([\"']?)(([[:space:]]+#[[:space:]]*)($version)([[:space:]].*)?)?[[:space:]]*$"
+
+# policy owner/repo context: what may not be moved without a human.
+policy() {
+  local o owner="${1%%/*}"
+  for o in $FIRST_PARTY_OWNERS; do [ "${owner,,}" != "${o,,}" ] || fail "$2: first-party $1 needs a human"; done
+  ! held "$1" || fail "$2: $1 is held"
+}
 
 # ── 1. paths and modes ───────────────────────────────────────────────────────
 g diff --raw --no-renames -z "$base" "$head" > "$tmp/raw" || die "git diff failed"
@@ -121,14 +129,17 @@ for path in "${yamls[@]+"${yamls[@]}"}"; do
     [ "${a[i]}" = "${b[i]}" ] && continue
     at="$path:$((i + 1))"
     [[ "${a[i]}" =~ $uses_re ]] || fail "$at: old line is not a SHA-pinned uses:"
-    p1="${BASH_REMATCH[1]}" name1="${BASH_REMATCH[3]}" v1="${BASH_REMATCH[6]}"
+    p1="${BASH_REMATCH[1]}" q1="${BASH_REMATCH[3]}" name1="${BASH_REMATCH[4]}" q1e="${BASH_REMATCH[6]}"
+    s1="${BASH_REMATCH[8]}" v1="${BASH_REMATCH[9]}" t1="${BASH_REMATCH[12]}"
     [[ "${b[i]}" =~ $uses_re ]] || fail "$at: new line is not a SHA-pinned uses:"
-    p2="${BASH_REMATCH[1]}" name="${BASH_REMATCH[3]}" sha="${BASH_REMATCH[4]}" v2="${BASH_REMATCH[6]}"
+    p2="${BASH_REMATCH[1]}" q2="${BASH_REMATCH[3]}" name="${BASH_REMATCH[4]}" sha="${BASH_REMATCH[5]}" q2e="${BASH_REMATCH[6]}"
+    s2="${BASH_REMATCH[8]}" v2="${BASH_REMATCH[9]}" t2="${BASH_REMATCH[12]}"
+    [ "$q1" = "$q1e" ] && [ "$q2" = "$q2e" ] && [ "$q1" = "$q2" ] || fail "$at: quoting changed"
+    [ "$s1" = "$s2" ] && [ "$t1" = "$t2" ] || fail "$at: trailing text changed"
     [ "$p1" = "$p2" ] && [ "$name1" = "$name" ] || fail "$at: indentation or action changed ($name1 -> $name)"
     [[ "$name" != *..* ]] || fail "$at: unsafe action name"
     owner="${name%%/*}"; rest="${name#*/}"; slug="$owner/${rest%%/*}"
-    for o in $FIRST_PARTY_OWNERS; do [ "${owner,,}" != "$o" ] || fail "$at: first-party $slug needs a human"; done
-    ! held "$slug" || fail "$at: $slug is held"
+    policy "$slug" "$at"
     [ -n "$v1" ] && [ -n "$v2" ] || fail "$at: missing version comment"
     [ "$(printf '%s\n%s\n' "${v1#[vV]}" "${v2#[vV]}" | sort -V | head -n1)" = "${v1#[vV]}" ] \
       || fail "$at: version goes backwards ($v1 -> $v2)"
@@ -180,17 +191,25 @@ if g cat-file -e "$head:$LOCK" 2>/dev/null; then
           | if ($c|length) == 1 then .[$r] = $c[0] else .[$r] = null end)) as $m
       | def to: . as $k | if $m|has($k) then $m[$k] else $k end;
         def ren: map(to) | unique;
-        (if any($m[]; . == null) then "ambiguous or removed record"
+        ((if any($m[]; . == null) then "ambiguous or removed record"
          elif ($a[0].workflows | map_values(ren)) != ($b[0].workflows | map_values(unique)) then "a workflow lost, gained or swapped an entry"
          elif ([$old|keys[]] | ren) != ($new|keys) then "records were added or removed"
          elif any($new|keys[]; . as $k
                 | ([$old|to_entries[] | select((.key|to) == $k) | (.value.uses // [])[]] | ren) != (($new[$k].uses // []) | unique))
            then "a dependency edge changed"
-         else empty end) | "BAD\t\(.)",
+         else empty end) | "BAD\t\(.)"),
+        # every repository whose locked version moves, direct or transitive
+        ((($old|keys) - ($new|keys)) + $added
+          + [$new|to_entries[] | select($old[.key] != null and ($old[.key].ref != .value.ref or $old[.key].commit != .value.commit)) | .key]
+          | map(name|split("/")[0:2]|join("/")) | unique[] | "POL\t\(.)"),
         ($old|to_entries[] | (.key|to) as $k | select($k != null and $new[$k] != null and $new[$k].ref != .value.ref)
           | "VER\t\(.value.ref)\t\($new[$k].ref)")' > "$tmp/cover" || die "jq failed on lock coverage"
     while IFS=$'\t' read -r kind x y; do
-      [ "$kind" = VER ] || fail "lock: dependency coverage changed: $x"
+      case "$kind" in
+        POL) policy "$x" "lock"; continue ;;
+        VER) ;;
+        *) fail "lock: dependency coverage changed: $x" ;;
+      esac
       [ "$(printf '%s\n%s\n' "${x#[vV]}" "${y#[vV]}" | sort -V | head -n1)" = "${x#[vV]}" ] \
         || fail "lock: version goes backwards ($x -> $y)"
     done < "$tmp/cover"

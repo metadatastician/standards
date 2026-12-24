@@ -14,6 +14,9 @@ mk_up() { git init -q -b main "$T/up/$1"; }
 tag() { git -C "$T/up/$1" commit -q --allow-empty -m "$2"; if [ "${3:-}" = a ]; then git -C "$T/up/$1" tag -a -m "$2" "$2"; else git -C "$T/up/$1" tag "$2"; fi; git -C "$T/up/$1" rev-parse HEAD; }
 mk_up acme/tool; OLD="$(tag acme/tool v1.0.0)"; NEW="$(tag acme/tool v1.1.0 a)"
 mk_up acme/flows; FLOW="$(tag acme/flows v1.0.0)"
+mk_up lib/dep
+# shellcheck disable=SC2034  # DEP2 is used inside the single-quoted mutations
+DEP1="$(tag lib/dep v1.0.0)"; DEP2="$(tag lib/dep v1.1.0)"
 mk_up evil/tool; EVIL="$(tag evil/tool v1.1.0)"
 
 W=.github/workflows/ci.yml L=.github/workflows/actions.lock
@@ -24,6 +27,8 @@ wf() { # wf <sha> <tag>
 reuse() { printf 'name: r\non: push\njobs:\n  r:\n    uses: acme/flows/.github/workflows/x.yml@%s\n' "$FLOW"; }
 lock() { # lock <sha> <tag> [repo_id]
   printf "version: 'v0.0.3'\nworkflows:\n    '%s':\n        - 'acme/tool@%s'\n    '.github/workflows/reuse.yml':\n        - 'acme/flows@%s'\ndependencies:\n    'acme/tool@%s':\n        ref: '%s'\n        commit: 'sha1-%s'\n        owner_id: 1\n        repo_id: %s\n" "$W" "$1" "$FLOW" "$1" "$2" "$1" "${3:-2}"
+  printf "        uses:\n            - 'lib/dep@%s'\n" "${DEP:-$DEP1}"
+  printf "    'lib/dep@%s':\n        ref: '%s'\n        commit: 'sha1-%s'\n        owner_id: 5\n        repo_id: 6\n" "${DEP:-$DEP1}" "${DEPV:-v1.0.0}" "${DEP:-$DEP1}"
   printf "    'acme/flows@%s':\n        ref: 'v1.0.0'\n        commit: 'sha1-%s'\n        owner_id: 1\n        repo_id: 7\n" "$FLOW" "$FLOW"
 }
 R="$T/repo"; git init -q -b main "$R"; mkdir -p "$R/.github/workflows"
@@ -69,6 +74,25 @@ t "lock gains a dependency" 1 "new dependency" 'printf "    %s:\n        ref: %s
 t "env key named uses" 1 "parsed YAML" 'sed -i "s/^  uses: acme\/tool@$OLD # v1.0.0/  uses: acme\/tool@$NEW # v1.1.0/" $W'
 t "lock drops a reusable call's coverage" 1 "coverage" 'wf "$OLD" v1.0.0 > $W; lock "$OLD" v1.0.0 > $L; FLOW="$FLOW" yq -i ".workflows[\".github/workflows/reuse.yml\"] = [] | del(.dependencies[\"acme/flows@\" + strenv(FLOW)])" $L'
 echo 'ACME/Tool' > "$T/holds"; t "hold matches case-insensitively" 1 "is held" ':'; : > "$T/holds"
+only_dep='wf "$OLD" v1.0.0 > $W; DEP=$DEP2 DEPV=v1.1.0 lock "$OLD" v1.0.0 > $L'
+t "transitive-only bump passes" 0 PASS "$only_dep"
+# base at the newer version, head moves a transitive record back
+NEWDEP="$BASE"; git -C "$R" checkout -q -f "$BASE"
+DEP=$DEP2 DEPV=v1.1.0 lock "$OLD" v1.0.0 > "$R/$L"; git -C "$R" commit -qam newer-dep; BASE="$(git -C "$R" rev-parse HEAD)"
+t "transitive dependency moved backwards" 1 "goes backwards" 'wf "$OLD" v1.0.0 > $W; lock "$OLD" v1.0.0 > $L'
+BASE="$NEWDEP"
+echo lib/dep > "$T/holds"; t "held transitive dependency" 1 "is held" "$only_dep"; : > "$T/holds"
+FIRST_PARTY_OWNERS=lib t "first-party transitive dependency" 1 "first-party" "$only_dep"
+
+# Spellings the bumper supports: quotes, and words after the version.
+quoted() { wf "$1" "$2" | sed "s|- uses: acme/tool@$1 # $2\$|- uses: \"acme/tool@$1\" # $2 extra words|"; }
+PLAIN="$BASE"; git -C "$R" checkout -q -f "$BASE"
+quoted "$OLD" v1.0.0 > "$R/$W"; git -C "$R" commit -qam quoted; BASE="$(git -C "$R" rev-parse HEAD)"
+t "quoted value with words after the version" 0 PASS 'quoted "$NEW" v1.1.0 > $W'
+t "words after the version changed" 1 "trailing text changed" 'quoted "$NEW" v1.1.0 | sed "s/extra words/other words/" > $W'
+t "quotes dropped" 1 "quoting changed" ':'
+BASE="$PLAIN"
+
 echo acme/tool > "$T/holds"; t "held action" 1 "is held" ':'; : > "$T/holds"
 FIRST_PARTY_OWNERS=acme t "first-party owner" 1 "first-party" ':'
 mv "$T/up" "$T/up.gone"; t "upstream unreachable is an error, not a pass" 2 "cannot read tags" ':'; mv "$T/up.gone" "$T/up"
