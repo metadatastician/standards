@@ -330,7 +330,8 @@ gate profile at that commit, and calls the suite's own
 `682c767` (proven-cicd-and-workflows#264). Later commits rename the check from
 `CI/gate` to `CI / gate`; each repository keeps the name it publishes today.
 
-It needs a full clone of the suite, `gh`, `jq` and mikefarah `yq`:
+It needs a full clone of the suite, `gh`, `jq`, mikefarah `yq` and
+`bubblewrap` (`bwrap`) with user namespaces:
 
 [source,sh]
 ----
@@ -352,9 +353,16 @@ reason, and the run exits 1. The reasons are listed at the top of
 `scripts/check-lock-sync.sh` rejects the new empty lock entry, and a ruleset
 that requires a check the change would remove or rename.
 
-`render` runs the consumer's `scripts/check-lock-sync.sh`. The applier runs it
-with an empty environment and a throwaway `HOME`, so it cannot read a token or
-the `gh` login. It can still use the network.
+`render` runs the consumer's `scripts/check-lock-sync.sh`, which is that
+repository's code. The applier runs `render` inside `bwrap`, on a copy of the
+clone: it sees `/usr`, the suite's scripts and the copy, with no host `HOME`,
+no other process, no network and an empty environment. The applier then reads
+the copy's files and never runs `git` in it. Without `bwrap` the run stops.
+There is no unsandboxed fallback.
+
+Ubuntu 24.04 denies unprivileged user namespaces; `.github/workflows/self-test.yml`
+shows the AppArmor profile that allows them for `bwrap` alone.
+
 
 `tests/test_apply_ci_gate_repin.sh` covers these refusals offline against a
 fixture suite. It does not run the real suite.

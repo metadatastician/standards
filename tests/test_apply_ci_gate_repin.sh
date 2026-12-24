@@ -13,7 +13,10 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APPLIER="$ROOT/scripts/apply-workflow-pins-remote.sh"
-W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
+W="$(mktemp -d)"
+# A host file outside /tmp, so that a sandbox which shows the host is noticed.
+OUTSIDE="$(mktemp -d "${HOME:?}/.ci-gate-probe.XXXXXX")"; : > "$OUTSIDE/token"
+trap 'rm -rf "$W" "$OUTSIDE"' EXIT
 pass=0; fail=0
 ok()  { echo "PASS: $1"; pass=$((pass+1)); }
 bad() { echo "FAIL: $1"; fail=$((fail+1)); }
@@ -61,7 +64,7 @@ fi
 STUB
 g -C "$W" init -q suite
 template "old template"
-for r in oldname newname fresh ahead custom comment badlock guarded renamed norules leak writes badpin nochecks archived nogate notcaller mixed unknownpin; do
+for r in oldname newname fresh ahead custom comment badlock guarded renamed norules leak writes badpin nochecks archived nogate notcaller mixed unknownpin proc symlink hook named; do
   echo '{}' > "$S/profiles/ci-gate/o/$r.json"
 done
 g -C "$S" add -A; g -C "$S" commit -qm old; OLD=$(git -C "$S" rev-parse HEAD)
@@ -106,6 +109,22 @@ caller notcaller "$OLD" 'CI/gate'; printf 'name: x\njobs:\n  a:\n    runs-on: x\
 caller mixed "$OLD" 'CI/gate' '' "  gate-pr:
     uses: hyperpolymath/proven-cicd-and-workflows/.github/workflows/ci-gate.yml@$NEW"
 caller unknownpin 2222222222222222222222222222222222222222 'CI/gate'
+# A hostile lock checker. It exits 1 if it can see the applier's environment,
+# the real HOME by path, or the network.
+caller proc    "$OLD" 'CI/gate'
+checker proc "for e in /proc/[0-9]*/environ; do grep -qa SECRET_PROBE=probe \"\$e\" 2>/dev/null && exit 1; done; [ -e '$W/home/.probe' ] && exit 1; [ -e '$OUTSIDE/token' ] && exit 1; (exec 3<>/dev/tcp/1.1.1.1/443) 2>/dev/null && exit 1; exit 0"
+# It swaps the written caller for a link to a host secret.
+caller symlink "$OLD" 'CI/gate'; checker symlink "ln -sf '$W/home/.probe' .github/workflows/ci-gate.yml"
+# It plants a command that any later git call in this checkout would run.
+caller hook    "$OLD" 'CI/gate'; checker hook "printf '[core]\\n\\tfsmonitor = touch $W/escaped;false\\n' >> .git/config"
+caller named   "$OLD" 'CI/gate'
+cat > "$W/repos/o/named/.github/workflows/ci-gate-tamper-guard-caller.yml" <<YML
+on: [pull_request_target]
+jobs:
+  guard:
+    name: Integrity
+    uses: hyperpolymath/proven-cicd-and-workflows/.github/workflows/ci-gate-tamper-guard.yml@$OLD
+YML
 for d in "$W"/repos/o/*; do seal "$(basename "$d")"; done
 
 # ------------------------------------------------------------------------ gh shim
@@ -118,6 +137,7 @@ case "$*" in
   "repo clone "*) git clone -q --depth 1 "file://$W_DIR/repos/$3" "$4" ;;
   "api --paginate repos/o/norules/rules/"*) echo "gh: forbidden (HTTP 403)" >&2; exit 1 ;;
   "api --paginate repos/o/guarded/rules/"*) echo "${RULE_GUARD:-}" ;;
+  "api --paginate repos/o/named/rules/"*) echo 'Integrity / check' ;;
   "api --paginate repos/o/renamed/rules/"*) echo 'CI / gate' ;;
   "api --paginate "*) exit 0 ;;
   "api repos/"*"/protection/required_status_checks"*) echo "gh: Branch not protected (HTTP 404)" >&2; exit 1 ;;
@@ -125,7 +145,8 @@ case "$*" in
   "api repos/"*"/git/refs -X POST "*|"api -X DELETE repos/"*"/git/refs/heads/"*) exit 0 ;;
   "api graphql --input -") cat > "$W_DIR/payload"; [ -n "${GRAPHQL_FAILS:-}" ] && { echo '{"errors":[{"message":"no"}]}'; exit 1; }
      echo '{"data":{"createCommitOnBranch":{"commit":{"oid":"0123456789012345678901234567890123456789"}}}}' ;;
-  "pr create"*) echo "https://example.invalid/pr/1" ;;
+  "pr create"*) [ -n "${PR_CREATE_FAILS:-}" ] && exit 1; echo "https://example.invalid/pr/1" ;;
+  "pr list"*) [ -n "${PR_LIST_FAILS:-}" ] && exit 1; [ -n "${PR_OPEN:-}" ] && echo https://example.invalid/pr/7; exit 0 ;;
   "api repos/o/archived "*) echo "true main" ;;
   "api repos/"*) echo "false main" ;;
   *) echo "shim: unhandled: $*" >&2; exit 9 ;;
@@ -141,7 +162,7 @@ run() { # run <args...>: exit code in rc, rows in $W/out, log in $W/err
 }
 one() { run "$1" --suite "$S" --suite-sha "$NEW" --only "o/$2"; }
 row() { awk -F'\t' -v r="o/$1" '$1 == r { print $3 "|" $4 }' "$W/out"; }
-writes() { grep -cE '^(api graphql|pr |api repos/[^ ]*/git/refs |api -X )' "$W/calls"; }
+writes() { grep -cE '^(api graphql|pr (create|merge|edit|review)|api repos/[^ ]*/git/refs |api -X )' "$W/calls"; }
 expect() { # expect <repo> <status> <detail-substring> <exit> <label>
   one --ci-gate "$1"
   local got; got=$(row "$1")
@@ -187,7 +208,27 @@ one --fix-ci-gate guarded
 jq -r '.variables.input.message.body' "$W/payload" > "$W/body"
 grep -q 'gate-change-approved' "$W/body" && ok "the body names the owner's label" || bad "body"
 if grep -qE '/labels|/merge|/reviews|^pr (merge|review|edit)' "$W/calls"; then bad "a label, merge or review call was made"; else ok "no label, merge or review call"; fi
+echo "== review findings on #1857"
+expect proc    CI-GATE-WOULD-REPIN "check 'CI/gate'" 0 "the consumer's checker cannot reach the applier's environment, HOME or network"
+one --fix-ci-gate symlink
+[[ $(row symlink) == CI-GATE-REFUSED\|* ]] && [ "$(writes)" = 0 ] && ok "a checker that links the caller to a host file is refused" || bad "symlink: $(row symlink) writes=$(writes)"
+rm -f "$W/escaped"; one --ci-gate hook
+[ ! -e "$W/escaped" ] && ok "nothing the checker plants in .git runs afterwards" || bad "checker escaped through git config"
+expect named   CI-GATE-REFUSED "guard-required" 1 "a required check under the guard job's name is refused"
+PR_CREATE_FAILS=1 one --fix-ci-gate oldname
+[[ $(row oldname) == CI-GATE-PR-FAILED\|* ]] && grep -q '^api -X DELETE repos/o/oldname/git/refs/heads/' "$W/calls" && [ "$rc" = 1 ] \
+  && ok "a failed pull request leaves no branch behind" || bad "pr-create: $(row oldname)"
+BRANCH_THERE=1 PR_OPEN=1 one --fix-ci-gate oldname
+[[ $(row oldname) == CI-GATE-BRANCH-EXISTS\|*pr/7* ]] && [ "$(writes)" = 0 ] && [ "$rc" = 0 ] \
+  && ok "an existing branch with an open pull request is named and left" || bad "branch+pr: $(row oldname) rc=$rc"
 BRANCH_THERE=1 one --fix-ci-gate oldname
+[[ $(row oldname) == CI-GATE-PR-FAILED\|*"no open pull request"* ]] && [ "$(writes)" = 0 ] && [ "$rc" = 1 ] \
+  && ok "an orphan branch is reported loudly, not called done" || bad "orphan: $(row oldname) rc=$rc"
+run --ci-gate --suite "$S" --suite-sha "$NEW" --owners nobody,O --only o/oldname
+[[ $(row oldname) == CI-GATE-WOULD-REPIN\|* ]] && ok "--owners keeps a listed owner" || bad "owners keep: $(row oldname)"
+run --ci-gate --suite "$S" --suite-sha "$NEW" --owners nobody
+[ "$rc" = 1 ] && [ -z "$(row oldname)" ] && ok "--owners never widens to other owners" || bad "owners widen: rc=$rc $(row oldname)"
+BRANCH_THERE=1 PR_OPEN=1 one --fix-ci-gate oldname
 [[ $(row oldname) == CI-GATE-BRANCH-EXISTS\|* ]] && [ "$(writes)" = 0 ] && [ "$rc" = 0 ] \
   && ok "an existing re-pin branch is left as it is" || bad "branch-exists: $(row oldname) writes=$(writes)"
 GRAPHQL_FAILS=1 one --fix-ci-gate oldname

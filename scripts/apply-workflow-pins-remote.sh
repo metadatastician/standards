@@ -197,6 +197,7 @@
 #                         hyperpolymath/proven-cicd-and-workflows (required)
 #     --suite-sha <sha>   the commit to pin (default: 682c767, proven-cicd#264)
 #     --skip <a/b,c/d>    repositories to leave out
+#                         (--only and --limit apply too, and --owners when given)
 #     --self-test         run the pure-function controls and exit
 #
 # PROVEN CONTENT (--proven-sha):
@@ -318,6 +319,7 @@ CG_FIX=0
 CG_SUITE=""
 CG_SHA=""
 CG_SKIP=""
+CG_OWNERS_GIVEN=0
 # What land_pr adds beyond the re-pointed workflow files (phase 3 only): paths
 # relative to the repository, read from LAND_EXTRA_ROOT; text for the PR body;
 # a label for the PR.
@@ -2456,7 +2458,7 @@ main() {
       --fix) DO_FIX=1 ;;
       --repair-illegal) REPAIR_ILLEGAL=1 ;;
       --to) TARGET_SHA="$2"; shift ;;
-      --owners) OWNERS="$2"; shift ;;
+      --owners) OWNERS="$2"; CG_OWNERS_GIVEN=1; shift ;;
       --only) ONLY_REPO="$2"; shift ;;
       --out) OUT_FILE="$2"; shift ;;
       --limit) LIMIT="$2"; shift ;;

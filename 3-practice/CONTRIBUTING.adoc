@@ -20,6 +20,9 @@ Python wrapper of the same name). Some tests stop with an error without `jq` or
 https://github.com/mikefarah/yq/releases[its releases] if your system does not
 provide it.
 
+`tests/test_apply_ci_gate_repin.sh` also needs `bwrap` (the `bubblewrap`
+package) with user namespaces, to sandbox the lock checkers it runs.
+
 `just hooks-install` installs `hooks/pre-commit`, which checks staged files
 before a commit leaves your machine. It blocks banned languages and Makefiles,
 warns about source files without an SPDX header, and blocks added lines that

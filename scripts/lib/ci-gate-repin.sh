@@ -21,10 +21,12 @@
 #   CI-GATE-SKIPPED        named by --skip
 #   CI-GATE-WOULD-REPIN    dry run: what --fix-ci-gate would change
 #   CI-GATE-PR-OPENED      --fix-ci-gate: the pull request's URL
-#   CI-GATE-BRANCH-EXISTS  the re-pin branch is already there: nothing written
+#   CI-GATE-BRANCH-EXISTS  the re-pin branch and its open pull request are already
+#                          there: nothing written
 #   CI-GATE-REFUSED        it would be unsafe; DETAIL starts with the reason
 #   CI-GATE-UNREADABLE     could not be read; never taken to mean "nothing to do"
-#   CI-GATE-PR-FAILED      the branch, commit or pull request failed
+#   CI-GATE-PR-FAILED      the branch, commit or pull request failed, or a re-pin
+#                          branch is there with no open pull request
 # Exit 1 when any row is REFUSED, UNREADABLE or PR-FAILED.
 #
 # REFUSALS
@@ -42,9 +44,10 @@
 #   unexpected-change      something other than the gate's own files changed
 #   verify                 the written caller is not what was asked for
 #
-# Upstream render runs the CONSUMER's scripts/check-lock-sync.sh, so it is run
-# with an empty environment: no token, and a throwaway HOME, so the gh login is
-# out of its reach.
+# Upstream render runs the CONSUMER's scripts/check-lock-sync.sh, so render runs
+# inside bubblewrap on a copy of the clone (cg_sandbox): no host HOME or /tmp,
+# no other process, no network, an empty environment, and the host never runs
+# git in the copy. Without bwrap the mode stops.
 
 CG_SUITE_REPO=hyperpolymath/proven-cicd-and-workflows
 # proven-cicd-and-workflows#264 (owner ruling 2026-12-16): each gate run is timed
@@ -101,12 +104,17 @@ cg_comment_diff() {
   [ "$(grep -E '^[[:space:]]*#' "$1" || true)" != "$(grep -E '^[[:space:]]*#' "$2" || true)" ]
 }
 
-# cg_guard_jobs <checkout>: job ids of the retired guard callers render removes.
-cg_guard_jobs() {
-  local f
+# cg_guard_names <checkout>: every name a retired guard job can report under, its
+# id and its `name:`, one per line. Returns 1 when a name cannot be known.
+cg_guard_names() {
+  local f names
   for f in "$1"/.github/workflows/ci-gate-tamper-guard*.yml "$1"/.github/workflows/ci-gate-tamper-guard*.yaml; do
     [ -f "$f" ] || continue
-    yq -o=json '.' "$f" 2>/dev/null | jq -r '(.jobs // {}) | keys[]' || return 1
+    names=$(yq -o=json '.' "$f" 2>/dev/null | jq -r '(.jobs // {}) | to_entries[] | .key, (.value.name // empty)') || return 1
+    # An expression in a name is only resolved at run time.
+    # shellcheck disable=SC2016  # a literal ${{ is what is looked for
+    [[ $names != *'${{'* ]] || return 1
+    printf '%s\n' "$names"
   done
 }
 
@@ -135,21 +143,72 @@ cg_clone() {
   gh repo clone "$2" "$1" -- -q --depth 1 >/dev/null 2>&1
 }
 
-# cg_changes <checkout>: "<M|A|D> <path>" per changed file; 1 when a change is not
-# one of the gate's own files.
+# cg_sandbox <checkout copy> <suite copy> <toolsdir> <command...>: run the command
+# where it can see /usr, the suite's public scripts and the copy, and nothing
+# else: no host HOME or /tmp, no other process, no network, an empty environment.
+# The host never runs git in the copy afterwards, so nothing planted in its .git
+# can run here.
+cg_sandbox() {
+  local box=$1 suite=$2 tools=$3 d t p
+  shift 3
+  local args=(--unshare-all --die-with-parent --new-session --clearenv --ro-bind /usr /usr)
+  for d in /bin /sbin /lib /lib64 /lib32; do
+    if [ -L "$d" ]; then args+=(--symlink "$(readlink "$d")" "$d")
+    elif [ -d "$d" ]; then args+=(--ro-bind "$d" "$d"); fi
+  done
+  for d in /etc/alternatives /etc/ld.so.cache /etc/ld.so.conf /etc/ld.so.conf.d; do args+=(--ro-bind-try "$d" "$d"); done
+  args+=(--proc /proc --dev /dev --tmpfs /tmp --dir /tmp/home --dir /sandbox/bin
+         --setenv HOME /tmp/home --setenv LANG C.UTF-8 --setenv PATH /sandbox/bin:/usr/bin:/bin)
+  # Tools installed outside /usr are bound one file at a time.
+  for t in yq jq git; do
+    p=$(command -v "$t") && p=$(readlink -f "$p") || return 1
+    case "$p" in /usr/*) args+=(--symlink "$p" "/sandbox/bin/$t") ;; *) args+=(--ro-bind "$p" "/sandbox/bin/$t") ;; esac
+  done
+  args+=(--ro-bind "$suite" /sandbox/suite --ro-bind "$tools" /sandbox/tools
+         --bind "$box" /sandbox/checkout --chdir /sandbox/checkout)
+  # bwrap stays inside as process 1, so ITS environment must be empty as well.
+  local bwrap; bwrap=$(command -v bwrap) || return 1
+  env -i "$bwrap" "${args[@]}" -- "$@"
+}
+
+# cg_changes <original> <copy>: "<M|A|D> <path>" per difference outside .git, by
+# reading the files; 1 when anything but the gate's own regular files differs.
 cg_changes() {
-  local line code path
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    code=${line:0:2}; code=${code// /}; path=${line:3}
-    [ "$code" = "??" ] && code=A
-    printf '%s %s\n' "$code" "$path"
+  local a=$1 b=$2 path code rc=0
+  while IFS= read -r -d '' path; do
+    path=${path#./}
+    if [ -L "$a/$path" ] || [ -L "$b/$path" ]; then
+      [ -L "$a/$path" ] && [ -L "$b/$path" ] && [ "$(readlink "$a/$path")" = "$(readlink "$b/$path")" ] && continue
+      code=T
+    elif [ ! -e "$a/$path" ]; then code=A
+    elif [ ! -e "$b/$path" ]; then code=D
+    elif [ -f "$a/$path" ] && [ -f "$b/$path" ]; then
+      cmp -s "$a/$path" "$b/$path" && continue
+      code=M
+    else code=T
+    fi
+    printf '%s %s\n' "$code" "${path//[[:cntrl:]]/?}"
     case "$code $path" in
       "M $CG_CALLER"|"A $CG_CALLER"|"M $CG_LOCK") ;;
-      "D .github/workflows/ci-gate-tamper-guard"*.yml|"D .github/workflows/ci-gate-tamper-guard"*.yaml) ;;
-      *) return 1 ;;
+      "D .github/workflows/ci-gate-tamper-guard"*.yml|"D .github/workflows/ci-gate-tamper-guard"*.yaml)
+        [[ $path != *$'\n'* ]] || rc=1 ;;
+      *) rc=1 ;;
     esac
-  done < <(git -C "$1" -c core.quotePath=true status --porcelain --untracked-files=all)
+  done < <({ (cd "$a" && find . -path ./.git -prune -o \( -type f -o -type l \) -print0)
+             (cd "$b" && find . -path ./.git -prune -o \( -type f -o -type l -o -type p -o -type s \) -print0); } | sort -zu)
+  return "$rc"
+}
+
+# cg_linked <checkout>: 0 when a path the gate is read from or written to is a
+# symbolic link, which could point anywhere.
+cg_linked() {
+  local p
+  for p in .github .github/workflows "$CG_CALLER" "$CG_LOCK" scripts scripts/check-lock-sync.sh \
+           "$1"/.github/workflows/ci-gate-tamper-guard*; do
+    p=${p#"$1"/}
+    [ ! -L "$1/$p" ] || return 0
+  done
+  return 1
 }
 
 # cg_payload <repo> <branch> <head> <headline> <body> <checkout> <changes>: the
@@ -176,6 +235,12 @@ cg_payload() {
           deletions: [ .[] | .deletion // empty ] } } } }'
 }
 
+# cg_open_pr <repo>: the URL of the open pull request from the re-pin branch, or
+# nothing. Returns 1 when that could not be asked.
+cg_open_pr() {
+  gh pr list --repo "$1" --head "$CG_BRANCH" --state open --json url --jq '.[0].url // empty' 2>/dev/null
+}
+
 # cg_land <repo> <base> <head> <checkout> <changes> <headline> <body>: branch,
 # verified commit and pull request. Prints the URL.
 cg_land() {
@@ -189,7 +254,12 @@ cg_land() {
     gh api -X DELETE "repos/${repo}/git/refs/heads/${CG_BRANCH}" >/dev/null 2>&1
     return 1
   fi
-  pr=$(gh pr create --repo "$repo" --head "$CG_BRANCH" --base "$base" --title "$headline" --body "$body" 2>/dev/null) || return 1
+  if ! pr=$(gh pr create --repo "$repo" --head "$CG_BRANCH" --base "$base" --title "$headline" --body "$body" 2>/dev/null); then
+    # The answer can be lost after the pull request was made. Delete the branch
+    # only when it is certain there is none; an orphan would look finished.
+    pr=$(cg_open_pr "$repo") || return 1
+    if [ -z "$pr" ]; then gh api -X DELETE "repos/${repo}/git/refs/heads/${CG_BRANCH}" >/dev/null 2>&1; return 1; fi
+  fi
   printf '%s\n' "$pr"
 }
 
@@ -207,6 +277,8 @@ cg_repo() {
   dir="$work/${repo/\//_}"
   cg_clone "$dir" "$repo" || { cg_row "$repo" CI-GATE-UNREADABLE "clone failed" "$tsv"; return; }
   head=$(git -C "$dir" rev-parse HEAD 2>/dev/null) || { cg_row "$repo" CI-GATE-UNREADABLE "no HEAD" "$tsv"; return; }
+  git -C "$dir" remote remove origin >/dev/null 2>&1
+  ! cg_linked "$dir" || { cg_row "$repo" CI-GATE-REFUSED "unexpected-change: a gate file or its folder is a symbolic link" "$tsv"; return; }
   [ -f "$dir/$CG_CALLER" ] || { cg_row "$repo" CI-GATE-NONE - "$tsv"; return; }
 
   jobs=$(cg_suite_jobs "$dir/$CG_CALLER") || { cg_row "$repo" CI-GATE-UNREADABLE "$CG_CALLER does not parse" "$tsv"; return; }
@@ -236,28 +308,27 @@ cg_repo() {
     || { cg_row "$repo" CI-GATE-REFUSED "customised: $CG_CALLER differs from the template at its own pin ${pins:0:12}; rendering would overwrite that" "$tsv"; return; }
   cg_comment_diff "$dir/$CG_CALLER" "$expected" && note="local comments in ci-gate.yml will be replaced"
 
-  local required guard_jobs g r
+  local required guard_names g r
   required=$(cg_required "$repo" "$branch") || { cg_row "$repo" CI-GATE-REFUSED "rules-unreadable: required checks on $branch" "$tsv"; return; }
-  guard_jobs=$(cg_guard_jobs "$dir") || { cg_row "$repo" CI-GATE-REFUSED "guard-required: a guard workflow does not parse" "$tsv"; return; }
+  guard_names=$(cg_guard_names "$dir") || { cg_row "$repo" CI-GATE-REFUSED "guard-required: a guard job name cannot be read" "$tsv"; return; }
   while IFS= read -r r; do
     [ -n "$r" ] || continue
     if [[ ${r,,} =~ ^ci\ ?/\ ?gate$ && $r != "$ctx" ]]; then
       cg_row "$repo" CI-GATE-REFUSED "context-required: the rules require '$r' and the caller publishes '$ctx'" "$tsv"; return
     fi
-    if [ -n "$guard_jobs" ]; then
-      for g in $guard_jobs; do
-        if [[ $r == "$g" || $r == "$g / "* || ${r,,} == *tamper* ]]; then
-          cg_row "$repo" CI-GATE-REFUSED "guard-required: the rules require '$r', which the removed guard workflow reports" "$tsv"; return
-        fi
-      done
-    fi
+    while IFS= read -r g; do
+      [ -n "$g" ] || continue
+      if [[ $r == "$g" || $r == "$g / "* || ${r,,} == *tamper* ]]; then
+        cg_row "$repo" CI-GATE-REFUSED "guard-required: the rules require '$r', which the removed guard workflow reports" "$tsv"; return
+      fi
+    done <<< "$guard_names"
   done <<< "$required"
 
-  local out rc=0 home
-  home=$(mktemp -d "$work/home.XXXXXX")
-  out=$(env -i PATH="$PATH" HOME="$home" LANG=C.UTF-8 bash "$tools/scripts/ci-gate-caller.sh" render \
-          --suite "$suite" --suite-sha "$sha" --repo "$repo" --checkout "$dir" --context "$ctx" 2>&1) || rc=$?
-  rm -rf "$home"
+  local out rc=0 box="$work/box"
+  rm -rf "$box"; cp -a "$dir" "$box" || { cg_row "$repo" CI-GATE-UNREADABLE "copy failed" "$tsv"; return; }
+  out=$(cg_sandbox "$box" "$work/suite.git" "$tools" bash /sandbox/tools/scripts/ci-gate-caller.sh render \
+          --suite /sandbox/suite --suite-sha "$sha" --repo "$repo" --checkout /sandbox/checkout --context "$ctx" 2>&1) || rc=$?
+  out=${out//[$'\001'-$'\010'$'\013'-$'\037']/}
   if [ "$rc" -ne 0 ]; then
     local why
     why=$(grep -m1 -E '^(REFUSED|ci-gate-caller\.sh:)' <<< "$out" || tail -n 1 <<< "$out")
@@ -268,10 +339,10 @@ cg_repo() {
   fi
 
   local changes
-  changes=$(cg_changes "$dir") || { cg_row "$repo" CI-GATE-REFUSED "unexpected-change: $(tr '\n' ';' <<< "$changes")" "$tsv"; return; }
+  changes=$(cg_changes "$dir" "$box") || { cg_row "$repo" CI-GATE-REFUSED "unexpected-change: $(tr '\n' ';' <<< "$changes")" "$tsv"; return; }
   [ -n "$changes" ] || { cg_row "$repo" CI-GATE-REFUSED "verify: render changed nothing though the pin is old" "$tsv"; return; }
   local after
-  after=$(cg_suite_jobs "$dir/$CG_CALLER") || after=""
+  after=$(cg_suite_jobs "$box/$CG_CALLER") || after=""
   if [ -z "$after" ] \
      || awk -F'\t' -v s="$sha" -v c="$ctx" '$2 != s || $3 != c || $4 != "read" { bad = 1 } END { exit bad ? 0 : 1 }' <<< "$after"; then
     cg_row "$repo" CI-GATE-REFUSED "verify: every gate job must pin ${sha:0:12}, publish '$ctx' and hold 'checks: read'" "$tsv"; return
@@ -283,10 +354,17 @@ cg_repo() {
     cg_row "$repo" CI-GATE-WOULD-REPIN "$summary" "$tsv"; return
   fi
 
-  local ref
+  local ref open
   ref=$(gh api "repos/${repo}/git/ref/heads/${CG_BRANCH}" --jq .object.sha 2>/dev/null || true)
   if [[ $ref =~ ^[0-9a-f]{40}$ ]]; then
-    cg_row "$repo" CI-GATE-BRANCH-EXISTS "$CG_BRANCH" "$tsv"; return
+    if ! open=$(cg_open_pr "$repo"); then
+      cg_row "$repo" CI-GATE-PR-FAILED "$CG_BRANCH exists and its pull requests could not be read" "$tsv"
+    elif [ -n "$open" ]; then
+      cg_row "$repo" CI-GATE-BRANCH-EXISTS "$CG_BRANCH $open" "$tsv"
+    else
+      cg_row "$repo" CI-GATE-PR-FAILED "$CG_BRANCH exists with no open pull request: check it, delete it and run again" "$tsv"
+    fi
+    return
   fi
   CG_TRIED=$((CG_TRIED+1))
   local headline body url
@@ -295,7 +373,7 @@ cg_repo() {
     "Opened by the standards pin applier (scripts/apply-workflow-pins-remote.sh --fix-ci-gate)." \
     "$CG_CALLER" "$pins" "$sha" "$CG_SUITE_REPO" "$ctx" "- ${changes//$'\n'/$'\n'- }" \
     "${note:+$'\n\nNote: '"$note"'.'}")
-  if url=$(cg_land "$repo" "$branch" "$head" "$dir" "$changes" "$headline" "$body"); then
+  if url=$(cg_land "$repo" "$branch" "$head" "$box" "$changes" "$headline" "$body"); then
     log "  OPENED ${repo}: ${url}"; cg_row "$repo" CI-GATE-PR-OPENED "$url" "$tsv"
   else
     cg_row "$repo" CI-GATE-PR-FAILED "$summary" "$tsv"
@@ -336,8 +414,19 @@ cg_main() {
     log "FATAL: ${sha} has no scripts/ci-gate-caller.sh."; exit 2
   fi
 
+  # A bare copy: the sandbox never sees the caller's clone or its config.
+  git clone -q --bare "$suite" "$work/suite.git" || { log "FATAL: cannot copy the suite."; exit 2; }
+  mkdir -p "$work/probe"
+  if ! command -v bwrap >/dev/null || ! cg_sandbox "$work/probe" "$work/suite.git" "$tools" true >/dev/null 2>&1; then
+    log "FATAL: bubblewrap (bwrap) with user namespaces is needed. Each repository's own lock checker runs inside it, and never outside."; exit 2
+  fi
+
   repos=$(cg_profiles "$suite" "$sha")
   [ -n "$repos" ] || { log "FATAL: no gate profiles at ${sha}; refusing to report a clean run that walked nothing."; exit 1; }
+  if [ "$CG_OWNERS_GIVEN" -eq 1 ]; then
+    repos=$(awk -F/ -v want=",${OWNERS,,}," 'index(want, "," tolower($1) ",")' <<< "$repos")
+    [ -n "$repos" ] || { log "FATAL: no profiled repository belongs to --owners ${OWNERS}."; exit 1; }
+  fi
   if [ -n "$ONLY_REPO" ]; then
     repos=$(grep -ixF "$ONLY_REPO" <<< "$repos") \
       || { log "FATAL: --only ${ONLY_REPO} has no gate profile at ${sha}."; exit 1; }
