@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath)
+= The merge-queue `if:` grammar (SAFE)
+:revdate: 2026-12-24
+:status: ADOPTED
+:guard: scripts/check-required-contexts.sh
+
+== Why a closed grammar
+
+A job skipped by `if:` reports as a pass, and a required check accepts a pass. On a
+merge queue that is fail-open: the queue merges a commit on which the check never ran.
+`{guard} --merge-queue` therefore has to decide, for each job that publishes a
+required context, whether its `if:` is true on a `merge_group` run.
+
+Nine review rounds on standards#1833 showed that this cannot be done by modelling
+GitHub's expression language (null and type coercion, case rules, functions, YAML
+scalar forms). Every round found another gap. The guard no longer models it. It
+recognises one small grammar, SAFE, and decides it exactly. Everything else gets a
+verdict of its own, `MQ-UNVERIFIED`, and one line of repair.
+
+== SAFE
+
+[source]
+----
+expr   := term ( '||' term )*
+term   := factor ( '&&' factor )*
+factor := '!' factor | '(' expr ')' | atom
+atom   := 'true' | 'false' | 'always' '(' ')' | 'cancelled' '(' ')'
+        | 'github.event_name' ( '==' | '!=' ) STRING
+STRING := a single-quoted word of letters, digits and underscores
+----
+
+* The whole text may be wrapped once in `${{ }}`. Whitespace between tokens is free.
+* Keywords and function names are lowercase. A STRING compares without regard to
+  case, as GitHub does.
+* A comparison is negated only in parentheses: `!(github.event_name == 'x')`. GitHub
+  reads `!github.event_name == 'x'` as `(!github.event_name) == 'x'`, so it is not SAFE.
+
+== Evaluation
+
+On a queue run `github.event_name` is `merge_group`, `always()` is true and
+`cancelled()` is false. Inside SAFE every atom is therefore known, the result is
+two-valued, and the guard's answer is exact: `RUN` (the job runs) or `SKIP` (it is
+skipped, verdict `MQ-SKIPPED`).
+
+== Outside SAFE: MQ-UNVERIFIED
+
+Any other `if:` is `MQ-UNVERIFIED`, which fails the guard like `MQ-SKIPPED`. The guard
+does not say the job is skipped; it says it cannot show that the job runs. Repair,
+one line:
+
+[source,yaml]
+----
+if: (<original>) || github.event_name == 'merge_group'
+----
+
+or move the PR-only logic into a step.
+
+One extension makes that repair work, and it is exact: if the text is not SAFE as a
+whole but one of its top-level `||` alternatives (outside parentheses, brackets, braces
+and single-quoted literals) is SAFE and true, the condition is true for any valid
+remainder (`X || true` is true), so the verdict is `RUN`.
+
+== The YAML reader
+
+Only a plain, single-line scalar is read. A trailing comment (whitespace, then `#`) is
+removed and tabs become spaces; nothing else is decoded. A quoted scalar, a block
+scalar (`|`, `>`), a value that continues on the next line, an empty value, or a value
+starting with a YAML indicator (`! & * [ { % @` and the backtick) is unreadable and is
+`MQ-UNVERIFIED` too. Write the condition as one plain line; wrap it in `${{ }}` if it
+starts with `!`.
+
+== What it gives up and gains
+
+Gives up: a valid workflow whose `if:` uses anything else (`needs.*`, `inputs.*`,
+`github.ref`, `hashFiles()`, quoting, block scalars) needs a one-line edit before the
+guard accepts it as a required check on a queue. That only matters for a job that
+publishes a required context.
+
+Gains: a closed grammar, fail-closed by construction, no expression-language modelling
+to review, and an exact test: `scripts/tests/mg-if-eval-property-test.sh` holds the
+classifier to an independent reference over seeded SAFE expressions, near misses and
+repairs.
+
+== Scope
+
+Job-level `if:` only, on the job that publishes the context and on the inner job of a
+reusable it calls. Step-level `if:` and `needs:` chains are not followed.
