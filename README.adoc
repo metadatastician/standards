@@ -129,7 +129,7 @@ normative grammar in this repository.
 
 |`coordination.k9`, at the repo root
 |Agent coordination: first line `K9!`, `schema_version: 1.2.0`
-|link:2-protocols/k9-coordination/spec/abnf/coordination-k9-grammar_v1.2.abnf[`coordination-k9-grammar_v1.2.abnf`] and link:2-protocols/k9-coordination/spec/COORDINATION-K9-SPEC.adoc[COORDINATION-K9-SPEC]. No validator script exists yet.
+|link:2-protocols/k9-coordination/spec/abnf/coordination-k9.abnf[`coordination-k9.abnf`] and link:2-protocols/k9-coordination/spec/COORDINATION-K9-SPEC.adoc[COORDINATION-K9-SPEC]. Validator: link:2-protocols/k9-coordination/tools/validate/README.adoc[`tools/validate`].
 |===
 
 The worked model is `rsr-template-repo_chora.deed` in

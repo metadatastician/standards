@@ -238,6 +238,14 @@ jobs:
       # another leaves (the count-only exemption ratchet misses that swap).
       # On a pull request the base is the PR base; on main it is the previous
       # commit. fetch-depth: 0 above makes both resolvable.
+      # Every canonical grammar keeps the deed layout (owner ruling
+      # 2026-12-24): a live *.abnf has no version in its name and states its
+      # version on its title line, earlier versions sit in archive/ under
+      # their true versions, and no live file names a versioned grammar.
+      # scripts/tests/check-grammar-layout-test.sh proves the gate.
+      - name: Grammars keep the deed layout
+        run: bash scripts/check-grammar-layout.sh .
+
       - name: A2ML stays archived
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}

@@ -208,7 +208,7 @@ export function collect(root, directory, env = process.env, opts = {}) {
   add('corpus', corpus);
   const coordDir = '2-protocols/k9-coordination';
   const profileFiles = [contract, validator, '.githooks/validate-k9.sh', '1-formats/deed/tools/deed_lint.js', '1-formats/deed/spec/abnf/deed.abnf', '1-formats/k9/tools/conformance-report.mjs',
-    `${coordDir}/tools/validate/validate.js`, `${coordDir}/tools/validate/package.json`, `${coordDir}/tools/validate/bun.lock`, `${coordDir}/spec/abnf/coordination-k9-grammar_v1.2.abnf`];
+    `${coordDir}/tools/validate/validate.js`, `${coordDir}/tools/validate/package.json`, `${coordDir}/tools/validate/bun.lock`, `${coordDir}/spec/abnf/coordination-k9.abnf`];
   const fixtureDefinitions = fixtures.sort().map(f => path.relative(T, f) + '\0' + read(f)).join('\0');
   const profile = crypto.createHash('sha256').update(profileFiles.map(f => f + '\0' + read(t(f))).join('\0') + fixtureDefinitions + (fs.existsSync(ledgerFile) ? read(ledgerFile) : '') + JSON.stringify({ tools, fixtures: names.sort(), expected: expected.sort(), deeds: deeds.sort() })).digest('hex');
   const all = categories.flatMap(c => c.items);
