@@ -131,9 +131,9 @@ closure() {
     while IFS= read -r n; do
       # Lock coordinates drop the action's subpath and ignore the case of
       # owner/repo, as check-lock-sync.sh's norm does.
-      jq -e --arg slug "$1" --arg ref "$2" --arg n "$n" \
+      jq -e --arg slug "$1" --arg commit "sha1-$6" --arg n "$n" \
         'def norm: split("@") as $p | ($p[0]|split("/")[0:2]|join("/")|ascii_downcase) + "@" + ($p[1:]|join("@"));
-         [.dependencies // {} | to_entries[] | select((.key|split("@")[0]|ascii_downcase) == ($slug|ascii_downcase) and .value.ref == $ref) | .value.uses // [] | .[] | norm] | index([$n|norm]) != null' \
+         [.dependencies // {} | to_entries[] | select((.key|split("@")[0]|ascii_downcase) == ($slug|ascii_downcase) and .value.commit == $commit) | .value.uses // [] | .[] | norm] | index([$n|norm]) != null' \
         "$tmp/head.lock" >/dev/null || fail "$4: $1 $2 calls $n, which is not covered by the lock"
     done < "$tmp/calls"
     return 0
@@ -252,10 +252,10 @@ if g cat-file -e "$head:$LOCK" 2>/dev/null; then
       at="${key#*@}"
       [ "$at" = "$ref" ] || [ "$at" = "${commit#sha1-}" ] || fail "lock: $key disagrees with its own record"
       check_tag "$slug" "$ref" "${commit#sha1-}" "lock $key"
-      # a repository the workflows invoke is already queued, by the paths they
-      # use; only a record they do not invoke is read at its root
-      printf '%s\n' "${bumped[@]+"${bumped[@]}"}" | awk -F'|' -v s="${slug,,}" -v r="$ref" 'tolower($1) == s && $2 == r {f=1} END {exit !f}' \
-        || bumped+=("$slug|$ref||lock record||${commit#sha1-}")
+      # Which paths a record is used through is only known for pins a workflow
+      # edit moved. Transitive and lock-only changes are not guessed at.
+      printf '%s\n' "${bumped[@]+"${bumped[@]}"}" | awk -F'|' -v s="${slug,,}" -v n="${commit#sha1-}" 'tolower($1) == s && $6 == n {f=1} END {exit !f}' \
+        || fail "lock $key changed with no workflow pin moving to it, which needs a human"
     done < "$tmp/deps"
     # Coverage: HEAD's lock must be BASE's with versions substituted, nothing
     # dropped, added or rewired. Each replaced record maps to the one record of
@@ -294,9 +294,14 @@ if g cat-file -e "$head:$LOCK" 2>/dev/null; then
     done < "$tmp/cover"
   fi
   # .github plus local action metadata anywhere (`uses: ./`), regular files
-  # only, so no symlink from the head tree is ever followed.
-  mapfile -t export < <(g ls-tree -r "$head" | awk -F'\t' '$1 ~ /^100(644|755) / && ($2 ~ /^\.github\// || $2 ~ /(^|\/)action\.ya?ml$/) {print $2}')
-  mkdir -p "$tmp/tree" && g --literal-pathspecs archive "$head" -- "${export[@]}" | tar -x -C "$tmp/tree" || die "cannot export HEAD"
+  # only, so no symlink from the head tree is followed. Blobs are read directly:
+  # `git archive` would obey the repository's export-ignore attributes.
+  g ls-tree -r -z "$head" > "$tmp/ls" || die "cannot list HEAD"
+  while IFS=$'\t' read -r -d '' meta path; do
+    [[ "$meta" =~ ^100(644|755)\  ]] || continue
+    [[ "$path" == .github/* || "$path" =~ (^|/)action\.ya?ml$ ]] || continue
+    mkdir -p "$tmp/tree/$(dirname -- "$path")" && g cat-file blob "$head:$path" > "$tmp/tree/$path" || die "cannot export $path"
+  done < "$tmp/ls"
   (cd "$tmp/tree" && bash "$HERE/check-lock-sync.sh" .github/workflows) > "$tmp/sync" 2>&1 \
     || { tail -n 15 "$tmp/sync"; fail "lock does not agree with the workflows"; }
 fi

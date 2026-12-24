@@ -91,14 +91,14 @@ t "env key named uses" 1 "parsed YAML" 'sed -i "s/^  uses: acme\/tool@$OLD # v1.
 t "lock drops a reusable call's coverage" 1 "coverage" 'wf "$OLD" v1.0.0 > $W; lock "$OLD" v1.0.0 > $L; FLOW="$FLOW" yq -i ".workflows[\".github/workflows/reuse.yml\"] = [] | del(.dependencies[\"acme/flows@\" + strenv(FLOW)])" $L'
 echo 'ACME/Tool' > "$T/holds"; t "hold matches case-insensitively" 1 "is held" ':'; : > "$T/holds"
 only_dep='wf "$OLD" v1.0.0 > $W; DEP=$DEP2 DEPV=v1.1.0 lock "$OLD" v1.0.0 > $L'
-t "transitive-only bump passes" 0 PASS "$only_dep"
+t "transitive-only bump needs a human" 1 "no workflow pin" "$only_dep"
 # base at the newer version, head moves a transitive record back
 NEWDEP="$BASE"; git -C "$R" checkout -q -f "$BASE"
 DEP=$DEP2 DEPV=v1.1.0 lock "$OLD" v1.0.0 > "$R/$L"; git -C "$R" commit -qam newer-dep; BASE="$(git -C "$R" rev-parse HEAD)"
-t "transitive dependency moved backwards" 1 "goes backwards" 'wf "$OLD" v1.0.0 > $W; lock "$OLD" v1.0.0 > $L'
+t "transitive dependency moved backwards" 1 "needs a human" 'wf "$OLD" v1.0.0 > $W; lock "$OLD" v1.0.0 > $L'
 BASE="$NEWDEP"
-echo lib/dep > "$T/holds"; t "held transitive dependency" 1 "is held" "$only_dep"; : > "$T/holds"
-FIRST_PARTY_OWNERS=lib t "first-party transitive dependency" 1 "first-party" "$only_dep"
+echo lib/dep > "$T/holds"; t "held transitive dependency" 1 "needs a human" "$only_dep"; : > "$T/holds"
+FIRST_PARTY_OWNERS=lib t "first-party transitive dependency" 1 "needs a human" "$only_dep"
 
 # Spellings the bumper supports: quotes, and words after the version.
 quoted() { wf "$1" "$2" | sed "s|- uses: acme/tool@$1 # $2\$|- uses: \"acme/tool@$1\" # $2 extra words|"; }
@@ -113,10 +113,25 @@ bump() { wf "$1" "$2" > $W; lock "$1" "$2" > $L; }
 t "nested action already covered by the lock" 0 PASS 'bump "$COVERED" v1.2.0'
 t "release adds an uncovered nested action" 1 "not covered" 'bump "$UNCOVERED" v1.3.0'
 t "covered nested action spelled in another case" 0 PASS 'bump "$SUBPATH" v1.6.0'
-t "a moved nested subpath call needs a human" 1 "nested subpath" 'bump "$SUB2" v1.10.0; DEP=$DEP2 DEPV=v1.1.0 lock "$SUB2" v1.10.0 > $L'
+t "a moved nested subpath call needs a human" 1 "nested subpath" 'bump "$SUB2" v1.10.0'
 t "a release calling a local action needs a human" 1 "local action" 'bump "$LOCAL" v1.11.0'
 keep="$BASE"; git -C "$R" checkout -q -f "$BASE"; wf "$SAME1" v1.13.0 > "$R/$W"; lock "$SAME1" v1.13.0 > "$R/$L"; git -C "$R" commit -qam same1; BASE="$(git -C "$R" rev-parse HEAD)"
 t "an unchanged nested subpath call passes" 0 PASS 'bump "$SAME2" v1.14.0'
+BASE="$keep"
+# A second workflow uses another release under the same tag name.
+with_old() { # reads a lock, adds old.yml and its record
+  sed "s|^dependencies:|    '.github/workflows/old.yml':\n        - 'acme/tool@$COVERED'\ndependencies:\n    'acme/tool@$COVERED':\n        ref: 'v1.3.0'\n        commit: 'sha1-$COVERED'\n        owner_id: 1\n        repo_id: 2\n        uses:\n            - 'other/thing@$DEP1'\n    'other/thing@$DEP1':\n        ref: 'v1.0.0'\n        commit: 'sha1-$DEP1'\n        owner_id: 9\n        repo_id: 9|"
+}
+keep="$BASE"; git -C "$R" checkout -q -f "$BASE"
+printf 'name: old\non: push\njobs:\n  a:\n    runs-on: x\n    steps:\n      - uses: acme/tool@%s # v1.3.0\n' "$COVERED" > "$R/.github/workflows/old.yml"
+lock "$OLD" v1.0.0 | with_old > "$R/$L"; git -C "$R" add -A; git -C "$R" commit -qm old; BASE="$(git -C "$R" rev-parse HEAD)"
+t "another release of the same tag cannot cover a call" 1 "not covered" 'wf "$UNCOVERED" v1.3.0 > $W; lock "$UNCOVERED" v1.3.0 | with_old > $L'
+BASE="$keep"
+keep="$BASE"; git -C "$R" checkout -q -f "$BASE"; printf '.github export-ignore\n' > "$R/.gitattributes"; git -C "$R" add -A; git -C "$R" commit -qm attrs; BASE="$(git -C "$R" rev-parse HEAD)"
+t "export-ignore does not hide files from the check" 0 PASS 'bump "$NEW" v1.1.0'
+BASE="$keep"
+keep="$BASE"; git -C "$R" checkout -q -f "$BASE"; lock "$OLD" v1.2.0 > "$R/$L"; git -C "$R" commit -qam newer-ref; BASE="$(git -C "$R" rev-parse HEAD)"
+t "lock record version moved backwards" 1 "goes backwards" 'bump "$NEW" v1.1.0'
 BASE="$keep"
 t "tag points at a tree" 1 "not a commit" 'bump "$TREE" v1.4.0'
 t "pre-release is refused" 1 "not a SHA-pinned" 'bump "$RC" v1.5.0-rc.1'
