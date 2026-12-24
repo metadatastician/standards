@@ -330,6 +330,10 @@ gate profile at that commit, and calls the suite's own
 `682c767` (proven-cicd-and-workflows#264). Later commits rename the check from
 `CI/gate` to `CI / gate`; each repository keeps the name it publishes today.
 
+A target from before `6544e30` is refused (exit 2). That commit moved the tamper
+guard inside `CI/gate`; the old separate guard workflow runs on
+`pull_request_target`, which GitHub now blocks by default in public repositories.
+
 It needs a full clone of the suite, `gh`, `jq`, mikefarah `yq` and
 `bubblewrap` (`bwrap`) with user namespaces:
 

@@ -195,7 +195,8 @@
 #     --fix-ci-gate       open those pull requests. Never labels or merges.
 #     --suite <dir>       with either: a full local clone of
 #                         hyperpolymath/proven-cicd-and-workflows (required)
-#     --suite-sha <sha>   the commit to pin (default: 682c767, proven-cicd#264)
+#     --suite-sha <sha>   the commit to pin (default: 682c767, proven-cicd#264);
+#                         it must contain 6544e30, where the guard joined CI/gate
 #     --skip <a/b,c/d>    repositories to leave out
 #                         (--only and --limit apply too, and --owners when given)
 #     --self-test         run the pure-function controls and exit

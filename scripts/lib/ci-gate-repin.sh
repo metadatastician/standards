@@ -55,6 +55,10 @@ CG_SUITE_REPO=hyperpolymath/proven-cicd-and-workflows
 CG_DEFAULT_SHA=682c7677df6e13f9fab2485def21629fc6305a4b
 # Every caller template before the rename published this name.
 CG_DEFAULT_CTX='CI/gate'
+# The suite commit that folded the tamper guard into CI/gate (proven-cicd#190).
+# The render at a target drops the old guard workflow, so a target without this
+# commit would leave the repository with no working guard. No override.
+CG_GUARD_SHA=6544e30d275c7a47b81ee3cc67528c869025a8f2
 CG_CALLER=.github/workflows/ci-gate.yml
 CG_LOCK=.github/workflows/actions.lock
 
@@ -398,6 +402,9 @@ cg_main() {
   if git -C "$suite" rev-parse -q --verify refs/remotes/origin/main >/dev/null \
      && ! git -C "$suite" merge-base --is-ancestor "$sha" refs/remotes/origin/main; then
     log "FATAL: ${sha} is not on the suite's origin/main."; exit 2
+  fi
+  if ! git -C "$suite" merge-base --is-ancestor "$CG_GUARD_SHA" "$sha" 2>/dev/null; then
+    log "FATAL: ${sha} is from before the tamper guard moved inside CI/gate (${CG_GUARD_SHA:0:12}); pin that commit or later."; exit 2
   fi
   CG_BRANCH="chore/repin-ci-gate-${sha:0:12}"
   CG_BAD=0; CG_TRIED=0

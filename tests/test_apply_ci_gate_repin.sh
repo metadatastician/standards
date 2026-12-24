@@ -71,6 +71,12 @@ g -C "$S" add -A; g -C "$S" commit -qm old; OLD=$(git -C "$S" rev-parse HEAD)
 template "fixed template"; g -C "$S" commit -qam fix; NEW=$(git -C "$S" rev-parse HEAD)
 g -C "$S" commit -qm later --allow-empty; LATER=$(git -C "$S" rev-parse HEAD)
 
+# The shipped library names the suite commit that folded the tamper guard into
+# CI/gate. It has no override, so a copy of the applier is given the fixture's.
+mkdir -p "$W/tool/scripts"; cp -r "$ROOT/scripts/lib" "$W/tool/scripts/"; cp "$APPLIER" "$W/tool/scripts/"
+sed -i "s/^CG_GUARD_SHA=.*/CG_GUARD_SHA=$NEW/" "$W/tool/scripts/lib/ci-gate-repin.sh"
+SHIPPED=$APPLIER; APPLIER="$W/tool/scripts/$(basename "$APPLIER")"
+
 # --------------------------------------------------------------- consumer repos
 caller() { # caller <repo> <pin> <context> [comment] [extra-yaml]
   mkdir -p "$W/repos/o/$1/.github/workflows"
@@ -254,4 +260,12 @@ git clone -q --depth 1 "file://$S" "$W/shallow"
 run --ci-gate --suite "$W/shallow" --suite-sha "$LATER"
 [ "$rc" = 2 ] && grep -q shallow "$W/err" && ok "a shallow suite clone is refused" || bad "shallow rc=$rc"
 
+echo "== the target must hold the folded tamper guard"
+run --ci-gate --suite "$S" --suite-sha "$OLD" --only o/oldname
+[ "$rc" = 2 ] && grep -q "before the tamper guard" "$W/err" && [ "$(writes)" = 0 ] && [ -z "$(row oldname)" ] \
+  && ok "a target older than the guard commit is refused" || bad "old target: rc=$rc $(row oldname)"
+run --fix-ci-gate --suite "$S" --suite-sha "$OLD" --only o/guarded
+[ "$rc" = 2 ] && [ "$(writes)" = 0 ] && ok "write mode refuses it too, before any write" || bad "old target fix: rc=$rc writes=$(writes)"
+APPLIER=$SHIPPED run --ci-gate --suite "$S" --suite-sha "$NEW" --only o/oldname
+[ "$rc" = 2 ] && grep -q 6544e30d275c "$W/err" && ok "the shipped applier demands 6544e30 itself" || bad "shipped constant: rc=$rc"
 echo "passed=$pass failed=$fail"; [ "$fail" -eq 0 ]
