@@ -1,7 +1,8 @@
 mcp_servers:
   boj-server:
-    # The agent setup supplies npx. Keep the bridge version explicit for reproducible installs.
-    command: npx
-    args: ["-y", "@hyperpolymath/boj-server@0.4.7"]
+    # The package's launcher is a Deno script, so Deno runs the pinned version
+    # directly (Bun cannot run it). The permissions match the launcher's own.
+    command: deno
+    args: ["run", "--allow-net", "--allow-env", "--allow-read", "npm:@hyperpolymath/boj-server@0.4.7"]
     env:
       BOJ_URL: http://localhost:7700
