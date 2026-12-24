@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: MPL-2.0
+= Concept: <name>
+:toc: macro
+
+toc::[]
+
+[NOTE]
+====
+BerryWiki page template. Copy this file, replace every `<...>` placeholder,
+delete this note. Address all four audiences; keep claims receipted.
+====
+
+What this concept is, in one paragraph a newcomer can follow.
+
+== For users
+
+<What a user needs to know or do.>
+
+== For platform maintainers
+
+<Operational facts: versions, pins, checks, failure modes.>
+
+== For developers
+
+Definition, examples, non-examples, where it sits on the type-family map (region and neighbours, not a rank).
+
+== For theorists
+
+<Definitions, assumptions, what is proven / tested / argued / open.
+Name the support for each claim; do not rank families.>
+
+== Evidence
+
+* <Link to code, proof, test, receipt or issue. Exit code alone is not evidence.>
+
+== See also
+
+* <Neighbouring pages and regions.>

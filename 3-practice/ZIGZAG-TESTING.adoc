@@ -4,7 +4,7 @@
 
 Zigzag Testing is an advanced testing methodology designed to perform
 aspect-oriented analysis and synthesis by charting a collection of
-meandering routes through a system’s design.
+meandering routes through a system's design.
 
 Unlike traditional linear integration testing (which verifies a single
 end-to-end happy path) or pure property-based testing (which verifies
@@ -20,9 +20,9 @@ recovery) interact correctly under chaotic, stateful traversal.
 Systems are composed of overlapping "`aspects`" (security, networking,
 DB logic, domain logic). Zigzag testing analyzes these aspects
 individually and synthesizes tests that verify their intersections. -
-*Analysis*: Decompose the system into orthogonal aspects. - *Synthesis*:
-Recombine these aspects into meandering operational routes that cross
-boundaries.
+*Analysis*: Decompose the system into orthogonal aspects. -
+*Synthesis*: Recombine these aspects into meandering operational routes
+that cross boundaries.
 
 ==== 2.2 Meandering Routes
 
@@ -53,7 +53,7 @@ valid.
 ==== 3.2 Elixir (Concurrency and Fault Tolerance)
 
 Elixir (running on the BEAM) is used as the execution engine for the
-meandering routes. - *PropEr / StreamData*: Use Elixir’s property-based
+meandering routes. - *PropEr / StreamData*: Use Elixir's property-based
 testing libraries to generate random walks through the state
 transitions. - *OTP Processes*: Spawn concurrent actors to simulate
 meandering routes in parallel, stress-testing aspects like race
@@ -66,3 +66,77 @@ crash GenServers (aspect failure) during a route to verify self-healing
 To achieve a Code Review Guidelines (CRG) Grade of *A* or *B*, core
 infrastructure and high-criticality services MUST implement Zigzag
 Testing for their critical paths.
+
+=== 5. Evidence: Mathesis-Informed Receipts
+
+A zigzag run is a claim, not merely an activity. Following the Mathesis
+receipt doctrine — status is derived from home-repository receipts and
+correspondence records, never assigned by assertion — every zigzag claim
+MUST carry a receipt sufficient for an independent reader to replay the
+run and derive its status. A passing CI job, a route count, or a
+self-assigned grade is not a receipt.
+
+==== 5.1 Receipt schema
+
+Each receipt MUST record, at minimum:
+
+. *Revisions*: exact system commit, model commit, harness commit, and
+  checker/tool versions (digest-pinned where a checker image is used).
+. *Aspect inventory*: aspects modelled, the invariant owned by each
+  aspect, and the owner of each invariant.
+. *Route generation*: generator identity and version, seed, route
+  length bounds, and the replay artefact (seed plus generator, or the
+  concrete route trace) needed to reproduce every route deterministically.
+. *Coverage*: aspect, transition and aspect-intersection coverage
+  achieved, stated against the declared inventory — not as a bare
+  percentage — with untested intersections listed explicitly.
+. *Fault injection*: each injection point, the failure induced, and the
+  recovery assertion checked afterwards.
+. *Negative controls*: at least one deliberately broken invariant per
+  aspect, shown to be caught by the harness. A harness that cannot fail
+  proves nothing.
+. *Correspondence*: evidence that the Idris2 model and the executing
+  system agree — shared fixtures, generated sequences consumed by the
+  executor, or trace conformance — and the known gaps in that agreement.
+. *Observation boundary*: what telemetry, logs and receipts may reveal,
+  stated in Observational Null Disclosure (OND) terms where secrets are
+  in scope: the observable trace must not disclose more than the declared
+  observation model permits, and residue channels MUST be named.
+. *Unknowns*: untested aspects, unmodelled transitions, flaky or
+  non-deterministic routes, and any invariant asserted only by sampling.
+
+==== 5.2 Seed replay and determinism
+
+Random walks MUST be seed-reproducible. A failure that cannot be
+replayed from its receipt is recorded as an unknown, not silently
+retried until green. Shrunk counterexamples SHOULD be committed as
+regression fixtures with their originating seed.
+
+==== 5.3 Derived grade
+
+Any grade or status claimed from zigzag evidence MUST be derived from
+the receipt by the catalogue that owns the grade (for proof claims, the
+Proof Witness Grades in PROOF-POLICY, catalogued by Mathesis from
+home-repository receipts). The tested repository MUST NOT self-assign
+the grade. Where evidence is partial, the derived status MUST say so:
+partial coverage with named unknowns is an honest result; an unqualified
+pass is not.
+
+==== 5.4 Scope note
+
+This section governs evidence for zigzag claims. It does not make
+Mathesis the owner of test policy (standards owns this document), nor
+does a zigzag receipt prove theorem truth, protocol conformance, or
+production readiness beyond the routes, aspects and invariants it names.
+
+=== 6. Executable and proof home
+
+This document remains the normative policy. The executable/proof home is
+https://github.com/hyperpolymath/zigzag-testing[hyperpolymath/zigzag-testing]:
+the paper, the Agda proof scaffold (checked `--safe --without-K` and full
+Cubical, no postulates), the Idris 2 port, the receipt schema and worked
+examples live there, so the methodology is maintained as running evidence
+rather than only as policy text. Proof claims are registered in the
+Mathesis integrated maths registry / proof atlas
+(`hyperpolymath/mathesis`, claims `ZZ-1` to `ZZ-4`); grades are derived
+there from home-repository receipts, never self-assigned (§5.3).

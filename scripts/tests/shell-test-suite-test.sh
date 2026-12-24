@@ -8,8 +8,16 @@
 # would be green by construction. Each fixture tree below is built in a scratch
 # directory, so this test never re-enters the real suite.
 set -euo pipefail
-SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/run-shell-test-suite.sh"
+REAL="$(cd "$(dirname "$0")/.." && pwd)/run-shell-test-suite.sh"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+# The fixture trees below hold no dedicated test, so run a copy of the runner
+# with DEDICATED_TESTS empty; that list is proved by
+# run-shell-test-suite-dedicated-test.sh.
+SCRIPT="$WORK/runner.sh"
+awk '/^# BEGIN DEDICATED_TESTS$/ { print "DEDICATED_TESTS=()"; skip = 1; next }
+     /^# END DEDICATED_TESTS$/ { skip = 0; next }
+     !skip' "$REAL" > "$SCRIPT"
+grep -qx 'DEDICATED_TESTS=()' "$SCRIPT" || { echo "FATAL: could not empty DEDICATED_TESTS in the runner copy" >&2; exit 1; }
 
 pass=0; fail=0
 expect() { # expect <wanted-exit> <label>   (runs the suite with cwd = $WORK/t)

@@ -20,7 +20,8 @@
 # of its birth path. Inside that literal, version 5 or 8 with variant 10 is accepted in
 # both modes, exactly as deed.abnf's uuid-hex allows; the body must be lower
 # case, as the grammar requires. In an identity field (CHORA-SPEC 7.1: the
-# deed's own id :repo-uuid, :estate-uuid, :forge-uuid and the clause field
+# deed's own id :repo-uuid, its former id :previous-uuid (U1b), :estate-uuid,
+# :forge-uuid and the clause field
 # :uuid, and the references :beholding-chora, :of-chora and the clause fields
 # :estate, :base, :forge and :repo) only version 8 is accepted, in both modes
 # (owner ruling, 2026-11-13; A1 V8, T30). A #u5"…" literal in an identity field
@@ -161,10 +162,10 @@ TYPED_RE='#uuid"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"'
 # Anything that looks like the literal: any case in the body, optional space.
 APPARENT_RE='#uuid[[:space:]]*"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}"'
 # A #uuid literal written as the value of an identity field (CHORA-SPEC 7.1).
-IDENT_RE='(:repo-uuid|:estate-uuid|:forge-uuid|:beholding-chora|:of-chora|:uuid|:estate|:base|:forge|:repo)[[:space:]]+#uuid"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"'
+IDENT_RE='(:repo-uuid|:previous-uuid|:estate-uuid|:forge-uuid|:beholding-chora|:of-chora|:uuid|:estate|:base|:forge|:repo)[[:space:]]+#uuid"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"'
 # A #u5"…" literal written as the value of an identity field (owner ruling Q2,
 # 2026-11-14). It is checked in every file, not only those holding a bare UUID.
-U5_IDENT_RE='(:repo-uuid|:estate-uuid|:forge-uuid|:beholding-chora|:of-chora|:uuid|:estate|:base|:forge|:repo)[[:space:]]+#u5"[^"]*"'
+U5_IDENT_RE='(:repo-uuid|:previous-uuid|:estate-uuid|:forge-uuid|:beholding-chora|:of-chora|:uuid|:estate|:base|:forge|:repo)[[:space:]]+#u5"[^"]*"'
 
 # Exit 0 when a version:variant pair is legal inside #uuid"…" (deed.abnf
 # uuid-hex: version 5 or 8, variant 10). The mode does not change this.

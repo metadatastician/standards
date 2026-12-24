@@ -75,11 +75,8 @@ failures=0
 fail() { failures=$((failures + 1)); echo "FAIL $*"; }
 ok() { echo "ok   $*"; }
 
-# 1. The reader.  It grades with the checker-image list the generator used:
-# RECEIPT_CHECKER_IMAGES when set (tests), else the canonical one (§8.2).
-ci_args=()
-[ -z "${RECEIPT_CHECKER_IMAGES:-}" ] || ci_args=(--checker-images "$RECEIPT_CHECKER_IMAGES")
-if ! json=$(bun "$READER" --proof-receipt-json "$receipt" "${ci_args[@]}" 2>&1); then
+# 1. The reader.  It grades with the checker-image list beside it (§8.2).
+if ! json=$(bun "$READER" --proof-receipt-json "$receipt" 2>&1); then
   fail "reader: $json"
   exit 1
 fi

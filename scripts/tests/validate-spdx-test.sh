@@ -135,5 +135,27 @@ ck       "SPACE IN PATH: mixed list, one headerless, must FAIL"  1   "$(printf '
 ck_scan  "SPACE IN PATH: full-scan mode must see into a space dir" 1 "_RSR _SET"
 
 
+negative=1-formats/k9/tools/fixtures/invalid/L0-K9-E004-no-spdx.k9.ncl
+mkdir -p "$T/$(dirname "$negative")" "$T/copy/$(dirname "$negative")"
+printf '{}\n' > "$T/$negative"
+cp "$T/$negative" "$T/copy/$negative"
+ck "registered negative control in staged mode" 0 "$negative"
+ck_scan "registered negative control with leading dot" 0 "./$negative"
+ck_scan "registered negative control with absolute path" 0 "$T/$negative"
+ck_scan "same filename outside the registered directory is checked" 1 "copy/$negative"
+ck_scan "missing scan root reports an inspection error" 2 "does-not-exist"
+mkdir -p "$T/newline"
+printf 'echo headerless\n' > "$T/newline/"$'one\ntwo.sh'
+ck_scan "embedded newline stays part of the checked path" 1 "newline"
+
+# A valid header precedes a line larger than the pipe buffer.
+{
+  printf '# SPDX-License-Identifier: MPL-2.0\n'
+  head -c 1048576 /dev/zero | tr '\0' x
+  printf '\n'
+} > "$T/long-line.sh"
+ck "early header before a long line" 0 "long-line.sh"
+ck_scan "full scan of early header before a long line" 0 "long-line.sh"
+
 printf '\n%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1

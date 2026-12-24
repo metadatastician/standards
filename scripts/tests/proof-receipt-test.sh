@@ -122,9 +122,9 @@ FAIL_HOOK=1 expect "--trusted-base stops on a failing hook" 1 "the hook receipt_
 # without --image derives PWG-2ii, and a malformed image is refused.
 # It counts only when the checker-image list names it, with the checker the
 # row records, for the leg's prover, digest included (rulings 2026-11-18,
-# 2026-11-30).  These tests grade in a copy of the standards files whose list
-# names IMG and each row's checker ("$p 1") for all three provers, unless a test
-# says otherwise.
+# 2026-11-30).  The graders read only the list beside the reader, so these
+# tests grade in a copy of the standards files whose list names IMG and each
+# row's checker ("$p 1") for all three provers, unless a test says otherwise.
 IMG="ghcr.io/hyperpolymath/prover-images/checker@sha256:$(printf 'a%.0s' $(seq 64))"
 RUN_IMG="$IMG"   # kept: IMG is reused below for an echo image
 checker_list() { # out prover=image[=checker]...  (checker defaults to "prover 1")
@@ -187,6 +187,18 @@ STD_DIR="$WORK/std-digest" expect "the same image name with another digest does 
 # than the row records, as when a checker is installed at run time inside it.
 make_std "$WORK/std-checker" "agda=$IMG" "rocq=$IMG" "lean=$IMG=lean 2"
 STD_DIR="$WORK/std-checker" expect "a listed image running another checker than the list names does not count" 0 "T-1  PWG-2ii" --emit-run "$WORK/rows" --out "$WORK/checker_praxis.deed"
+# Planted control (Codex P1-b): no variable selects another list.  A caller
+# that names its own list in RECEIPT_CHECKER_IMAGES still grades with the list
+# beside the reader, here the canonical one.
+STD_DIR="$ROOT" RECEIPT_CHECKER_IMAGES="$WORK/std-all/3-practice/proof-checker-images.json" expect "a variable naming another list is ignored" 0 "T-1  PWG-2ii" --emit-run "$WORK/rows" --out "$WORK/override_praxis.deed"
+# The same for the home gate: the receipt that claims PWG-1 under that list is
+# refused by the canonical gate even when the variable names the list.
+out=$(RECEIPT_CHECKER_IMAGES="$WORK/std-all/3-practice/proof-checker-images.json" bash "$ROOT/scripts/check-proof-receipt.sh" --branch refs/heads/main --import "o/sibling=$SIB" "$WORK/emitted_praxis.deed" "$R" 2>&1); rc=$?
+if [ "$rc" = 1 ] && grep -q '^FAIL reader: .*PWG-1' <<<"$out"; then
+  ok "the gate ignores a variable naming another list"
+else
+  bad "the gate ignores a variable naming another list (exit $rc)"; printf '%s\n' "$out" | sed 's/^/        /' | head -8
+fi
 make_std "$WORK/std-nolist" "agda=$IMG"; rm "$WORK/std-nolist/3-practice/proof-checker-images.json"
 STD_DIR="$WORK/std-nolist" expect "without the list no image counts, and grading still runs" 0 "T-1  PWG-2ii" --emit-run "$WORK/rows" --out "$WORK/nolist_praxis.deed"
 BASE_IMG="ubuntu:24.04@sha256:$(printf 'a%.0s' $(seq 64))"

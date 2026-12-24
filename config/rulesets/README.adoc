@@ -16,7 +16,14 @@ mislead every future reader. The floor is `deletion` + `non_fast_forward` with
 single-rule rulesets on `~DEFAULT_BRANCH`: the enforcement half of
 link:../../docs/SIGNING-POLICY.adoc[SIGNING-POLICY] (D215–D218).
 
-== The floor IS applied by a committed script; the richer tiers still are not
+== Aspect rulesets
+
+`aspects/` holds one ruleset per concern (`Aspect-<Scope>-<Concern>`), each
+disabled and with no bypass, added beside the tiers above and never replacing
+them. `tools/estate` reports what each would block and adds the missing ones.
+See `aspects/README.adoc`.
+
+== The floor IS applied by a committed script; of the richer tiers, only `base.json` is
 
 `scripts/apply-tag-ruleset-canon.sh` converges *only* the tag ruleset, and its own header
 records the consequence: after the 2026-09-11 deployment wave the branch-side remediation was
@@ -30,6 +37,32 @@ reminder that a template fix without an applier is a half fix.
 `scripts/apply-branch-gates.sh` (required-status-check gates) and
 `scripts/apply-protection-floor.sh` (the base floor) close the gap for their own scopes.
 Both default to **report-only**; writes need `--apply`, never the inverse.
+
+`scripts/apply-base-ruleset.sh` is the per-repository applier for `base.json`. It
+follows owner ruling O8 (2026-12-15) as `docs/settings/BASELINE-REVIEW.adoc` §4.1 states
+it, reading `linear_history_ready` from the class map (`scripts/sync-class-properties.sh
+--emit-map`) or the live custom property:
+
+* `true`: `Base` keeps `required_linear_history` and allows `squash` only.
+* `false`: `Base` drops `required_linear_history` and adds `merge` (D216). Rulesets
+  aggregate, so a linear-history rule left in `Base` would undo the exclusion in the
+  standalone `Require-Linear-History`. Any other ruleset that still keeps the rule in force
+  is reported, not written.
+* unknown, or the map and the property disagree: `HOLD`, with nothing written.
+
+An update PUTs the live ruleset minus the removals. The bypass list, conditions, required
+contexts and every other rule go back verbatim, and an exactness guard refuses any other
+change. A canon rule missing from the live `Base` is reported as `canon-gap` and not added.
+A repository with no `Base` is not created: the canon carries bypass actors and O-10 is
+pending, so a create is refused (`HOLD-BYPASS`) unless `--allow-canon-bypass` is passed.
+Even with that flag, only `sole-mpl` and `palimpsest` repositories qualify, because the canon
+carries `required_signatures`. The applier never touches 007, forks, third-party,
+out-of-scope or report-only (`shared-joshua`) repositories, and it never deletes a ruleset.
+It is report-only by default. With `--apply` it backs up the live ruleset, re-reads it,
+sends a `?dry-run=true` call, writes, and reads the result back. The repository endpoint's
+handling of `dry-run` has not been measured, so after a dry-run POST the applier re-lists
+the rulesets and verifies any `Base` that now exists instead of POSTing a second one.
+Tests: `tests/test_apply_base_ruleset.sh`.
 
 === Reading a floor requires `bypass_actors`, not just the rule list
 
@@ -106,7 +139,41 @@ Measured 2026-09-20 with the estate's fine-grained PAT:
   `PUT /orgs/ORG/rulesets/ID?dry-run=true` validates and writes nothing, and the same body
   without `dry-run` applies. Repo-level `PUT .../rulesets/ID` stayed 403 for that same token,
   so org rulesets are writable and per-repository ones are not — the two need different grants.
+
+| `?dry-run=true` on `POST .../rulesets` and `PUT .../rulesets/ID` (repository)
+| **Unmeasured.** GitHub's published REST description (`github/rest-api-description`, read
+  2026-12-23) declares no `dry-run` parameter on any ruleset endpoint, org or repository, so
+  the org behaviour above is observed rather than documented. An attempt on 2026-12-23 from an
+  agent session was refused by that session's GitHub proxy (403, "Write access to this GitHub
+  API path is not permitted through this proxy") before GitHub evaluated it. Nothing was created.
+  Measure it with `scripts/probe-ruleset-dry-run.sh` (below) and replace this row with the result.
 |===
+
+=== Measuring repository dry-run: `scripts/probe-ruleset-dry-run.sh`
+
+The probe is report-only unless you pass `--run`. It needs a token that can write the
+repository's rulesets. It creates one ruleset named `Probe-DryRun` that is disabled, has no
+bypass actors, and targets only `refs/heads/probe-dryrun-nonexistent`, a branch it first
+checks does not exist. Even if every call wrote, nothing would be enforced on a real branch.
+The probe makes these calls:
+
+. a dry-run POST, then a re-list, to see whether it created the ruleset;
+. a real POST, only if the dry-run created nothing;
+. a dry-run PUT that adds a rule, then a read of the rules and of `.../rulesets/ID/history`;
+. a dry-run PUT with an invalid rule type, to see whether dry-run at least validates;
+. a DELETE of the probe, only after re-checking that it still has the inert shape.
+
+An EXIT trap removes the probe if a step fails part-way. The probe refuses to run if a
+`Probe-DryRun` ruleset already exists. `--cleanup` deletes a leftover probe only if it still
+has the inert shape. A write refused before GitHub sees it is reported as `BLOCKED` with an
+`UNMEASURED` verdict, never as a result. Tests: `tests/test_probe_ruleset_dry_run.sh`.
+
+Run it, for example on `metadatastician/standards`, with:
+
+[source,bash]
+----
+scripts/probe-ruleset-dry-run.sh --repo metadatastician/standards --run
+----
 
 == Update the matrix by testing it, not by trusting it
 

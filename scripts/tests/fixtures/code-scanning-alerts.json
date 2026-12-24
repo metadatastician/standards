@@ -84,13 +84,13 @@
       "number": 301,
       "state": "dismissed",
       "rule": { "id": "TokenPermissionsID", "severity": "high" },
-      "most_recent_instance": { "location": { "path": ".github/workflows/hypatia-scan.yml", "start_line": 26 } }
+      "most_recent_instance": { "location": { "path": ".github/workflows/debt-measure.yml", "start_line": 43 } }
     },
     {
       "number": 302,
       "state": "fixed",
       "rule": { "id": "TokenPermissionsID", "severity": "high" },
-      "most_recent_instance": { "location": { "path": ".github/workflows/codeql.yml", "start_line": 40 } }
+      "most_recent_instance": { "location": { "path": ".github/workflows/propagate-hooks.yml", "start_line": 193 } }
     }
   ]
 }

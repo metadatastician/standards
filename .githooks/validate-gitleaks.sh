@@ -27,7 +27,7 @@ cd "$REPO_ROOT"
 
 # Print the denominator. A scan whose input size is never shown cannot be
 # told apart from a scan of nothing.
-STAGED_COUNT="$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null | grep -c . || true)"
+STAGED_COUNT="$(git diff --cached --name-only -z --diff-filter=ACMRT | LC_ALL=C tr -cd '\000' | wc -c)"
 echo "[gitleaks] staged files in scope: ${STAGED_COUNT}"
 
 if [ "${STAGED_COUNT}" -eq 0 ]; then

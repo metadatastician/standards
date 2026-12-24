@@ -109,8 +109,8 @@ multi-paragraph context. Include:
 - Prover per obligation follows 3-practice/PROOF-POLICY.adoc: Creusot with
   Pearlite contracts and Verus by default on Rust (§1.2; name all three in plans,
   record each verifier's scope and any pending or inapplicable work),
-  SPARK on Ada, Idris2 for APIs/ABIs, Agda for theory (rechecked in Rocq
-  and Lean); ECHIDNA orchestrates where dispatch is needed
+  SPARK on Ada, `patsopt` on ATS2 (§1.3), Idris2 for APIs/ABIs, Agda
+  for theory (rechecked in Rocq and Lean); ECHIDNA orchestrates where dispatch is needed
 - When proven Idris2 code conflicts with Ephapax linear types, Idris2 wins
 - "Rust" means Rust, using Creusot/Pearlite and Verus; SPARK belongs to Ada code
 - No JSON emit — A2ML (data) or Nickel (schemas)

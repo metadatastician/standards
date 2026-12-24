@@ -1,0 +1,95 @@
+; SPDX-FileCopyrightText: © 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
+; SPDX-License-Identifier: MPL-2.0
+; SPDX-License-Identifier: CC-BY-SA-4.0
+;
+; DEED profile: the fields of a praxis-deed (<repo>_praxis.deed), v1.0.0 — DRAFT
+; Prose: 3-practice/provisioning/PROVISIONING-STANDARD.adoc ("this repo's facts: archetype,
+; languages, verb overrides, system deps, ports, config"). Template of record:
+; .machine_readable/descriptiles/provisioning_praxis.deed in rsr-template-repo.
+;
+; A PROFILE, not a new grammar. Every member below is also a `field` or `clause` of
+; deed.abnf, so a praxis deed passes deed_lint unchanged; this profile narrows what a
+; praxis-deed MAY carry. Rules borrowed unchanged from deed.abnf: string, symbol, keyword,
+; token-sep, DQUOTE, ALPHA, DIGIT, str-char, escape. Requires RFC 7405 (%s"...").
+;
+; Where it applies: the form headed `praxis-deed` in a file named *_praxis.deed.
+;
+; Declarations (:archetype, the workspaces clause) are read through canon's parser, never
+; grep: `deed_lint.js --ast-json` on the praxis deed (comments are separators; a field or clause
+; may span lines). The engine's informational reads (verb overrides) are still line-based, so
+; a SEMANTIC constraint a validator enforces and ABNF cannot say: a string value contains no
+; double quote (put quoting in a script).
+
+praxis-form     = "(" %s"praxis-deed" 1*(token-sep praxis-member) [token-sep] ")"
+                ; SEMANTIC: :schema-version exactly once (deed.abnf `form`);
+                ; every other member at most once.
+praxis-member   = schema-version-field / canonical-name-field / praxis-repo-field
+                / archetype-field / languages-field / verb-field
+                / config-field / ports-field / system-deps-field
+                / ai-say-it-field / opsm-note-field / workspaces-clause / tooling-clause
+
+schema-version-field  = %s":schema-version" token-sep string
+canonical-name-field  = %s":canonical-name" token-sep string
+praxis-repo-field   = %s":repo" token-sep string
+                ; "<owner>/<name>", as the forge names the repository.
+
+archetype-field = %s":archetype" token-sep DQUOTE [ archetype-name ] DQUOTE
+archetype-name  = %s"app" / %s"library" / %s"tool" / %s"theory" / %s"docs"
+                ; The empty string means "not declared": the engine then INFERS
+                ; library or docs from the detected languages, and an inference is never a
+                ; declaration. SEMANTIC: only the literal "docs" is a declaration that the
+                ; repository holds no code; a policy that exempts N/A verbs reads exactly
+                ; that, raw. Mint-time archetype overlays (e.g. julia-library, rust-cli)
+                ; are NOT values of this field; they name overlays, recorded elsewhere.
+
+languages-field = %s":languages" token-sep string
+                ; Informational; the engine detects languages itself.
+
+verb-field      = verb-key token-sep string
+verb-key        = %s":build" / %s":test" / %s":bench" / %s":lint" / %s":fmt"
+                / %s":fmt-check" / %s":run" / %s":deps"
+                ; A non-empty string REPLACES the per-language default command; "" means
+                ; "use the default".
+
+config-field      = %s":config" token-sep string
+ports-field       = %s":ports" token-sep string
+system-deps-field = %s":system-deps" token-sep string
+ai-say-it-field   = %s":ai-say-it" token-sep string
+opsm-note-field   = %s":opsm-note" token-sep string
+
+workspaces-clause = "(" %s"workspaces" *(token-sep workspace-clause) [token-sep] ")"
+                ; Parts of the repository that are something other than the root declares:
+                ; a Rust crate under a documentation repo, say. At most one clause.
+workspace-clause  = "(" %s"workspace" token-sep path-field token-sep ws-archetype-field ")"
+path-field        = %s":path" token-sep DQUOTE ws-path DQUOTE
+ws-archetype-field = %s":archetype" token-sep DQUOTE archetype-name DQUOTE
+                ; Non-empty: a workspace must say what it is.
+ws-path           = ws-seg *( "/" ws-seg )
+ws-seg            = 1*( ALPHA / DIGIT / "." / "_" / "-" )
+                ; SEMANTIC (validator-enforced): relative, inside the repository (no leading
+                ; "/", no ".." segment), and the directory exists. A "docs" workspace holds
+                ; no code; a non-docs workspace holds some, or the declaration is stale.
+                ; The :archetype inside a workspace is NOT the root's: a reader of the root
+                ; field MUST NOT pick it up.
+
+tooling-clause  = "(" %s"tooling" *(token-sep tooling-set) [token-sep] ")"
+                ; Scripts the repository carries to build, test and check ITSELF: declared, not
+                ; exempted. A repository claiming it holds no product code (:archetype "docs") is
+                ; judged on everything except the files a tooling set matches and the declared
+                ; workspaces. At most one clause. SEMANTIC (validator- and policy-enforced): every
+                ; set's checker runs on every matched file and a failure fails the repository's
+                ; quality gate; a path matching no file is stale and fails; a matched file whose
+                ; extension does not fit the set's :check fails.
+tooling-set     = "(" %s"set" token-sep paths-field token-sep check-field ")"
+paths-field     = %s":paths" token-sep "(" [token-sep] glob *(token-sep glob) [token-sep] ")"
+glob            = DQUOTE glob-seg *( "/" glob-seg ) DQUOTE
+glob-seg        = 1*( ALPHA / DIGIT / "." / "_" / "-" / "*" / "?" / "[" / "]" / "!" )
+                ; Repository-relative, SHELL semantics (shared with plasma's rule): "*", "?" and
+                ; "[...]" never cross "/" and do not match a leading dot; a "**" path component
+                ; matches zero or more directories. SEMANTIC: no leading "/", no ".." segment,
+                ; no empty path; :paths is a non-empty list; (tooling ...) appears at most once.
+check-field     = %s":check" token-sep DQUOTE check-kind DQUOTE
+check-kind      = %s"shell" / %s"js"
+                ; A CLOSED enum, nothing else is accepted (an unknown value is a shape error).
+                ; shell: bash -n and shellcheck on every matched *.sh.
+                ; js:    a bun syntax check on every matched *.js, *.mjs, *.cjs.

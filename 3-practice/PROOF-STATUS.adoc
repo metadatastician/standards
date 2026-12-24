@@ -568,3 +568,12 @@ or its code was deleted.
 | `1-formats/a2ml/agentic/ffi/rsr-adapter.ads`, `rsr-adapter.adb`: its header said it "uses SPARK subset for memory safety guarantees"
 | Deleted on 2026-11-16 by owner decision. The claim was never established: neither file had `SPARK_Mode` or a contract, and no `gnatprove` run was recorded. Checked that day with gnatprove (FSF 16.1), five of its six functions are illegal SPARK, because they read the terminal or write files. Nothing built or called the package, and it sat in the retired A2ML tree.
 |===
+
+== Plans held here that are not this repository's obligations
+
+link:../docs/audits/database-proof-plan-2026-12-07/README.adoc[`docs/audits/database-proof-plan-2026-12-07/`]
+(2026-12-07) is a plan for the proofs of four database and query-language
+pairs in other repositories. It adds no row to the ledger above and changes
+no count in the census. Its Agda experiment files are trial evidence, not
+receipts: they were checked with a prover installed outside Guix, and no
+`deviation` record or checker image exists for them.

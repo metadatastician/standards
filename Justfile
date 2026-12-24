@@ -302,7 +302,16 @@ crg-badge:
 deed-fmt *ARGS:
     scripts/affinescript-tool-lane.sh --run {{ARGS}}
 
-# The CI tool lane, locally: build deed_fmt + its tests, run the tests under bun,
-# run the golden check. Same script the `AffineScript Verify` job of affinescript-verify.yml runs.
+# The CI tool lane, locally: build deed_fmt and k9_replay + their tests, run the
+# tests under bun, run the golden checks. Same script the `AffineScript Verify`
+# job of affinescript-verify.yml runs. k9_replay's golden needs
+# K9_REPLAY_TEMPLATE=/path/to/a/clone/of/rsr-template-repo.
 deed-fmt-check:
     scripts/affinescript-tool-lane.sh
+
+# K9 replay of rsr-template-repo #247 (AffineScript, 1-formats/k9/tools/k9_replay.affine;
+# WO-10 of MIGRATION-1058). Builds it to out/k9_replay/ and runs it; a dry run unless --write:
+#   just k9-replay --template ../rsr-template-repo --repo ../some-repo [--write]
+# See 1-formats/k9/tools/README-k9-replay.adoc.
+k9-replay *ARGS:
+    scripts/affinescript-tool-lane.sh --run-k9 {{ARGS}}

@@ -1,12 +1,5 @@
-# This workflow is managed by gh actions-lock.
 # SPDX-License-Identifier: MPL-2.0
-# This workflow is managed by gh actions-lock.
-#
-# OPTIONAL: BoJ Server Build Trigger
-# This workflow notifies a BoJ Server instance when code is pushed.
-# It is a no-op if BOJ_SERVER_URL is not set or the server is unreachable.
-# To enable: set BOJ_SERVER_URL as a repository secret or variable.
-# To disable: delete this file or leave BOJ_SERVER_URL unset.
+# Set BOJ_SERVER_URL as a repository secret or variable to enable notification.
 name: BoJ Server Build Trigger
 
 on:
@@ -14,52 +7,38 @@ on:
     branches: [main, master]
   workflow_dispatch:
 
-# Estate guardrail: cancel superseded runs so re-pushes / rebased PR
-# updates do not pile up queued runs against the shared account-wide
-# Actions concurrency pool. Applied only to read-only check workflows
-# (no publish/mutation), so cancelling a superseded run is always safe.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-permissions:
-  actions: read
-  contents: read
+permissions: {}
 
 jobs:
   trigger-boj:
     name: Trigger BoJ server
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # No job-level gate: the `secrets` context is not available in `if:`
-    # (referencing it is an "Unrecognized named-value: 'secrets'" startup
-    # failure). The Trigger step below already self-gates — it exits 0 when
-    # BOJ_URL (secret-or-var) is empty — so the whole job is a cheap no-op
-    # when unconfigured.
+    env:
+      BOJ_URL: ${{ secrets.BOJ_SERVER_URL || vars.BOJ_SERVER_URL }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
       - name: Trigger BoJ Server (Casket/ssg-mcp)
+        if: env.BOJ_URL != ''
         env:
-          BOJ_URL: ${{ secrets.BOJ_SERVER_URL || vars.BOJ_SERVER_URL }}
           REPO_NAME: ${{ github.repository }}
           BRANCH_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-
-          if [ -z "$BOJ_URL" ]; then
-            echo "BOJ_SERVER_URL not configured - skipping"
-            exit 0
-          fi
-
           payload="$(jq -cn \
             --arg repo "$REPO_NAME" \
             --arg branch "$BRANCH_NAME" \
             --arg engine "casket" \
             '{repo:$repo, branch:$branch, engine:$engine}')"
 
-          curl -sf -X POST "${BOJ_URL}/cartridges/ssg-mcp/invoke" \
-            -H "Content-Type: application/json" \
-            --data "$payload" \
-            || echo "BoJ server unreachable - skipping (non-fatal)"
+          status=$(curl --disable --proto '=https' --silent --show-error \
+            --connect-timeout 10 --max-time 30 --output /dev/null \
+            --write-out '%{http_code}' --header 'Content-Type: application/json' \
+            --data "$payload" -- "${BOJ_URL%/}/cartridges/ssg-mcp/invoke")
+          if [[ $status != 2[0-9][0-9] ]]; then
+            echo "::error::BoJ build notification returned HTTP $status"
+            exit 1
+          fi

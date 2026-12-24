@@ -42,17 +42,17 @@ jobs:
       # from a dated snapshot.debian.org archive, so the same inputs give the same
       # packages. Built here, while the network is up, and tagged locally. Apt
       # verifies the snapshot's signed Release file against Debian's archive
-      # keyring, so plain http is fine (the image has no CA bundle yet). No
+      # keyring. Mount the runner's public CA bundle for the first HTTPS fetch. No
       # repository code runs in this step; the hook container has outbound network but no credential.
       - name: Build the hook image (pinned base, snapshot.debian.org packages)
         run: |
           set -euo pipefail
-          docker build --tag post-pin-bump-hook:local - <<'DOCKERFILE'
+          docker build --secret id=bootstrap-ca,src=/etc/ssl/certs/ca-certificates.crt --tag post-pin-bump-hook:local - <<'DOCKERFILE'
           FROM public.ecr.aws/docker/library/debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
-          RUN set -eux; \
-              printf 'Types: deb\nURIs: http://snapshot.debian.org/archive/debian/20261101T000000Z/\nSuites: bookworm\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n' > /etc/apt/sources.list.d/debian.sources; \
-              apt-get -o Acquire::Check-Valid-Until=false update; \
-              apt-get install -y --no-install-recommends jq git ca-certificates; \
+          RUN --mount=type=secret,id=bootstrap-ca,target=/tmp/bootstrap-ca.pem,mode=0444,required=true set -eux; \
+              printf 'Types: deb\nURIs: https://snapshot.debian.org/archive/debian/20261124T000000Z/\nSuites: bookworm\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n\nTypes: deb\nURIs: https://snapshot.debian.org/archive/debian-security/20261124T000000Z/\nSuites: bookworm-security\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n' > /etc/apt/sources.list.d/debian.sources; \
+              apt-get -o Acquire::https::CaInfo=/tmp/bootstrap-ca.pem -o Acquire::Check-Valid-Until=false update; \
+              apt-get -o Acquire::https::CaInfo=/tmp/bootstrap-ca.pem install -y --no-install-recommends jq git ca-certificates; \
               rm -rf /var/lib/apt/lists/*; \
               dpkg-query -W jq git ca-certificates
           RUN set -eux; for t in bash git jq awk sha256sum cmp grep find tar timeout sed; do command -v "$t" >/dev/null || { echo "hook image lacks $t" >&2; exit 1; }; done

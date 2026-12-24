@@ -95,9 +95,13 @@ anywhere outside Perimeter 1
 
 `9-archive/` is frozen in every perimeter.
 
-Today the owner is code owner of every path (`.github/CODEOWNERS`), so the
-owner reviews every change. The perimeters set how much review and evidence a
-change needs, and become separate reviewer sets as maintainers are added.
+The owner is code owner of a short list of paths only: `STANDING-RULES.adoc`,
+the K9 worker reach contract (`/coordination.k9`,
+`/.machine_readable/svc/k9/reach/`, `/2-protocols/k9-coordination/spec/abnf/`)
+and `.github/CODEOWNERS` itself. The organisation ruleset requires code-owner
+review, so a change to one of those paths needs the owner's review. Every other
+path gets the review its perimeter names in the table above. The perimeters
+become separate reviewer sets as maintainers are added.
 
 Moving between perimeters follows these criteria:
 
@@ -190,3 +194,5 @@ Code, configuration and scripts are MPL-2.0. Prose documentation is
 CC-BY-SA-4.0 (`3-practice/LICENCE-POLICY.adoc`). A new file carries the
 matching SPDX header from its first commit. Never change the licence or SPDX
 header of an existing file: licence changes are the owner's alone.
+
+See the link:release-governance/RECORDS.adoc[release governance forms and registers] for contribution coverage, reviewer appointments and operational succession.

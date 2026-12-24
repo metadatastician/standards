@@ -66,13 +66,40 @@ request, so "spine first" needs a pending state. It is `:proposed-by`.
 . If *P* is closed unmerged, or amended after *Q* merged, the spine pins a canon
   that was never released and its `Canon lockstep` fails until it re-pins.
 
+== Consuming a published release
+
+A release-only consumer selects `canon-v<version>` in
+`metadatastician/standards` and pins the SHA-256 of the published
+`canon.lock` bytes. The tag peels to the reviewed publication on
+`main`. In that lock, `[canon].commit` identifies the earlier source
+revision containing the same normative artefacts. The two commits have
+different roles because the publication cannot contain its own commit ID.
+
+`[canon].tag_target` names what the release tag points at, explicitly and
+once: either a 40-hex commit on main (which must descend from `[canon].commit`)
+or the word `publication`, the first main commit from which the lock is stable
+under its tag. A lock cannot contain its own publication commit's ID, so a hex
+value can only name a commit that precedes the lock edit. A stable lock with
+the field missing, repeated or malformed is refused by the lockstep gate and by
+`scripts/release-canon-tag.sh`, which fail closed.
+
+Before publishing a stable lock, verify the adopted deed at
+`[canon].spine_commit` on the spine's main history and its successful
+Dogfood Gate push run. After the release PR merges and its checks pass,
+publish the protected version tag at that merge. The tag workflow runs only
+after Gate A completes, and `scripts/release-canon-tag.sh` refuses to tag a
+commit unless the newest Gate A run on main at that commit passed, so a red,
+pending or missing gate leaves the release untagged. Consumers can then adopt
+the version and both artefact digests. A missing tag or a draft lock leaves
+the release unavailable.
+
 == Example
 
 [source,lisp]
 ----
 (canon
-  :version "2.1.5"
+  :version "2.2.0"
   :criteria-sha256 "6a5aa8857bd0d0d58ef48827938ca17c251b6b854dacf59d306388d61694d82a"
-  :gates-sha256 "5c510bba025be718deebb12d0333bfe7db2da43c66578b728b1a334df65290b1"
+  :gates-sha256 "96caff54084c3b2de640f39946a2544970f2e45c437659df071d44752129daf8"
   :lockstep-since "2026-09-17")
 ----

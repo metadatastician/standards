@@ -91,6 +91,7 @@
     "SonarSource/sonarcloud-github-action@*",
     "SonarSource/sonarqube-scan-action@*",
     "step-security/harden-runner@*",
+    "stuff-of-awe/.github/.github/actions/catalogue-content@77f151763ff9addffbe4609acfdcecc6bb717221",
     "Swatinem/rust-cache@*",
     "swatinem/rust-cache@*",
     "taiki-e/install-action@*",

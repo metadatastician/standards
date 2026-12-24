@@ -1,6 +1,7 @@
 mcp_servers:
   boj-server:
+    # The agent setup supplies npx. Keep the bridge version explicit for reproducible installs.
     command: npx
-    args: ["-y", "@hyperpolymath/boj-server@latest"]
+    args: ["-y", "@hyperpolymath/boj-server@0.4.7"]
     env:
       BOJ_URL: http://localhost:7700

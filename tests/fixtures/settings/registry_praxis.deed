@@ -1,0 +1,48 @@
+;; SPDX-License-Identifier: MPL-2.0
+(praxis-deed
+  :schema-version  "1.0.0"
+  :canonical-name  "chora-registry-seed"
+  :beholding-chora #uuid"0889b37b-defb-831f-973c-e119500db00e"
+  :created         "2026-03-16"
+  :total-repos     6
+  (scheme :id clade-12 :kind judgement :membership multiple :link see-also
+    (category :id fv :name "Formal Verification & Proofs")
+    (category :id ap :name "Applications"))
+  (scheme :id settings-class :kind strict :membership single :link see-also
+    (category :id sole-mpl :name "Sole owner, MPL-2.0")
+    (category :id shared-joshua :name "Shared with Joshua")
+    (category :id out-of-scope :name "Out of scope"))
+  (repo :name "proofy" :owner "orgx"
+        :uuid #uuid"00000000-0000-8000-8000-000000000001" :minted-in chora-registry
+        :description "a proof repo"
+        (lineage :type standalone)
+        (placement :scheme clade-12 :category fv :primary #t)
+        (placement :scheme settings-class :category sole-mpl :primary #t))
+  (repo :name "game" :owner "orgx"
+        :uuid #uuid"00000000-0000-8000-8000-000000000002" :minted-in chora-registry
+        :description "shared"
+        (lineage :type standalone)
+        (placement :scheme clade-12 :category ap :primary #t)
+        (placement :scheme settings-class :category shared-joshua :primary #t))
+  (repo :name "loose" :owner "orgx"
+        :uuid #uuid"00000000-0000-8000-8000-000000000003" :minted-in chora-registry
+        :description "unclassified"
+        (lineage :type standalone)
+        (placement :scheme clade-12 :category ap :primary #t))
+  (repo :name "007" :owner "orgx"
+        :uuid #uuid"00000000-0000-8000-8000-000000000004" :minted-in chora-registry
+        :description "never touched"
+        (lineage :type standalone)
+        (placement :scheme clade-12 :category ap :primary #t))
+  (repo :name "done" :owner "orgx"
+        :uuid #uuid"00000000-0000-8000-8000-000000000005" :minted-in chora-registry
+        :description "already in sync"
+        (lineage :type standalone)
+        (placement :scheme clade-12 :category ap :primary #t)
+        (placement :scheme settings-class :category sole-mpl :primary #t))
+  (repo :name "userrepo" :owner "me"
+        :uuid #uuid"00000000-0000-8000-8000-000000000006" :minted-in chora-registry
+        :description "user account"
+        (lineage :type standalone)
+        (placement :scheme clade-12 :category ap :primary #t)
+        (placement :scheme settings-class :category sole-mpl :primary #t)))

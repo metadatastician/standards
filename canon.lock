@@ -290,6 +290,26 @@
 #
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+#
+# 2026-12-15 - draft MINOR 2.1.5 -> 2.2.0. PERMIT-ONLY ROOT ENTRIES.
+#
+# Two artefacts change: the gate table (0.3.1 -> 0.4.0) and its human mirror,
+# TEMPLATE-APPLICABILITY-POLICY.adoc. Owner ruling 2026-12-15 chose a
+# permit-only [permits] section over a `crates/|src/` rust gate row, which was
+# measured to flag src/ VESTIGIAL on the spine and on every julia library.
+#
+# Why MINOR (additive) and not PATCH: the table gains a section and the
+# capability vocabulary gains `data-contracts`. Neither can make a conforming
+# repository non-conforming at any tier: a permit is never required and never
+# reported, and `data-contracts` gates nothing. Measured: check-rsr-profile.sh
+# output on the spine and on this canon is byte-identical before and after.
+#
+# Sequence, per [canon].order: the spine re-adopts the gates hash first
+# (re-vendoring the table and teaching check-root-shape.sh to read [permits]),
+# then this releases.
+# ---------------------------------------------------------------------------
+
 [canon]
 # A released major is immutable. Bumping `version` to a new MAJOR means the
 # prior major's criteria file is copied to 0-canon/rsr/archive/ and pinned
@@ -300,16 +320,27 @@
 # described the pre-#1419 files, so consumers correctly rejected the mismatch.
 # Publication identity below
 # remains draft/unassigned; this repair does not create a release or tag.
-version      = "2.1.5"
+# 2026-12-15: draft MINOR 2.2.0 adds the permit-only [permits] section and the
+# `data-contracts` capability (gate table 0.4.0). 2.1.5 was released
+# 2026-12-08 at commit 909eb20 / spine de5601d / tag canon-v2.1.5.
+# 2026-12-18: 2.2.0 released. The artefacts merged in #1822 as 01109b4; the
+# spine adopted the pin in rsr-template-repo#577, and its main push Dogfood
+# Gate is green at 35fbc61. The tag goes on the main commit merging this lock.
+version      = "2.2.0"
 spec_family  = "rhodium-standard-repositories"
-status       = "draft"          # draft | stable
-released     = "2026-09-30"
+status       = "stable"         # draft | stable
+released     = "2026-12-18"
 authority    = "0-canon/constitution/ESTATE-CONSTITUTION.adoc"
 
-# The full git ref that realises this canon. A tag alone is not sufficient
-# (tags move); a commit alone is not sufficient (it has no version). Both.
-commit       = "0000000000000000000000000000000000000000"   # ← fill at release
-tag          = "canon-v2.1.2"
+# The commit identifies the already-merged artefact bytes. The release tag
+# identifies the subsequent main commit publishing this stable lock. Keeping
+# the two separate avoids putting a commit's own hash in its tree.
+commit       = "01109b430b878fbadb858db4303f93e8dcd90da8"
+tag          = "canon-v2.2.0"
+# The tag peels to the publication: the first main commit from which this lock
+# is stable (the merge of this release), which descends from `commit`.
+tag_target   = "publication"
+spine_commit = "35fbc61de00ed4991ef2e0c9f8c4a5e7513c34e7"
 
 # ---------------------------------------------------------------------------
 # THE ARTEFACT SET — the files that ARE the canon.
@@ -326,11 +357,11 @@ criteria = { path = "0-canon/rsr/rsr-criteria-v2.a2ml",           # relocated fr
              slot = "criteria", normative = true }
 
 gates = { path = ".machine_readable/template-capability-gates.toml",  # from .machine_readable/
-          sha256 = "5c510bba025be718deebb12d0333bfe7db2da43c66578b728b1a334df65290b1",
+          sha256 = "96caff54084c3b2de640f39946a2544970f2e45c437659df071d44752129daf8",
           slot = "gates", normative = true }
 
 applicability = { path = "0-canon/TEMPLATE-APPLICABILITY-POLICY.adoc",
-                  sha256 = "677d2c346805100f1d7ed3cb64b44796a7e1bd00d44a5a4b1b6e54207fb7d9e6",
+                  sha256 = "9d461a1a1e9a20f6296c2dc57723add4b5b39ce8b402d6cac5bae7d5b1d44a16",
                   slot = "applicability", normative = true }
 
 lifecycle = { path = "0-canon/rsr/SCAFFOLD-LIFECYCLE.adoc",

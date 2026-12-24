@@ -8,7 +8,7 @@
 //
 // deed.abnf is normative (D308); deed_lint.js is the gate that CI runs. This
 // harness keeps them from drifting apart. It compiles deed.abnf (with the
-// (egress …), (ci-gate …), (anchor …), (contractiles …), edict, verb-descriptile, ecosystem, state, meta, agentic, neurosym, rsr-scorecard and rsr-profile clause profiles and the shared rules of
+// (egress …), (proof-scope …), (ci-gate …), (anchor …), (contractiles …), edict, verb-descriptile, ecosystem, state, meta, agentic, neurosym, rsr-scorecard and rsr-profile clause profiles and the shared rules of
 // clauses/common.abnf) using apg-js, mutates every
 // committed deed with a seeded generator, and asks both the grammar and the
 // gate for a verdict on each variant:
@@ -67,6 +67,7 @@ function compileGrammar() {
   const src =
     (readFileSync(join(ABNF, "deed.abnf"), "utf8") + "\n" +
       readFileSync(join(ABNF, "clauses/egress.abnf"), "utf8") + "\n" +
+      readFileSync(join(ABNF, "clauses/proof-scope.abnf"), "utf8") + "\n" +
       readFileSync(join(ABNF, "clauses/ci-gate.abnf"), "utf8") + "\n" +
       readFileSync(join(ABNF, "clauses/common.abnf"), "utf8") + "\n" +
       readFileSync(join(ABNF, "clauses/anchor.abnf"), "utf8") + "\n" +
@@ -80,7 +81,8 @@ function compileGrammar() {
       readFileSync(join(ABNF, "clauses/neurosym.abnf"), "utf8") + "\n" +
       readFileSync(join(ABNF, "clauses/rsr-profile.abnf"), "utf8") + "\n" +
       readFileSync(join(ABNF, "clauses/language.abnf"), "utf8") + "\n" +
-      readFileSync(join(ABNF, "clauses/rsr-scorecard.abnf"), "utf8")).replace(/[^\x00-\x7f]/g, "?") +
+      readFileSync(join(ABNF, "clauses/rsr-scorecard.abnf"), "utf8") + "\n" +
+      readFileSync(join(ABNF, "clauses/praxis.abnf"), "utf8")).replace(/[^\x00-\x7f]/g, "?") +
     "\nSP = %x20\nDQUOTE = %x22\nALPHA = %x41-5A / %x61-7A\nDIGIT = %x30-39\n" +
     "VCHAR = %x21-7E\nCR = %x0D\nLF = %x0A\nCRLF = CR LF\n";
   const api = new apgApi(src);
@@ -224,7 +226,7 @@ const fail = (kind, detail) => failures.push({ kind, detail });
 
 // 1. Fixtures: every valid fixture passes both; every valid egress or anchor
 //    fixture's clause parses as its clause rule.
-for (const [dir, clause] of [["valid", null], ["heads/valid", null], ["bang/valid", null], ["egress/valid", "egress"], ["ci-gate/valid", "ci-gate"], ["anchor/valid", "anchor"], ["contractiles/valid", "contractiles"], ["rsr-scorecard/valid", "rsr-scorecard"], ["rsr-profile/valid", "rsr-profile"], ["chora-language/valid", "language"]]) {
+for (const [dir, clause] of [["valid", null], ["heads/valid", null], ["bang/valid", null], ["egress/valid", "egress"], ["proof-scope/valid", "proof-scope"], ["ci-gate/valid", "ci-gate"], ["anchor/valid", "anchor"], ["contractiles/valid", "contractiles"], ["rsr-scorecard/valid", "rsr-scorecard"], ["rsr-profile/valid", "rsr-profile"], ["chora-language/valid", "language"]]) {
   for (const name of readdirSync(join(FIXTURES, dir)).sort()) {
     const text = readFileSync(join(FIXTURES, dir, name), "utf8");
     if (!grammarAccepts(grammar, "deed", text)) fail("fixture rejected by deed.abnf", `${dir}/${name}`);
@@ -247,6 +249,24 @@ for (const name of ANCHOR_GRAMMAR_REJECTS) {
   const e = clauseText(text, "anchor");
   if (e === null) fail("anchor invalid fixture has no (anchor …) clause", name);
   else if (grammarAccepts(grammar, "anchor-clause", e)) fail("anchor.abnf accepts a fixture it must refuse", name);
+}
+// Invalid proof-scope fixtures whose defect proof-scope.abnf itself expresses:
+// a malformed corpus path, an empty or non-list :corpora, a non-string item or
+// :reason, an unknown field and a nested clause. The others break a SEMANTIC
+// side condition (each field once, no duplicate or nested path, :corpora
+// present, placement), which only deed_lint.js --proof-scope checks.
+const PROOF_SCOPE_GRAMMAR_REJECTS = [
+  "absolute_chora.deed", "corpora-string_chora.deed", "corpora-symbol-item_chora.deed",
+  "dot-segment_chora.deed", "dotdot_chora.deed", "double-slash_chora.deed", "empty-list_chora.deed",
+  "hidden-dir_chora.deed", "nested-clause-inside_chora.deed", "no-trailing-slash_chora.deed",
+  "reason-symbol_chora.deed", "unknown-field_chora.deed",
+];
+for (const name of PROOF_SCOPE_GRAMMAR_REJECTS) {
+  const text = readFileSync(join(FIXTURES, "proof-scope/invalid", name), "utf8");
+  if (!grammarAccepts(grammar, "deed", text)) fail("proof-scope invalid fixture is not a valid deed", name);
+  const e = clauseText(text, "proof-scope");
+  if (e === null) fail("proof-scope invalid fixture has no (proof-scope …) clause", name);
+  else if (grammarAccepts(grammar, "proof-scope-clause", e)) fail("proof-scope.abnf accepts a fixture it must refuse", name);
 }
 // Invalid contractiles fixtures whose defect contractiles.abnf itself expresses:
 // a member outside the four of A7 8.2 (a verdict included, YC05), a verb name
@@ -657,7 +677,7 @@ for (const { c, text } of edictCases("valid")) {
 {
   const AG_FIELDS = new Set(["version", "last-updated", "tools", "project-specific"]);
   const CLAUSE_RULES = { patterns: "ag-patterns", permissions: "ag-permissions", integrity: "ag-integrity",
-    methodology: "ag-methodology", hooks: "ag-hooks", settings: "ag-settings" };
+    methodology: "ag-methodology", hooks: "ag-hooks", settings: "ag-settings", "repo-settings": "ag-repo-settings" };
   const fieldsOf = (t) => topLevelFields(t, AG_FIELDS);
   const clausesOf = (t) => Object.entries(CLAUSE_RULES).flatMap(([n, rule]) => allClauses(t, n).map((c) => [rule, c]));
   const cases = (sub) => readdirSync(join(FIXTURES, "agentic", sub)).sort().map((c) => {
@@ -682,12 +702,15 @@ for (const { c, text } of edictCases("valid")) {
     for (const [r, c] of clausesOf(k.text)) if (!grammarAccepts(grammar, r, c)) fail(`agentic.abnf refuses a valid clause as ${r}`, `${k.c}: ${c.slice(0, 60)}`);
   }
   const grammarRejects = ["hooks-empty", "integrity-unknown", "patterns-unknown", "permissions-string", "relaxation-setting-unknown",
-    "settings-no-affirmation", "tools-strings"];
+    "settings-no-affirmation", "tools-strings",
+    "repo-settings-empty", "repo-settings-stray-field", "repo-settings-value-supplied"];
   const semanticOnly = ["agentic-clause", "agentic-in-chora-strict", "agentic-lang-ban", "agentic-model-pin", "beholding-chora",
     "clause-constructor", "methodology-both", "methodology-dir-absolute", "missing-affirmed", "of-chora-mismatch", "patterns-twice",
     "relaxation-missing-receipt", "relaxed-policy-change-unauthorised", "relaxed-policy-value", "relaxed-self-authorised",
     "relaxed-seq-duplicate", "relaxed-seq-gap", "relaxed-seq-not-one", "relaxed-unauthorised", "relaxed-unreported",
-    "rule-in-descriptile", "settings-twice", "unknown-clause", "unknown-field", "version-twice"];
+    "rule-in-descriptile", "settings-twice", "unknown-clause", "unknown-field", "version-twice",
+    "repo-settings-bad-key", "repo-settings-duplicate-key", "repo-settings-expires-before-affirmed",
+    "repo-settings-missing-expires", "repo-settings-missing-reason", "repo-settings-twice"];
   for (const k of cases("invalid")) {
     if (!gateVerdict(k.text).ok) fail("agentic invalid fixture is not a valid deed (YD01)", k.c);
     if (profile(k)) fail("deed_lint.js --agentic accepts an invalid fixture", k.c);
@@ -818,7 +841,7 @@ for (const { c, text } of edictCases("valid")) {
 
 // 2. Mutation differential over the committed deeds and the valid fixtures
 //    (or the given seeds).
-const validFixtures = ["valid", "heads/valid", "bang/valid", "egress/valid", "ci-gate/valid", "anchor/valid", "contractiles/valid", "rsr-scorecard/valid"].flatMap((dir) =>
+const validFixtures = ["valid", "heads/valid", "bang/valid", "egress/valid", "proof-scope/valid", "ci-gate/valid", "anchor/valid", "contractiles/valid", "rsr-scorecard/valid"].flatMap((dir) =>
   readdirSync(join(FIXTURES, dir)).sort().map((name) => join(FIXTURES, dir, name)),
 );
 const edictValid = readdirSync(join(FIXTURES, "edict/valid")).sort().flatMap((c) =>
@@ -850,6 +873,32 @@ for (let k = 0; k < opts.cases; k++) {
     t = t.slice(0, at) + ALPHABET[rnd(ALPHABET.length)] + t.slice(at + del);
   }
   variants.push(t);
+}
+
+// The praxis deed profile (clauses/praxis.abnf): the (tooling ...) clause and its typed refusals.
+// SEMANTIC checks (stale path, wrong extension, :schema-version once) are not the grammar's.
+{
+  const p = (body) => `(praxis-deed :schema-version "1.0.0" ${body})`;
+  const set = (paths, check) => `(set :paths (${paths}) :check ${check})`;
+  const accepts = {
+    "tooling, one shell set": p(`(tooling ${set('"scripts/*.sh"', '"shell"')})`),
+    "tooling, shell and js sets, a ** glob": p(`(tooling ${set('"scripts/*.sh" "tests/**/*.sh"', '"shell"')} ${set('"tools/*.mjs"', '"js"')})`),
+    "tooling beside workspaces": p(`(workspaces (workspace :path "crates/x" :archetype "tool")) (tooling ${set('"a.sh"', '"shell"')})`),
+    "empty tooling clause": p("(tooling)"),
+  };
+  const refuses = {
+    "unknown :check value": p(`(tooling ${set('"a.sh"', '"python"')})`),
+    "empty :check value": p(`(tooling ${set('"a.sh"', '""')})`),
+    "empty :paths list": p(`(tooling ${set("", '"shell"')})`),
+    "set missing :check": p(`(tooling (set :paths ("a.sh")))`),
+    "set missing :paths": p(`(tooling (set :check "shell"))`),
+    "bare-symbol :check": p(`(tooling (set :paths ("a.sh") :check shell))`),
+    "unquoted glob": p(`(tooling (set :paths (a.sh) :check "shell"))`),
+    "glob with a space": p(`(tooling ${set('"a b.sh"', '"shell"')})`),
+    "unknown member of tooling": p(`(tooling (script :paths ("a.sh") :check "shell"))`),
+  };
+  for (const [n, t] of Object.entries(accepts)) if (!grammarAccepts(grammar, "praxis-form", t)) fail("praxis.abnf refuses a valid praxis deed", n);
+  for (const [n, t] of Object.entries(refuses)) if (grammarAccepts(grammar, "praxis-form", t)) fail("praxis.abnf accepts a praxis deed it must refuse", n);
 }
 
 let accepted = 0;

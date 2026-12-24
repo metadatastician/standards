@@ -18,6 +18,10 @@ on:
     paths:
       - 'launcher/launcher-standard_praxis.deed'
       - 'docs/UX-standards/launcher-standard.adoc'
+  # merge_group cannot carry a paths: filter, so this runs on every queued commit;
+  # the job logic below is written to be correct when nothing relevant changed.
+  merge_group:
+    types: [checks_requested]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -40,10 +44,12 @@ jobs:
 
       - name: Verify both files changed
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
+          # Fail closed: this job runs on pull_request and merge_group only.
+          : "${BASE_SHA:?no base SHA}"
 
           # The lock-step group. Editing any of these MUST be accompanied
           # by edits to the others in the same PR.
@@ -71,10 +77,14 @@ jobs:
             fi
           done
 
-          # If the workflow ran, paths: filter matched at least one group
-          # member — so TOUCHED is non-empty. The check is whether MISSING
-          # is also non-empty (partial-touch = drift).
-          if [[ ${#MISSING[@]} -gt 0 ]]; then
+          # On pull_request the paths: filter guarantees at least one group member
+          # changed, so TOUCHED is non-empty and the only question is whether
+          # MISSING is also non-empty (partial-touch = drift). merge_group has no
+          # paths: filter, so this also runs on queue commits that touch neither
+          # file: nothing touched means nothing drifted. Requiring TOUCHED to be
+          # non-empty changes nothing for pull_request and makes the queue run
+          # judge only the changes that are actually lock-step.
+          if [[ ${#TOUCHED[@]} -gt 0 && ${#MISSING[@]} -gt 0 ]]; then
             echo "::error::launcher-standard lock-step violation"
             echo ""
             echo "Per launcher/README.adoc §Sync requirement, the machine-readable"
@@ -98,5 +108,9 @@ jobs:
             exit 1
           fi
 
+          if [[ ${#TOUCHED[@]} -eq 0 ]]; then
+            echo "::notice::launcher-standard lock-step: nothing in the group changed"
+            exit 0
+          fi
           echo "::notice::launcher-standard lock-step: OK — both files touched"
           printf '  + %s\n' "${TOUCHED[@]}"

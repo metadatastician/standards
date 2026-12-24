@@ -30,6 +30,11 @@
 # mutates a setting or another repository — consistent with the estate guardrail
 # that unattended cross-repo mutation is a human decision. Settings are exactly
 # where that guardrail matters most.
+#
+# Owner ruling 2026-12-15 (APPLY) made that decision for settings: drift is
+# reverted nightly by settings-auto-apply.yml, staged, with a kill switch
+# (docs/settings/AUTO-APPLY.adoc). This detector stays report-only beside it,
+# as the independent instrument that notices a setting moving.
 name: Settings Drift Detect
 
 on:
@@ -68,6 +73,7 @@ jobs:
       - name: Scan estate for settings drift
         id: scan
         env:
+          DRIFT_LIMIT: ${{ inputs.limit || '0' }}
           # A settings read needs more than the default GITHUB_TOKEN can see:
           # actions/permissions and actions/variables are admin-scoped, and
           # security_and_analysis is ABSENT from LIST endpoints entirely, so it
@@ -85,7 +91,7 @@ jobs:
           fi
           chmod +x scripts/check-settings-drift.sh
           set +e
-          scripts/check-settings-drift.sh --limit "${{ inputs.limit || '0' }}" > drift.tsv
+          scripts/check-settings-drift.sh --limit "$DRIFT_LIMIT" > drift.tsv
           rc=$?
           set -e
           echo "rows=$(( $(wc -l < drift.tsv) - 1 ))" >> "$GITHUB_OUTPUT"

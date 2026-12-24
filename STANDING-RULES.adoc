@@ -87,15 +87,15 @@ toc::[]
 * Detail: never write a model name into commit messages, PR text or code comments. Trailers: see SR-010.
 * Source: hub of hubs.
 
-== SR-009 Licence header: dual first line
+== SR-009 Licence header: one id per file
 
-* Date: 2026-11-19 (owner ruling, by selector).
-* Rule: the first SPDX line is `SPDX-License-Identifier: MPL-2.0 AND CC-BY-SA-4.0`. A second line says which applies to what: MPL-2.0 for code, CC-BY-SA-4.0 for prose.
+* Date: 2026-11-19 (owner ruling, by selector). Amended 2026-12-05 (owner selector answer "Amend SR-009 (Recommended)", relayed by the hub of hubs and checked against its transcript).
+* Rule: a file carries one SPDX id, as `3-practice/LICENCE-POLICY.adoc` Rule 1 says: `MPL-2.0` for code, configuration and scripts, `CC-BY-SA-4.0` for prose documentation, unless Rule 2, 3 or 4 applies.
 * Detail:
-** Owner's reason: the linter and parser read only the first line, so it must carry both ids; the second line is for human clarity. The owner heard this from a Fable session on 2026-11 (first time) and recorded it as the ruling.
-** Second line, plain-comment form: `MPL-2.0 (code) and CC-BY-SA-4.0 (prose)`. The exact comment syntax of the second line is not yet fixed by any template or checker; the owner's words are the only source.
-** CONFLICT, open: `3-practice/LICENCE-POLICY.adoc` Rule 1 still says one id per file (code MPL-2.0, prose CC-BY-SA-4.0), and `spdx-policy-guard.yml` fails contradictory multi-SPDX files. Neither has been updated, and `rsr-template-repo` carries no dual line today. Until they are, do not rewrite existing headers. This rule applies to new files only, and never as a sweep (see the licence policy in CLAUDE.md).
-* Source: owner answer by selector in session_0136P7ZmGBYEMMDzFR4kaYUT's child thread (this session, 2026-11-19).
+** The 2026-11-19 text required a dual first line, `SPDX-License-Identifier: MPL-2.0 AND CC-BY-SA-4.0`, with a second line saying which applies to what. That conflicted with Rule 1 and with `spdx-policy-guard.yml`, which fails contradictory multi-SPDX files. The amendment withdraws the dual line: Rule 1 and the guard stand unchanged.
+** No file should carry the dual line. A file that does is a departure to report; never fix it in a sweep (see the licence policy in CLAUDE.md).
+** New files an agent creates carry the single id from birth, chosen by the repo's licence classification, never a hard-coded default.
+* Source: owner answer by selector in session_0136P7ZmGBYEMMDzFR4kaYUT's child thread (2026-11-19); amendment by owner selector answer in session_0136P7ZmGBYEMMDzFR4kaYUT (2026-12-05).
 
 == SR-010 No commit or PR trailers
 
@@ -123,6 +123,7 @@ toc::[]
 ** Check: after the commit, `git -c gpg.ssh.program=ssh-keygen log -1 --format='%G? %GF %ce'` must show the confirmed fingerprint (`SHA256:ZpkuLBzl…`) and the signing email, and `G` where an allowed-signers file is configured. Checking the email alone is not enough: a platform-signed commit carries the same email and a different key.
 ** Correction (2026-11-27): the 2026-11-19 hub correction stands ("unverified" comes from the committer email, not a missing GitHub key). A 2026-11-27 push of re-made commits was rejected as unverified because they had been signed by the platform signer, not `ZpkuLBzl`: the `gpg.ssh.program` override above was missing. Commits signed with `ZpkuLBzl` under the `HoTT-stuff` noreply address show as verified on GitHub in several estate repositories.
 ** standards `.claude/CLAUDE.md` has its own signing section, and this amendment does not change it. That section is stricter: it allows signing only under an independent, deterministic authorization control. Where the two differ, follow the stricter.
+** Amendment (2026-12-16, owner selector answer "Allow platform signing" in the hub thread session_01J4QvDj7XpKyxE4WbsgTsTh): where a session's environment has no `CLAUDE_SIGNING_*` variables, a commit signed by the platform signer (`gpg.ssh.program=/tmp/code-sign`, committer `noreply@anthropic.com`) is accepted for agent work. The check for such a commit is that it carries an SSH signature (`git cat-file -p <sha>` shows `BEGIN SSH SIGNATURE`) and that GitHub reports `.commit.verification` as `verified: true`, `reason: valid`; a local `%G?` of `N` is expected when no allowed-signers file exists. The owner key `ZpkuLBzl…` under the `HoTT-stuff` noreply address stays the preferred route where the variables exist. SR-010 (no trailers) and the per-thread selector confirmation are unchanged.
 * Source: commit-signing thread session_0136P7ZmnzSRYkvz2hRsrWgM; owner selector answers in this thread, 2026-11-19. Amendment: Repository SysArch thread session_0136P7ZnWneAryckd4S2EFd3 and hub of hubs session_0136P7ZmGBYEMMDzFR4kaYUT, owner selector answers 2026-11-27.
 * Supersedes: the earlier global-config form of SR-011.
 

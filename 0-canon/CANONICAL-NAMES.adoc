@@ -56,7 +56,7 @@ DEPRECATED NAMES — DO NOT REINTRODUCE (estate mandate 2026-06-30):
 | "AI to Machine Language", "AI-to-Machine Language", "A2 Markup Language"
 | The estate's attested markup language. The letters *read* as "A-to-M-L",
   which is exactly why models mis-expand it — override that reflex; the
-  expansion is *Attested Markup Language*.
+  expansion is *Attested Markup Language*. NOW DEPRECATED ESTATE WIDE
 
 | **BoJ**
 | Bundle of Joy

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+# Match the standards self-test runtime, including the OTP release used by Hypatia.
+bun 1.4.2
+erlang 27.3.4.19
+elixir 1.19.4-otp-27

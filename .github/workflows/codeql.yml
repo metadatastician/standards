@@ -8,6 +8,8 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
+  merge_group:
+    types: [checks_requested]
   schedule:
     # Estate cut 3 (standards#233): weekly → monthly. 1st of each month
     # at 06:00 UTC. Owner-decision Option B (2026-05-30): ~85% savings
@@ -29,18 +31,19 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
+  # Keep each pushed revision in the serial queue. PRs still replace a superseded pending head.
+  queue: ${{ github.event_name == 'push' && 'max' || 'single' }}
 
-# Must cover everything codeql-reusable's `analyze` job requests: a reusable
-# cannot widen its caller's grant, and asking for more aborts the run as
-# `startup_failure` with zero jobs. security-events: write is what uploads
-# the SARIF results that branch protection requires.
+# Each analysis job grants its reusable workflow the permissions to upload SARIF.
 permissions:
-  actions: read
   contents: read
-  security-events: write
 
 jobs:
   analyze-js:
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
     uses: ./.github/workflows/codeql-reusable.yml
     with:
       language: javascript-typescript
@@ -52,6 +55,10 @@ jobs:
       config-file: ./.github/codeql/codeql-config.yml
 
   analyze-actions:
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
     uses: ./.github/workflows/codeql-reusable.yml
     with:
       language: actions

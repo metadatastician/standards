@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-FROM cgr.dev/chainguard/wolfi-base:latest
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:cc7d4006ee760d035bbfb8475cabbed324d2ee400bfce8972742a318608d31fd
 
 RUN apk add --no-cache bash ca-certificates coreutils git just
 
