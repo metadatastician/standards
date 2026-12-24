@@ -83,6 +83,20 @@ push topic
 saw "the branch that is pushed is checked, not the one checked out" topic.rs
 not_seen "a commit that is not pushed is left alone" main.rs
 
+# A commit another remote already has is still news to this one, for example when
+# work from a private remote goes to a public one.
+fresh tworemotes
+commit private.rs
+git push -q --no-verify origin main
+git init -q --bare "$R.public.git"
+git remote add public "$R.public.git"
+: > "$SEEN"; SEEN="$SEEN" git push -q public main > "$WORK/out" 2>&1 || true
+saw "a commit only another remote has is checked" private.rs
+: > "$SEEN"; git update-ref -d refs/remotes/public/main 2>/dev/null || true
+commit second.rs
+SEEN="$SEEN" git push -q "$R.public.git" main > "$WORK/out" 2>&1 || true
+saw "a push to a bare address checks what is new there" second.rs
+
 fresh deletion
 git push -q --no-verify origin main:refs/heads/old
 commit later.rs

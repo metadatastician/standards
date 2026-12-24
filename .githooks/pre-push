@@ -27,18 +27,20 @@ echo -e "${CYAN}============================================${NC}"
 #   <local ref> <local commit> <remote ref> <remote commit>
 # A deletion has an all-zero local commit and pushes nothing. When the remote
 # commit is unknown here (a new branch, or a remote that moved on), the commits
-# that no remote-tracking branch has are the ones being pushed.
+# that no branch we know on THIS remote has are the ones being pushed; what another
+# remote has does not count, it may be a private one. A push to a bare address has
+# no such branches, so everything it sends is checked.
 # Run by hand, with a terminal on standard input, it takes the tip commit.
 RANGES=()
 if [ -t 0 ]; then
-  RANGES+=("HEAD --not --remotes")
+  RANGES+=("HEAD --not --remotes=$REMOTE")
 else
   while read -r _ local_commit _ remote_commit; do
     case "$local_commit" in *[!0]*) ;; *) continue ;; esac
     if [[ "$remote_commit" == *[!0]* ]] && git cat-file -e "${remote_commit}^{commit}" 2>/dev/null; then
       RANGES+=("$local_commit --not $remote_commit")
     else
-      RANGES+=("$local_commit --not --remotes")
+      RANGES+=("$local_commit --not --remotes=$REMOTE")
     fi
   done
 fi
