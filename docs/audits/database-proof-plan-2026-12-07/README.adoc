@@ -15,7 +15,7 @@ were installed by download in a cloud session, not from Guix.
 |`00-OVERALL-PLAN.adoc` |What was tested and what was only read; the four products at Marr's three levels; the standardisation route; phases; experiments; owner rulings.
 |`10-` to `40-CHANNEL-*.adoc` |One plan per pair.
 |`50-DATABASE-DOCUMENT-SET.adoc` |Which of the documents a database needs each repository has.
-|`register.jsonl` |75 obligations, one JSON record per line, keys sorted.
+|`register.jsonl` |78 obligations, one JSON record per line, keys sorted.
 |`experiments/` |Three checked Agda experiments and `RESULTS.adoc`.
 |===
 
