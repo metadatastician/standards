@@ -117,7 +117,7 @@ ffp-conformance:
 language-guides-check:
     @bash scripts/check-language-guide.sh
 
-# Block reintroduction of deprecated names (6a2, agent_instructions) in new diff
+# Block reintroduction of deprecated names (6a2, agent_instructions, weft) in new diff
 canonical-names-check base="origin/main":
     @bash scripts/check-canonical-names.sh "{{base}}"
 

@@ -3,46 +3,35 @@
 #
 # The properties of the differential test (scripts/tests/mg-if-eval-property-test.sh).
 # Input, one row per expression, tab separated:
-#   TAG  X  C  RC  VERDICT  EXPRESSION
-# TAG from the generator (M modelled, J unreadable token, T precedence trap); X and C
-# from mg-if-eval-ref.awk (T, F, U, or ? when unreadable / outside the policy);
-# RC is the function's return (0 = it says SKIP, 1 = it says the job runs); VERDICT
-# is the evaluator's own answer (SKIP, RUN, ERR, or NA for a version that has none).
+#   TAG  REF  GUARD  EXPRESSION
+# TAG from the generator (S safe, N0 near miss with no || to rescue it, N1 near miss
+# with ||, R repair shape); REF is the independent reference's verdict; GUARD is the
+# classifier's. Verdicts: RUN, SKIP, UNSAFE.
 #
-#   P1 fail-closed   X == F  =>  SKIP.
-#   P2 agreement     TAG M, C known  =>  SKIP iff C == F, and the evaluator did not ERR.
-#   P3 policy bound  X == F  =>  C == F   (the policy model is never more permissive).
-#   P4 unreadable    TAG J, X == ?   =>  SKIP.
+#   P1 agreement   GUARD == REF for every row. Inside SAFE that is exactness; outside
+#                  it is "never a guess in either direction".
+#   P2 closed      TAG N0  =>  GUARD == UNSAFE   (a near miss is never read as RUN or SKIP)
+#   P3 total       TAG S   =>  GUARD is RUN or SKIP   (SAFE is never refused)
+#   P4 repair      TAG R   =>  GUARD == RUN   (the one-line repair always works)
 #
 #   -v REPORT=violations  prints  LINE <TAB> CLASS <TAB> MESSAGE <TAB> EXPRESSION
-#   -v REPORT=stats       prints the counts
+#   -v REPORT=stats       prints the counts and flags a vacuous run
 BEGIN { FS = "\t" }
 {
-  tag = $1; x = $2; c = $3; skip = ($4 == 0); verdict = $5; e = $6; n++
-  if (x != "?") xc[x]++
-  if (c != "?") cc[c]++
-  tag == "M" ? mod++ : unmod++
-  if (verdict == "ERR") rej++
-  if (skip && x != "F" && x != "?") strict++
-  msg = ""; cls = ""
-  if (x == "?") {
-    if (tag == "J" && !skip) { cls = "P4"; msg = "an expression with an unreadable token is not flagged" }
-  } else {
-    if (x == "F" && !skip) { cls = "P1"; msg = "FAIL-OPEN: the reference says definitely false, the guard says it runs" }
-    else if (x == "F" && c != "?" && c != "F") { cls = "P3"; msg = "the policy model is more permissive than the exact reading" }
-    else if (tag == "M" && c != "?" && skip != (c == "F")) { cls = "P2"; msg = "disagreement: policy " c ", guard " (skip ? "SKIP" : "RUN") }
-    else if (tag == "M" && c != "?" && verdict == "ERR") { cls = "P2"; msg = "the evaluator rejected a modelled expression" }
-  }
-  if (cls != "") { bad++; byc[cls]++; if (REPORT == "violations") printf "%d\t%s\t%s\t%s\n", NR, cls, msg, e }
+  tag = $1; ref = $2; g = $3; e = $4
+  for (i = 5; i <= NF; i++) e = e "\t" $i
+  n++; cnt[g]++; tags[tag]++
+  v = ""
+  if (g != ref)              viol(NR, "P1", "guard " g " but reference " ref, e)
+  if (tag == "N0" && g != "UNSAFE")        viol(NR, "P2", "near miss classified " g, e)
+  if (tag == "S" && g == "UNSAFE")         viol(NR, "P3", "a SAFE expression was refused", e)
+  if (tag == "R" && g != "RUN")            viol(NR, "P4", "a repaired expression was " g, e)
 }
+function viol(l, c, m, x) { nv++; if (REPORT == "violations") print l "\t" c "\t" m "\t" x }
 END {
   if (REPORT == "stats") {
-    printf "N=%d modelled=%d unmodelled=%d evaluator-ERR=%d\n", n, mod, unmod, rej
-    printf "exact reference T/F/U = %d/%d/%d   policy T/F/U = %d/%d/%d\n", xc["T"], xc["F"], xc["U"], cc["T"], cc["F"], cc["U"]
-    printf "guard stricter than the exact reading (SKIP where X is not F): %d (the null-like policy; never the other way)\n", strict
-    printf "violations=%d P1=%d P2=%d P3=%d P4=%d\n", bad, byc["P1"], byc["P2"], byc["P3"], byc["P4"]
-    # A property that holds because nothing was exercised is not a result.
-    if (!bad && !(xc["T"] && xc["F"] && xc["U"] && cc["T"] && cc["F"] && mod >= n / 2)) print "VACUOUS"
+    printf "rows=%d RUN=%d SKIP=%d UNSAFE=%d S=%d N0=%d N1=%d R=%d\n", n, cnt["RUN"], cnt["SKIP"], cnt["UNSAFE"], tags["S"], tags["N0"], tags["N1"], tags["R"]
+    printf "violations=%d\n", nv
+    if (n < 100 || cnt["RUN"] * 10 < n || cnt["SKIP"] * 10 < n || cnt["UNSAFE"] * 10 < n) print "VACUOUS"
   }
-  exit 0
 }
