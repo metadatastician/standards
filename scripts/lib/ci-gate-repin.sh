@@ -9,8 +9,8 @@
 # commit of hyperpolymath/proven-cicd-and-workflows. The rewrite itself is that
 # suite's own `scripts/ci-gate-caller.sh render`, taken AT that commit; this file
 # decides whether it is safe to run it, checks what it wrote, and opens the pull
-# request. It never labels, merges or approves. `gate-change-approved` is the
-# owner's label alone.
+# request as a draft. It never labels, marks ready, merges or approves.
+# `gate-change-approved` is the owner's label alone.
 #
 # Walks the repositories that have a gate profile at the target commit, not the
 # estate. One row per repository (REPO, ci-gate.yml, STATUS, DETAIL):
@@ -59,8 +59,8 @@ CG_DEFAULT_CTX='CI/gate'
 # The render at a target drops the old guard workflow, so a target without this
 # commit would leave the repository with no working guard. No override.
 CG_GUARD_SHA=6544e30d275c7a47b81ee3cc67528c869025a8f2
-# Nothing technical holds a re-pin until the new gate is on the default
-# branch, so every pull request text and the run summary carry this line.
+# No check holds a re-pin until the new gate is on the default branch, only the
+# draft state, so every pull request text and the run summary carry this line.
 CG_WARNING='Do not merge without the label, even if green.'
 CG_CALLER=.github/workflows/ci-gate.yml
 CG_LOCK=.github/workflows/actions.lock
@@ -262,11 +262,17 @@ cg_land() {
     gh api -X DELETE "repos/${repo}/git/refs/heads/${CG_BRANCH}" >/dev/null 2>&1
     return 1
   fi
-  if ! pr=$(gh pr create --repo "$repo" --head "$CG_BRANCH" --base "$base" --title "$headline" --body "$body" 2>/dev/null); then
+  # A draft cannot be merged, whatever colour the gate shows. If GitHub refuses
+  # one, open nothing: there is no fall-back to a pull request ready to merge.
+  if ! pr=$(gh pr create --draft --repo "$repo" --head "$CG_BRANCH" --base "$base" --title "$headline" --body "$body" 2>"$dir.pr-error"); then
     # The answer can be lost after the pull request was made. Delete the branch
     # only when it is certain there is none; an orphan would look finished.
     pr=$(cg_open_pr "$repo") || return 1
-    if [ -z "$pr" ]; then gh api -X DELETE "repos/${repo}/git/refs/heads/${CG_BRANCH}" >/dev/null 2>&1; return 1; fi
+    if [ -z "$pr" ]; then
+      log "  land: no draft pull request for ${repo}: $(tr -d '\000-\037' < "$dir.pr-error" | head -c 300)"
+      gh api -X DELETE "repos/${repo}/git/refs/heads/${CG_BRANCH}" >/dev/null 2>&1
+      return 1
+    fi
   fi
   printf '%s\n' "$pr"
 }
@@ -388,7 +394,7 @@ cg_repo() {
   CG_TRIED=$((CG_TRIED+1))
   local headline body url
   headline="chore(ci): re-pin CI gate to ${sha:0:12}"
-  body=$(printf '%s\n\n%s\n\nRe-points %s from %s to %s of %s.\nThe check keeps its name, %s.\n\nFiles:\n%s\n\nThis changes the gate'"'"'s own files, so the owner applies the label\ngate-change-approved, after the newest commit. Until this merges, the default\nbranch runs the old gate, which can write success on this pull request without\nthe label. The applier does not apply labels, merge or approve.%s' \
+  body=$(printf '%s\n\n%s\n\nRe-points %s from %s to %s of %s.\nThe check keeps its name, %s.\n\nFiles:\n%s\n\nThis changes the gate'"'"'s own files, so the owner applies the label\ngate-change-approved, after the newest commit. Until this merges, the default\nbranch runs the old gate, which can write success on this pull request without\nthe label. It opens as a draft: mark it ready only after reading it and adding\nthe label. The applier does not apply labels, mark ready, merge or approve.%s' \
     "Opened by the standards pin applier (scripts/apply-workflow-pins-remote.sh --fix-ci-gate)." \
     "$CG_WARNING" \
     "$CG_CALLER" "$pins" "$sha" "$CG_SUITE_REPO" "$ctx" "- ${changes//$'\n'/$'\n'- }" \
@@ -469,6 +475,7 @@ cg_main() {
 
   log "== walked ${walked} profiled repo(s); ${CG_BAD} refused, unreadable or failed =="
   log "== A re-pin needs the label gate-change-approved from the owner. ${CG_WARNING}"
+  log "== Each re-pin opens as a draft, so it cannot be merged until it is marked ready."
   awk -F'\t' 'NR>1{c[$3]++} END{for(k in c) printf "   %-28s %d\n", k, c[k]}' "$tsv" >&2
   if [ -n "$OUT_FILE" ]; then cp "$tsv" "$OUT_FILE"; log "== census: ${OUT_FILE} =="; else cat "$tsv"; fi
   [ "$CG_BAD" -eq 0 ]

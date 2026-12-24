@@ -169,7 +169,7 @@ case "$*" in
   "api repos/"*"/git/refs -X POST "*|"api -X DELETE repos/"*"/git/refs/heads/"*) exit 0 ;;
   "api graphql --input -") cat > "$W_DIR/payload"; [ -n "${GRAPHQL_FAILS:-}" ] && { echo '{"errors":[{"message":"no"}]}'; exit 1; }
      echo '{"data":{"createCommitOnBranch":{"commit":{"oid":"0123456789012345678901234567890123456789"}}}}' ;;
-  "pr create"*) printf "%s\n" "$@" > "$W_DIR/prargs"; [ -n "${PR_CREATE_FAILS:-}" ] && exit 1; echo "https://example.invalid/pr/1" ;;
+  "pr create"*) printf "%s\n" "$@" > "$W_DIR/prargs"; [ -n "${PR_CREATE_FAILS:-}" ] && exit 1; [ -n "${DRAFT_REFUSED:-}" ] && case " $* " in *" --draft "*) echo "GraphQL: Draft pull requests are not supported in this repository." >&2; exit 1 ;; esac; echo "https://example.invalid/pr/1" ;;
   "pr list"*) [ -n "${PR_LIST_FAILS:-}" ] && exit 1; [ -n "${PR_OPEN:-}" ] && echo https://example.invalid/pr/7; exit 0 ;;
   "api repos/o/archived "*) echo "true main" ;;
   "api repos/"*) echo "false main" ;;
@@ -237,7 +237,7 @@ grep -qxF "$warning" "$W/prargs" && ok "the pull request text warns that green i
 grep -qF "$warning" "$W/err" && ok "the run summary warns after opening a pull request" || bad "summary warning (write)"
 one --ci-gate oldname
 grep -qF "$warning" "$W/err" && ok "the run summary warns in a dry run too" || bad "summary warning (dry)"
-if grep -qE '/labels|/merge|/reviews|^pr (merge|review|edit)' "$W/calls"; then bad "a label, merge or review call was made"; else ok "no label, merge or review call"; fi
+if grep -qE '/labels|/merge|/reviews|^pr (merge|review|edit|ready)' "$W/calls"; then bad "a label, merge, review or ready call was made"; else ok "no label, merge, review or ready call"; fi
 echo "== review findings on #1857"
 expect proc    CI-GATE-WOULD-REPIN "check 'CI/gate'" 0 "the consumer's checker cannot reach the applier's environment, HOME or network"
 one --fix-ci-gate symlink
@@ -313,4 +313,14 @@ for required in 'guard (ubuntu-latest) / check' 'guard (ubuntu-latest)'; do
 done
 RULE_MATRIX='guardian (x) / check' one --ci-gate matrix
 [[ $(row matrix) == CI-GATE-WOULD-REPIN\|* ]] && ok "another job's matrix check does not block" || bad "matrix control: $(row matrix)"
+echo "== re-pins open as drafts"
+one --fix-ci-gate oldname
+grep -qxF -- '--draft' "$W/prargs" && ok "the pull request is opened as a draft" || bad "not a draft"
+grep -qF 'It opens as a draft' "$W/prargs" && ok "its text says why it cannot be merged yet" || bad "no draft text"
+grep -qF 'opens as a draft' "$W/err" && ok "the run summary says so too" || bad "summary has no draft line"
+DRAFT_REFUSED=1 one --fix-ci-gate oldname
+[[ $(row oldname) == CI-GATE-PR-FAILED\|* ]] && [ "$rc" = 1 ] && [ "$(grep -c '^pr create' "$W/calls")" = 1 ] \
+  && grep -q '^api -X DELETE repos/o/oldname/git/refs/heads/' "$W/calls" \
+  && ok "a refused draft opens nothing ready instead, and leaves no branch" || bad "draft refused: $(row oldname) rc=$rc"
+grep -qF 'Draft pull requests are not supported' "$W/err" && ok "the reason GitHub gave is shown" || bad "reason hidden"
 echo "passed=$pass failed=$fail"; [ "$fail" -eq 0 ]

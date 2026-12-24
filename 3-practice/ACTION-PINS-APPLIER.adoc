@@ -347,15 +347,19 @@ bash scripts/apply-workflow-pins-remote.sh --fix-ci-gate --suite ../proven-cicd-
 bash scripts/apply-workflow-pins-remote.sh --fix-ci-gate --suite ../proven-cicd-and-workflows --skip hyperpolymath/work-queue
 ----
 
-It opens pull requests only. It never labels, merges or approves. Each pull
-request changes the gate's own files, so it waits for the owner's
-`gate-change-approved` label.
+It opens draft pull requests only. It never labels, marks ready, merges or
+approves. Each changes the gate's own files, so it waits for the owner's
+`gate-change-approved` label. A draft cannot be merged: mark it ready only
+after reading it and adding the label. Where GitHub refuses a draft, the row is
+`CI-GATE-PR-FAILED`, the reason is logged and nothing is left behind; it never
+opens a pull request that is ready to merge instead.
 
 *Do not merge without the label, even if green.* Until the re-pin is on the
 default branch, the old gate runs from there and writes to the same status, and
 the last write wins. An old gate that does not ask for the label can turn the
-new gate's failure into success, so a green check is not approval and nothing
-technical holds the merge. Each pull request and the run summary say so.
+new gate's failure into success, so a green check is not approval. Only the draft
+state holds the merge, and anyone with write access can lift it. Each pull
+request and the run summary carry the warning.
 
 A repository it cannot change safely gets a `CI-GATE-REFUSED` row with the
 reason, and the run exits 1. The reasons are listed at the top of

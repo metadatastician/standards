@@ -192,7 +192,8 @@
 #                         the deferred repositories after judging the hook result.
 #     --ci-gate           dry run: what re-pinning ci-gate.yml would change in each
 #                         repository with a gate profile. Writes nothing.
-#     --fix-ci-gate       open those pull requests. Never labels or merges.
+#     --fix-ci-gate       open those pull requests as drafts. Never labels,
+#                         marks ready or merges.
 #     --suite <dir>       with either: a full local clone of
 #                         hyperpolymath/proven-cicd-and-workflows (required)
 #     --suite-sha <sha>   the commit to pin (default: 682c767, proven-cicd#264);
