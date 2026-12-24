@@ -142,11 +142,25 @@ echo "names in reports"
 # command in a CI log; control bytes and the backslash are shown as \xNN.
 fresh; printf '{"b":1,"a":2}\n' > "$WORK/t/$(printf 'a\n::error::forged\\b\177.json')"
 printf '{"b":1,"a":2}\n' > "$WORK/t/plain.json"
-(cd "$WORK" && "$SCRIPT" t) >"$WORK/out" 2>&1 || true
+# Inside GitHub Actions `gate` adds one ::notice summary of its own, so the
+# environment is set on each side rather than inherited from whoever runs this.
+(cd "$WORK" && env -u GITHUB_ACTIONS "$SCRIPT" t) >"$WORK/out" 2>&1 || true
 names 'NOT CANONICAL t/a\x0A::error::forged\x5Cb\x7F.json' "control bytes and a backslash in a name are escaped"
 names 'NOT CANONICAL t/plain.json' "an ordinary name is unchanged"
-if grep -q '^::' "$WORK/out"; then fail=$((fail+1)); echo "  FAIL  no output line may start a workflow command"; sed 's/^/        /' "$WORK/out"
-else pass=$((pass+1)); echo "  ok    no output line starts a workflow command"; fi
+# Outside Actions, no line may start with `::` at all. The runner trims leading
+# blanks before reading a command, so an indented `::` counts too.
+if grep -q '^[[:space:]]*::' "$WORK/out"; then fail=$((fail+1)); echo "  FAIL  outside Actions, no output line may start a workflow command"; sed 's/^/        /' "$WORK/out"
+else pass=$((pass+1)); echo "  ok    outside Actions, no output line starts a workflow command"; fi
+# Under Actions, ijson-jcs adds ONE workflow command of its own: the summary
+# notice, built from counts only. That line, and no other, may start with `::`.
+# (Testing for "no `::` line" here failed on every CI run: the tool's own
+# notice is not a forgery, and a name can never reach the start of a line.)
+(cd "$WORK" && GITHUB_ACTIONS=true "$SCRIPT" t) >"$WORK/out" 2>&1 || true
+names 'NOT CANONICAL t/a\x0A::error::forged\x5Cb\x7F.json' "the name is escaped inside Actions too"
+own='^::notice title=ijson-jcs \(report-only\)::ijson-jcs: [0-9]+ file\(s\) checked, [0-9]+ canonical, [0-9]+ not canonical, [0-9]+ invalid; [0-9]+ JSONC carve-out\(s\) skipped\. Fix with: ijson-jcs fix <file>$'
+if [ "$(grep -c '^[[:space:]]*::' "$WORK/out")" = 1 ] && [ "$(grep -cE "$own" "$WORK/out")" = 1 ]; then
+  pass=$((pass+1)); echo "  ok    under Actions, the only workflow command is the tool's own count-only notice"
+else fail=$((fail+1)); echo "  FAIL  under Actions, the only workflow command may be the tool's own count-only notice"; sed 's/^/        /' "$WORK/out"; fi
 
 echo "cannot list, and order"
 fresh; mkdir -p "$WORK/t/locked"; printf '{"a":1}\n' > "$WORK/t/ok.json"; printf '{"a":1}\n' > "$WORK/t/locked/x.json"
