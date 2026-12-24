@@ -130,6 +130,36 @@ BASE="$NOLOCK"
 t "no lock: the first nested action is refused" 1 "did not call" 'wf "$UNCOVERED" v1.3.0 > $W; rm $L'
 BASE="$LOCKED"
 
+# Two subpaths of one repository (acme/multi), and a root action of its own.
+mk_up acme/multi
+sub_rel() { # sub_rel <tag> <bar's call> <root's call>
+  local d="$T/up/acme/multi" f
+  mkdir -p "$d/foo" "$d/bar"
+  for f in "foo/action.yml lib/dep@$DEP1" "bar/action.yml $2" "action.yml $3"; do
+    set -- "$1" "$2" "$3" "${f%% *}" "${f#* }"
+    printf 'name: m\nruns:\n  using: composite\n  steps:\n    - uses: %s\n' "$5" > "$d/$4"
+  done
+  git -C "$d" add -A; tag acme/multi "$1"
+}
+# shellcheck disable=SC2034  # used inside the single-quoted mutations
+{
+M1="$(sub_rel v1.0.0 "lib/dep@$DEP1" "lib/dep@$DEP1")"
+M2="$(sub_rel v1.1.0 "other/thing@$DEP1" "lib/dep@$DEP1")"
+M3="$(sub_rel v1.2.0 "lib/dep@$DEP1" "other/thing@$DEP1")"
+}
+two() { printf 'name: two\non: push\njobs:\n  a:\n    runs-on: x\n    steps:\n      - uses: acme/multi/foo@%s # %s\n      - uses: acme/multi/bar@%s # %s\n' "$1" "$2" "$1" "$2"; }
+keep="$BASE"
+git -C "$R" checkout -q -f "$BASE"; git -C "$R" rm -q "$L" "$R/.github/workflows/reuse.yml"; two "$M1" v1.0.0 > "$R/$W"; git -C "$R" commit -qam two; BASE="$(git -C "$R" rev-parse HEAD)"
+t "no lock: a second subpath is read from the new release" 1 "did not call" 'two "$M2" v1.1.0 > $W; rm -f $L'
+BASE="$keep"
+mlock() { # mlock <sha> <tag>: one record for the repository
+  printf "version: 'v0.0.3'\nworkflows:\n    '%s':\n        - 'acme/multi@%s'\ndependencies:\n    'acme/multi@%s':\n        ref: '%s'\n        commit: 'sha1-%s'\n        owner_id: 1\n        repo_id: 8\n        uses:\n            - 'lib/dep@%s'\n    'lib/dep@%s':\n        ref: 'v1.0.0'\n        commit: 'sha1-%s'\n        owner_id: 5\n        repo_id: 6\n" "$W" "$1" "$1" "$2" "$1" "$DEP1" "$DEP1" "$DEP1"
+}
+one() { printf 'name: one\non: push\njobs:\n  a:\n    runs-on: x\n    steps:\n      - uses: acme/multi/foo@%s # %s\n' "$1" "$2"; }
+git -C "$R" checkout -q -f "$BASE"; git -C "$R" rm -q "$R/.github/workflows/reuse.yml"; one "$M1" v1.0.0 > "$R/$W"; mlock "$M1" v1.0.0 > "$R/$L"; git -C "$R" commit -qam one; BASE="$(git -C "$R" rev-parse HEAD)"
+t "lock: an unused root action does not count" 0 PASS 'one "$M3" v1.2.0 > $W; mlock "$M3" v1.2.0 > $L'
+BASE="$keep"
+
 echo acme/tool > "$T/holds"; t "held action" 1 "is held" ':'; : > "$T/holds"
 FIRST_PARTY_OWNERS=acme t "first-party owner" 1 "first-party" ':'
 mv "$T/up" "$T/up.gone"; t "upstream unreachable is an error, not a pass" 2 "cannot read tags" ':'; mv "$T/up.gone" "$T/up"

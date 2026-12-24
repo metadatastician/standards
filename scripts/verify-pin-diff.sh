@@ -106,13 +106,13 @@ calls() {
   printf '%s\n' "$meta" | yq -o=json -I=0 '.' | jq -r '.runs.steps[]?.uses // empty | select(startswith("docker://") | not)'
 }
 
-# closure owner/repo tag subpath context old-sha: the new release may not bring
+# closure owner/repo tag subpath context old-sha new-sha: the new release may not bring
 # in an action nobody has accepted. With a lock, its record must list every
 # call. Without one, it may call only repositories the old release called.
 closure() {
   local n repo
   fetch_tag "$1" "$2" || die "$4: cannot fetch $1 $2"
-  calls 'FETCH_HEAD^{commit}' "$3" > "$tmp/calls" || die "$4: cannot read the metadata of $1 $2"
+  calls "$6" "$3" > "$tmp/calls" || die "$4: cannot read the metadata of $1 $2"
   [ -s "$tmp/calls" ] || return 0
   if [ "$has_lock" = 1 ]; then
     while IFS= read -r n; do
@@ -204,7 +204,7 @@ for path in "${yamls[@]+"${yamls[@]}"}"; do
     check_tag "$slug" "$v2" "$sha" "$at"
     [[ "$name" != */.github/workflows/* ]] || fail "$at: third-party reusable workflow needs a human"
     sub=""; [ "$rest" = "${rest#*/}" ] || sub="${rest#*/}"
-    bumped+=("$slug|$v2|$sub|$at|$osha")
+    bumped+=("$slug|$v2|$sub|$at|$osha|$sha")
   done
 done
 
@@ -241,7 +241,10 @@ if g cat-file -e "$head:$LOCK" 2>/dev/null; then
       at="${key#*@}"
       [ "$at" = "$ref" ] || [ "$at" = "${commit#sha1-}" ] || fail "lock: $key disagrees with its own record"
       check_tag "$slug" "$ref" "${commit#sha1-}" "lock $key"
-      bumped+=("$slug|$ref||lock record|")
+      # a repository the workflows invoke is already queued, by the paths they
+      # use; only a record they do not invoke is read at its root
+      printf '%s\n' "${bumped[@]+"${bumped[@]}"}" | awk -F'|' -v s="${slug,,}" -v r="$ref" 'tolower($1) == s && $2 == r {f=1} END {exit !f}' \
+        || bumped+=("$slug|$ref||lock record||${commit#sha1-}")
     done < "$tmp/deps"
     # Coverage: HEAD's lock must be BASE's with versions substituted, nothing
     # dropped, added or rewired. Each replaced record maps to the one record of
@@ -287,7 +290,7 @@ if g cat-file -e "$head:$LOCK" 2>/dev/null; then
     || { tail -n 15 "$tmp/sync"; fail "lock does not agree with the workflows"; }
 fi
 for b in "${bumped[@]+"${bumped[@]}"}"; do
-  IFS='|' read -r slug ref sub at osha <<<"$b"
-  closure "$slug" "$ref" "$sub" "$at" "$osha"
+  IFS='|' read -r slug ref sub at osha nsha <<<"$b"
+  closure "$slug" "$ref" "$sub" "$at" "$osha" "$nsha"
 done
 echo "PASS: $base..$head is a pin-only change"
