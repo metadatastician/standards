@@ -320,6 +320,45 @@ covers the unchanged no-hook path. No test runs a real fetching hook (gitbot-fle
 
 The token jobs install `gh-actions-lock` from its release binary, checked against a recorded sha256, not with `gh extension install --pin`: a tag can move.
 
+== Re-pinning the CI gate (`--ci-gate`)
+
+The standards pin applier also moves each repository's
+`.github/workflows/ci-gate.yml` to one commit of
+`hyperpolymath/proven-cicd-and-workflows`. It walks the repositories that have a
+gate profile at that commit, and calls the suite's own
+`scripts/ci-gate-caller.sh render`, taken at the same commit. The default is
+`682c767` (proven-cicd-and-workflows#264). Later commits rename the check from
+`CI/gate` to `CI / gate`; each repository keeps the name it publishes today.
+
+It needs a full clone of the suite, `gh`, `jq` and mikefarah `yq`:
+
+[source,sh]
+----
+# what would change; writes nothing
+bash scripts/apply-workflow-pins-remote.sh --ci-gate --suite ../proven-cicd-and-workflows
+# one repository first
+bash scripts/apply-workflow-pins-remote.sh --fix-ci-gate --suite ../proven-cicd-and-workflows --only hyperpolymath/mathesis
+# then the rest
+bash scripts/apply-workflow-pins-remote.sh --fix-ci-gate --suite ../proven-cicd-and-workflows --skip hyperpolymath/work-queue
+----
+
+It opens pull requests only. It never labels, merges or approves. Each pull
+request changes the gate's own files, so it waits for the owner's
+`gate-change-approved` label.
+
+A repository it cannot change safely gets a `CI-GATE-REFUSED` row with the
+reason, and the run exits 1. The reasons are listed at the top of
+`scripts/lib/ci-gate-repin.sh`. The ones to expect are a repository whose
+`scripts/check-lock-sync.sh` rejects the new empty lock entry, and a ruleset
+that requires a check the change would remove or rename.
+
+`render` runs the consumer's `scripts/check-lock-sync.sh`. The applier runs it
+with an empty environment and a throwaway `HOME`, so it cannot read a token or
+the `gh` login. It can still use the network.
+
+`tests/test_apply_ci_gate_repin.sh` covers these refusals offline against a
+fixture suite. It does not run the real suite.
+
 == Related
 
 * Companion change on the fleet side: `hyperpolymath/gitbot-fleet#717`.

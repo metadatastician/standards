@@ -1,0 +1,216 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
+#
+# Offline controls for `apply-workflow-pins-remote.sh --ci-gate / --fix-ci-gate`
+# (scripts/lib/ci-gate-repin.sh). A fixture suite repository stands in for
+# proven-cicd-and-workflows, with a render that follows the real one's contract
+# (writes the caller, removes the retired guard, runs the consumer's lock
+# checker, exits 1 with "REFUSED consumer-lock-checker"). `gh` is a shim that
+# records every call and clones from local directories. Needs git, jq, yq v4.
+# ok() and bad() always succeed, so `a && ok || bad` is a safe if/else here.
+# shellcheck disable=SC2015,SC2016
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+APPLIER="$ROOT/scripts/apply-workflow-pins-remote.sh"
+W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
+pass=0; fail=0
+ok()  { echo "PASS: $1"; pass=$((pass+1)); }
+bad() { echo "FAIL: $1"; fail=$((fail+1)); }
+
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+g() { git -c commit.gpgsign=false -c init.defaultBranch=main "$@"; }
+
+# ------------------------------------------------------------------ fixture suite
+S="$W/suite"; mkdir -p "$S/templates" "$S/scripts" "$S/profiles/ci-gate/o"
+template() { # template <comment>
+  cat > "$S/templates/ci-gate-caller.yml" <<EOF
+# $1
+name: CI gate
+on:
+  pull_request:
+jobs:
+  gate:
+    permissions:
+      statuses: write
+      checks: read
+    uses: hyperpolymath/proven-cicd-and-workflows/.github/workflows/ci-gate.yml@__CICD_SUITE_SHA__
+    with:
+      context: "CI/gate"
+EOF
+}
+cat > "$S/scripts/ci-gate-caller.sh" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+shift
+while [ $# -gt 0 ]; do case $1 in
+  --suite) suite=$2 ;; --suite-sha) sha=$2 ;; --repo) repo=$2 ;; --checkout) co=$2 ;; --context) ctx=$2 ;;
+esac; shift 2; done
+raw=$(git -C "$suite" show "$sha:templates/ci-gate-caller.yml")
+raw=${raw//__CICD_SUITE_SHA__/$sha}
+raw=${raw//'context: "CI/gate"'/"context: \"$ctx\""}
+case $repo in
+  o/badpin)   raw=${raw//$sha/1111111111111111111111111111111111111111} ;;
+  o/nochecks) raw=${raw//'checks: read'/'checks: none'} ;;
+esac
+printf '%s\n' "$raw" > "$co/.github/workflows/ci-gate.yml"
+rm -f "$co"/.github/workflows/ci-gate-tamper-guard*.yml
+if [ -f "$co/scripts/check-lock-sync.sh" ]; then
+  (cd "$co" && bash scripts/check-lock-sync.sh) || { echo "REFUSED consumer-lock-checker: exited 1" >&2; exit 1; }
+fi
+STUB
+g -C "$W" init -q suite
+template "old template"
+for r in oldname newname fresh ahead custom comment badlock guarded renamed norules leak writes badpin nochecks archived nogate notcaller mixed unknownpin; do
+  echo '{}' > "$S/profiles/ci-gate/o/$r.json"
+done
+g -C "$S" add -A; g -C "$S" commit -qm old; OLD=$(git -C "$S" rev-parse HEAD)
+template "fixed template"; g -C "$S" commit -qam fix; NEW=$(git -C "$S" rev-parse HEAD)
+g -C "$S" commit -qm later --allow-empty; LATER=$(git -C "$S" rev-parse HEAD)
+
+# --------------------------------------------------------------- consumer repos
+caller() { # caller <repo> <pin> <context> [comment] [extra-yaml]
+  mkdir -p "$W/repos/o/$1/.github/workflows"
+  git -C "$S" show "$OLD:templates/ci-gate-caller.yml" \
+    | sed "s|__CICD_SUITE_SHA__|$2|g; s|context: \"CI/gate\"|context: \"$3\"|; ${4:+s|^# old template\$|# $4|}" \
+    > "$W/repos/o/$1/.github/workflows/ci-gate.yml"
+  [ -z "${5-}" ] || printf '%s\n' "$5" >> "$W/repos/o/$1/.github/workflows/ci-gate.yml"
+}
+checker() { mkdir -p "$W/repos/o/$1/scripts"; printf '%s\n' "$2" > "$W/repos/o/$1/scripts/check-lock-sync.sh"; }
+seal() { g -C "$W/repos/o/$1" init -q; g -C "$W/repos/o/$1" add -A; g -C "$W/repos/o/$1" commit -qm x; }
+
+caller oldname "$OLD" 'CI/gate'
+caller newname "$OLD" 'CI / gate'
+caller fresh   "$NEW" 'CI/gate'
+caller ahead   "$LATER" 'CI/gate'
+caller custom  "$OLD" 'CI/gate' '' '  extra: {runs-on: x, steps: []}'
+caller comment "$OLD" 'CI/gate' 'a note this repository added'
+caller badlock "$OLD" 'CI/gate'; checker badlock 'echo refs missing from the lockfile; exit 1'
+caller guarded "$OLD" 'CI/gate'
+cat > "$W/repos/o/guarded/.github/workflows/ci-gate-tamper-guard-caller.yml" <<EOF
+on: [pull_request_target]
+jobs:
+  guard:
+    uses: hyperpolymath/proven-cicd-and-workflows/.github/workflows/ci-gate-tamper-guard.yml@$OLD
+EOF
+caller renamed "$OLD" 'CI/gate'
+caller norules "$OLD" 'CI/gate'
+# The consumer's checker must see no credential and no real HOME.
+caller leak    "$OLD" 'CI/gate'; checker leak '[ -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}${SECRET_PROBE:-}" ] && [ ! -e "$HOME/.probe" ]'
+caller writes  "$OLD" 'CI/gate'; checker writes 'echo x > stray.txt'
+caller badpin  "$OLD" 'CI/gate'
+caller nochecks "$OLD" 'CI/gate'
+caller archived "$OLD" 'CI/gate'
+mkdir -p "$W/repos/o/nogate"; echo x > "$W/repos/o/nogate/README"
+caller notcaller "$OLD" 'CI/gate'; printf 'name: x\njobs:\n  a:\n    runs-on: x\n    steps: []\n' > "$W/repos/o/notcaller/.github/workflows/ci-gate.yml"
+caller mixed "$OLD" 'CI/gate' '' "  gate-pr:
+    uses: hyperpolymath/proven-cicd-and-workflows/.github/workflows/ci-gate.yml@$NEW"
+caller unknownpin 2222222222222222222222222222222222222222 'CI/gate'
+for d in "$W"/repos/o/*; do seal "$(basename "$d")"; done
+
+# ------------------------------------------------------------------------ gh shim
+mkdir -p "$W/bin" "$W/home"; : > "$W/home/.probe"
+cat > "$W/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$1 $2 ${3-} ${4-}" >> "$W_DIR/calls"
+case "$*" in
+  "auth status"*) exit 0 ;;
+  "repo clone "*) git clone -q --depth 1 "file://$W_DIR/repos/$3" "$4" ;;
+  "api --paginate repos/o/norules/rules/"*) echo "gh: forbidden (HTTP 403)" >&2; exit 1 ;;
+  "api --paginate repos/o/guarded/rules/"*) echo "${RULE_GUARD:-}" ;;
+  "api --paginate repos/o/renamed/rules/"*) echo 'CI / gate' ;;
+  "api --paginate "*) exit 0 ;;
+  "api repos/"*"/protection/required_status_checks"*) echo "gh: Branch not protected (HTTP 404)" >&2; exit 1 ;;
+  "api repos/"*"/git/ref/heads/"*) [ -n "${BRANCH_THERE:-}" ] && { echo 3333333333333333333333333333333333333333; exit 0; }; echo '{"message":"Not Found"}'; exit 1 ;;
+  "api repos/"*"/git/refs -X POST "*|"api -X DELETE repos/"*"/git/refs/heads/"*) exit 0 ;;
+  "api graphql --input -") cat > "$W_DIR/payload"; [ -n "${GRAPHQL_FAILS:-}" ] && { echo '{"errors":[{"message":"no"}]}'; exit 1; }
+     echo '{"data":{"createCommitOnBranch":{"commit":{"oid":"0123456789012345678901234567890123456789"}}}}' ;;
+  "pr create"*) echo "https://example.invalid/pr/1" ;;
+  "api repos/o/archived "*) echo "true main" ;;
+  "api repos/"*) echo "false main" ;;
+  *) echo "shim: unhandled: $*" >&2; exit 9 ;;
+esac
+EOF
+chmod +x "$W/bin/gh"
+
+run() { # run <args...>: exit code in rc, rows in $W/out, log in $W/err
+  : > "$W/calls"; rm -f "$W/payload"
+  rc=0
+  W_DIR="$W" PATH="$W/bin:$PATH" HOME="$W/home" GH_TOKEN=probe SECRET_PROBE=probe \
+    bash "$APPLIER" "$@" >"$W/out" 2>"$W/err" || rc=$?
+}
+one() { run "$1" --suite "$S" --suite-sha "$NEW" --only "o/$2"; }
+row() { awk -F'\t' -v r="o/$1" '$1 == r { print $3 "|" $4 }' "$W/out"; }
+writes() { grep -cE '^(api graphql|pr |api repos/[^ ]*/git/refs |api -X )' "$W/calls"; }
+expect() { # expect <repo> <status> <detail-substring> <exit> <label>
+  one --ci-gate "$1"
+  local got; got=$(row "$1")
+  if [ "${got%%|*}" = "$2" ] && [[ ${got#*|} == *"$3"* ]] && [ "$rc" = "$4" ] && [ "$(writes)" = 0 ]; then ok "$5"
+  else bad "$5 (row '$got', exit $rc, writes $(writes))"; sed 's/^/    /' "$W/err" | tail -5; fi
+}
+
+echo "== dry run"
+expect oldname   CI-GATE-WOULD-REPIN "check 'CI/gate'"            0 "an old-name repository keeps CI/gate"
+expect newname   CI-GATE-WOULD-REPIN "check 'CI / gate'"          0 "a new-name repository keeps CI / gate"
+expect comment   CI-GATE-WOULD-REPIN "local comments"             0 "a comment-only difference is allowed and reported"
+expect leak      CI-GATE-WOULD-REPIN "check 'CI/gate'"            0 "the consumer's checker sees no token and no real HOME"
+expect fresh     CI-GATE-FRESH       "-"                          0 "a pin at the target is left alone"
+expect ahead     CI-GATE-AHEAD       "already contains"           0 "a pin that already has the fix is not moved back"
+expect archived  CI-GATE-ARCHIVED    "-"                          0 "an archived repository is left alone"
+expect nogate    CI-GATE-NONE        "-"                          0 "a repository without a gate does not get one"
+echo "== refusals"
+expect badlock   CI-GATE-REFUSED "check-lock-sync.sh rejects"     1 "an older lock checker is refused"
+expect custom    CI-GATE-REFUSED "customised"                     1 "a customised caller is not overwritten"
+expect renamed   CI-GATE-REFUSED "context-required"               1 "a ruleset wanting the other spelling is refused"
+expect norules   CI-GATE-REFUSED "rules-unreadable"               1 "unreadable rules are not 'no rules'"
+expect writes    CI-GATE-REFUSED "unexpected-change"              1 "a change outside the gate's files is refused"
+expect badpin    CI-GATE-REFUSED "verify"                         1 "a caller written with the wrong pin is refused"
+expect nochecks  CI-GATE-REFUSED "verify"                         1 "a caller without checks: read is refused"
+expect notcaller CI-GATE-REFUSED "not-a-caller"                   1 "a ci-gate.yml that is not the suite's caller is refused"
+expect mixed     CI-GATE-REFUSED "mixed-pins"                     1 "two different pins are refused"
+expect unknownpin CI-GATE-REFUSED "pin-unknown"                   1 "a pin the suite clone does not have is refused"
+RULE_GUARD='guard / check' one --ci-gate guarded
+[[ $(row guarded) == CI-GATE-REFUSED\|guard-required* ]] && [ "$rc" = 1 ] \
+  && ok "a required old-guard check is refused" || bad "guard-required: $(row guarded) rc=$rc"
+RULE_GUARD='other / check' one --ci-gate guarded
+[[ $(row guarded) == CI-GATE-WOULD-REPIN\|*"D .github/workflows/ci-gate-tamper-guard-caller.yml"* ]] \
+  && ok "an unrequired old guard is removed" || bad "guard removal: $(row guarded)"
+
+echo "== write mode"
+one --fix-ci-gate guarded
+[[ $(row guarded) == CI-GATE-PR-OPENED\|https://* ]] && [ "$rc" = 0 ] && ok "a pull request is opened" || { bad "fix: $(row guarded) rc=$rc"; tail -5 "$W/err"; }
+[ "$(jq -c '.variables.input.fileChanges | [[.additions[].path], [.deletions[].path]]' "$W/payload")" \
+    = '[[".github/workflows/ci-gate.yml"],[".github/workflows/ci-gate-tamper-guard-caller.yml"]]' ] \
+  && ok "the commit adds the caller and deletes the guard, nothing else" || bad "payload files"
+[ "$(jq -r '.variables.input.expectedHeadOid' "$W/payload")" = "$(git -C "$W/repos/o/guarded" rev-parse HEAD)" ] \
+  && ok "the commit is made on the head that was judged" || bad "payload head"
+jq -r '.variables.input.message.body' "$W/payload" > "$W/body"
+grep -q 'gate-change-approved' "$W/body" && ok "the body names the owner's label" || bad "body"
+if grep -qE '/labels|/merge|/reviews|^pr (merge|review|edit)' "$W/calls"; then bad "a label, merge or review call was made"; else ok "no label, merge or review call"; fi
+BRANCH_THERE=1 one --fix-ci-gate oldname
+[[ $(row oldname) == CI-GATE-BRANCH-EXISTS\|* ]] && [ "$(writes)" = 0 ] && [ "$rc" = 0 ] \
+  && ok "an existing re-pin branch is left as it is" || bad "branch-exists: $(row oldname) writes=$(writes)"
+GRAPHQL_FAILS=1 one --fix-ci-gate oldname
+[[ $(row oldname) == CI-GATE-PR-FAILED\|* ]] && grep -q '^api -X DELETE repos/o/oldname/git/refs/heads/' "$W/calls" && [ "$rc" = 1 ] \
+  && ok "a failed commit is reported and its branch removed" || bad "pr-failed: $(row oldname) rc=$rc"
+one --fix-ci-gate badlock
+[ "$(writes)" = 0 ] && ok "a refused repository gets no branch, commit or pull request" || bad "refused repo was written"
+
+echo "== walking and options"
+run --ci-gate --suite "$S" --suite-sha "$NEW" --skip o/badlock,o/custom
+[ "$(row badlock)" = 'CI-GATE-SKIPPED|-' ] && ok "--skip leaves a repository out" || bad "skip: $(row badlock)"
+[ "$(tail -n +2 "$W/out" | wc -l)" = "$(git -C "$S" ls-tree -r --name-only "$NEW" profiles/ci-gate | grep -c '\.json$')" ] \
+  && ok "every profiled repository has exactly one row" || bad "row count $(tail -n +2 "$W/out" | wc -l)"
+run --ci-gate --suite "$S" --suite-sha "$NEW" --only o/absent
+[ "$rc" = 1 ] && ok "--only without a profile is an error, not an empty success" || bad "only-absent rc=$rc"
+for flags in "--ci-gate --fix" "--ci-gate --ensure-squabbler" "--fix-ci-gate --fix-content"; do
+  # shellcheck disable=SC2086
+  run $flags --suite "$S"
+  [ "$rc" = 2 ] && [ "$(writes)" = 0 ] && ok "refuses '$flags'" || bad "'$flags' rc=$rc"
+done
+run --suite "$S"; [ "$rc" = 2 ] && ok "--suite without the mode is refused" || bad "lone --suite rc=$rc"
+git clone -q --depth 1 "file://$S" "$W/shallow"
+run --ci-gate --suite "$W/shallow" --suite-sha "$LATER"
+[ "$rc" = 2 ] && grep -q shallow "$W/err" && ok "a shallow suite clone is refused" || bad "shallow rc=$rc"
+
+echo "passed=$pass failed=$fail"; [ "$fail" -eq 0 ]
