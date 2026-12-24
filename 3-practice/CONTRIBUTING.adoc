@@ -23,8 +23,8 @@ provide it.
 `just hooks-install` installs `hooks/pre-commit`, which checks staged files
 before a commit leaves your machine. It blocks banned languages and Makefiles,
 warns about source files without an SPDX header, and blocks added lines that
-reintroduce `6a2` or `agent_instructions`, two of the deprecated names in
-`0-canon/CANONICAL-NAMES.adoc`. It does not check the others, such as `weft`.
+reintroduce `6a2`, `agent_instructions` or `weft`, three of the deprecated names in
+`0-canon/CANONICAL-NAMES.adoc`. It does not check the others.
 
 == Check your change
 
