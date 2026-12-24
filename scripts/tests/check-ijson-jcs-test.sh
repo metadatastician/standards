@@ -142,11 +142,19 @@ echo "names in reports"
 # command in a CI log; control bytes and the backslash are shown as \xNN.
 fresh; printf '{"b":1,"a":2}\n' > "$WORK/t/$(printf 'a\n::error::forged\\b\177.json')"
 printf '{"b":1,"a":2}\n' > "$WORK/t/plain.json"
-(cd "$WORK" && "$SCRIPT" t) >"$WORK/out" 2>&1 || true
+# Outside Actions the gate prints no workflow command at all. Under Actions
+# (GITHUB_ACTIONS set, as in CI) it adds one of its own, the report-only
+# `::notice title=ijson-jcs (report-only)::` summary; that line is by design,
+# so it is the only `::` line allowed, and a name must never add another.
+(cd "$WORK" && env -u GITHUB_ACTIONS "$SCRIPT" t) >"$WORK/out" 2>&1 || true
 names 'NOT CANONICAL t/a\x0A::error::forged\x5Cb\x7F.json' "control bytes and a backslash in a name are escaped"
 names 'NOT CANONICAL t/plain.json' "an ordinary name is unchanged"
-if grep -q '^::' "$WORK/out"; then fail=$((fail+1)); echo "  FAIL  no output line may start a workflow command"; sed 's/^/        /' "$WORK/out"
-else pass=$((pass+1)); echo "  ok    no output line starts a workflow command"; fi
+if grep -q '^::' "$WORK/out"; then fail=$((fail+1)); echo "  FAIL  no output line may start a workflow command (outside Actions)"; sed 's/^/        /' "$WORK/out"
+else pass=$((pass+1)); echo "  ok    no output line starts a workflow command (outside Actions)"; fi
+(cd "$WORK" && GITHUB_ACTIONS=true "$SCRIPT" t) >"$WORK/out" 2>&1 || true
+if [ "$(grep -c '^::' "$WORK/out")" = 1 ] && grep -q '^::notice title=ijson-jcs (report-only)::' "$WORK/out"; then
+  pass=$((pass+1)); echo "  ok    under Actions the only workflow command is the gate's own notice"
+else fail=$((fail+1)); echo "  FAIL  under Actions the only workflow command must be the gate's own notice"; sed 's/^/        /' "$WORK/out"; fi
 
 echo "cannot list, and order"
 fresh; mkdir -p "$WORK/t/locked"; printf '{"a":1}\n' > "$WORK/t/ok.json"; printf '{"a":1}\n' > "$WORK/t/locked/x.json"
