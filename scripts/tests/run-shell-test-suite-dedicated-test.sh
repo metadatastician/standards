@@ -35,7 +35,10 @@ make_runner() {
     exit 1
   fi
   {
-    sed -n '1,/^# BEGIN DEDICATED_TESTS$/p' "$SCRIPT"
+    # One fixed heavy entry, whatever the shipped HEAVY_TESTS holds.
+    awk '/^# BEGIN HEAVY_TESTS$/ { print "HEAVY_TESTS=(tests/test_apply_workflow_pins_remote.sh)"; skip = 1; next }
+         /^# END HEAVY_TESTS$/ { skip = 0; next }
+         !skip' "$SCRIPT" | sed -n '1,/^# BEGIN DEDICATED_TESTS$/p'
     echo "DEDICATED_TESTS=("
     local e
     for e in "$@"; do printf '  %s\n' "$e"; done
@@ -223,6 +226,8 @@ else
   bad "the shipped list lost the Agda trusted-base test"
 fi
 for e in "${shipped[@]}"; do t_pass "${e%%=*}"; done
+# The shipped runner also needs its own heavy entries to exist in the fixture.
+while read -r h; do t_pass "$h"; done < <(sed -n '/^# BEGIN HEAVY_TESTS$/,/^# END HEAVY_TESTS$/p' "$SCRIPT" | sed -n 's/^  \([^ ]*\.sh\)$/\1/p')
 run light 0 "every shipped entry is run by the real workflow it names" "$SCRIPT"
 if grep -qE '^[[:space:]]+paths:' "$ROOT/.github/workflows/proof-receipt-tools.yml"; then
   bad "proof-receipt-tools.yml has a paths: filter again, so the Agda test can be skipped"

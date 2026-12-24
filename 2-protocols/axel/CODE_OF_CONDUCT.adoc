@@ -73,6 +73,7 @@ each other doesn’t get us anywhere. Instead, focus on helping to resolve
 issues and learning from mistakes.
 
 Original text courtesy of the
+// hypatia: allow content_patterns/http_in_docs -- the http URL is the address web.archive.org captured; it is part of the archive link
 https://web.archive.org/web/20141109123859/http://speakup.io/coc.html[Speak
 Up! project].
 

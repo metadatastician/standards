@@ -320,6 +320,81 @@ covers the unchanged no-hook path. No test runs a real fetching hook (gitbot-fle
 
 The token jobs install `gh-actions-lock` from its release binary, checked against a recorded sha256, not with `gh extension install --pin`: a tag can move.
 
+== Re-pinning the CI gate (`--ci-gate`)
+
+The standards pin applier also moves each repository's
+`.github/workflows/ci-gate.yml` to one commit of
+`hyperpolymath/proven-cicd-and-workflows`. It walks the repositories that have a
+gate profile at that commit, and calls the suite's own
+`scripts/ci-gate-caller.sh render`, taken at the same commit. The default is
+`682c767` (proven-cicd-and-workflows#264). Later commits rename the check from
+`CI/gate` to `CI / gate`; each repository keeps the name it publishes today.
+
+A target from before `6544e30` is refused (exit 2). That commit moved the tamper
+guard inside `CI/gate`; the old separate guard workflow runs on
+`pull_request_target`, which GitHub now blocks by default in public repositories.
+
+It needs a full clone of the suite, `gh`, `jq`, mikefarah `yq` and
+`bubblewrap` (`bwrap`) with user namespaces:
+
+[source,sh]
+----
+# what would change; writes nothing
+bash scripts/apply-workflow-pins-remote.sh --ci-gate --suite ../proven-cicd-and-workflows
+# one repository first
+bash scripts/apply-workflow-pins-remote.sh --fix-ci-gate --suite ../proven-cicd-and-workflows --only hyperpolymath/mathesis
+# then the rest
+bash scripts/apply-workflow-pins-remote.sh --fix-ci-gate --suite ../proven-cicd-and-workflows --skip hyperpolymath/work-queue
+----
+
+It opens draft pull requests only. It never labels, marks ready, merges or
+approves. Each changes the gate's own files, so it waits for the owner's
+`gate-change-approved` label. A draft cannot be merged: mark it ready only
+after reading it and adding the label. Where GitHub refuses a draft, the row is
+`CI-GATE-PR-FAILED`, the reason is logged and nothing is left behind; it never
+opens a pull request that is ready to merge instead.
+
+*Do not merge without the label, even if green.* Until the re-pin is on the
+default branch, the old gate runs from there and writes to the same status, and
+the last write wins. An old gate that does not ask for the label can turn the
+new gate's failure into success, so a green check is not approval. Only the draft
+state holds the merge, and anyone with write access can lift it. Each pull
+request and the run summary carry the warning.
+
+A repository it cannot change safely gets a `CI-GATE-REFUSED` row with the
+reason, and the run exits 1. The reasons are listed at the top of
+`scripts/lib/ci-gate-repin.sh`. The ones to expect are a repository whose
+`scripts/check-lock-sync.sh` rejects the new empty lock entry, and a ruleset
+that requires a check the change would remove or rename.
+
+`render` normally runs the consumer's `scripts/check-lock-sync.sh`, which is
+that repository's code, so the applier renders twice, each time inside `bwrap`
+on its own copy of the clone. The files it commits come from a render with
+`--skip-consumer-checker`, in which none of the repository's code runs. The
+checker runs in a second render and only its result is kept; a checker that
+changes a file is refused. Inside `bwrap` there is `/usr`, the suite's scripts
+and the copy, with no host `HOME`, no other process, no network and an empty
+environment. The applier never runs `git` in a copy. Without `bwrap` the run
+stops. There is no unsandboxed fallback.
+
+Ubuntu 24.04 denies unprivileged user namespaces; `.github/workflows/self-test.yml`
+shows the AppArmor profile that allows them for `bwrap` alone.
+
+
+`tests/test_apply_ci_gate_repin.sh` covers these refusals offline against a
+fixture suite. It does not run the real suite.
+
+== Central verification of pin pull requests (not yet enforced)
+
+`scripts/verify-pin-diff.sh REPO BASE HEAD` decides, from git objects alone, whether
+a change is only an honest third-party pin bump, so that no CI need run in the
+target repository (metadatastician-governance#91). The script header states the
+rules. It refuses anything it cannot prove, including a release that adds a new
+locked dependency, which then needs a human. It says nothing about whether a new
+release is safe to run. No workflow calls it yet and it posts no status: that
+needs a verifier credential separate from the applier's, and a ruleset requiring
+its check from that app only. Both are owner settings.
+
 == Related
 
 * Companion change on the fleet side: `hyperpolymath/gitbot-fleet#717`.
