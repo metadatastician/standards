@@ -112,7 +112,8 @@ cg_comment_diff() {
 }
 
 # cg_guard_names <checkout>: every name a retired guard job can report under, its
-# id and its `name:`, one per line. Returns 1 when a name cannot be known.
+# id and its `name:`, one per line. A matrix job reports as `<name> (values)`, so
+# the caller also matches that prefix. Returns 1 when a name cannot be known.
 cg_guard_names() {
   local f names
   for f in "$1"/.github/workflows/ci-gate-tamper-guard*.yml "$1"/.github/workflows/ci-gate-tamper-guard*.yaml; do
@@ -325,7 +326,7 @@ cg_repo() {
     fi
     while IFS= read -r g; do
       [ -n "$g" ] || continue
-      if [[ $r == "$g" || $r == "$g / "* || ${r,,} == *tamper* ]]; then
+      if [[ $r == "$g" || $r == "$g / "* || $r == "$g ("* || ${r,,} == *tamper* ]]; then
         cg_row "$repo" CI-GATE-REFUSED "guard-required: the rules require '$r', which the removed guard workflow reports" "$tsv"; return
       fi
     done <<< "$guard_names"

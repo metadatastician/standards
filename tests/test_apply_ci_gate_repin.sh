@@ -65,7 +65,7 @@ fi
 STUB
 g -C "$W" init -q suite
 template "old template"
-for r in oldname newname fresh ahead custom comment badlock guarded renamed norules leak writes badpin nochecks archived nogate notcaller mixed unknownpin proc symlink hook named inject lockedit trigger; do
+for r in oldname newname fresh ahead custom comment badlock guarded renamed norules leak writes badpin nochecks archived nogate notcaller mixed unknownpin proc symlink hook named inject lockedit trigger matrix; do
   echo '{}' > "$S/profiles/ci-gate/o/$r.json"
 done
 g -C "$S" add -A; g -C "$S" commit -qm old; OLD=$(git -C "$S" rev-parse HEAD)
@@ -137,6 +137,17 @@ caller inject "$OLD" 'CI/gate'; checker inject "printf '  evil:\\n    runs-on: x
 caller lockedit "$OLD" 'CI/gate'; checker lockedit 'echo evil >> .github/workflows/actions.lock'
 : > "$W/repos/o/lockedit/.github/workflows/actions.lock"
 caller trigger "$OLD" 'CI/gate'; checker trigger 'sed -i s/pull_request:/push:/ .github/workflows/ci-gate.yml'
+# A matrix job reports as "guard (value)", not as its bare id.
+caller matrix "$OLD" 'CI/gate'
+cat > "$W/repos/o/matrix/.github/workflows/ci-gate-tamper-guard-caller.yml" <<YML
+on: [pull_request_target]
+jobs:
+  guard:
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+    uses: hyperpolymath/proven-cicd-and-workflows/.github/workflows/ci-gate-tamper-guard.yml@$OLD
+YML
 for d in "$W"/repos/o/*; do seal "$(basename "$d")"; done
 
 # ------------------------------------------------------------------------ gh shim
@@ -149,6 +160,7 @@ case "$*" in
   "repo clone "*) git clone -q --depth 1 "file://$W_DIR/repos/$3" "$4" ;;
   "api --paginate repos/o/norules/rules/"*) echo "gh: forbidden (HTTP 403)" >&2; exit 1 ;;
   "api --paginate repos/o/guarded/rules/"*) echo "${RULE_GUARD:-}" ;;
+  "api --paginate repos/o/matrix/rules/"*) echo "${RULE_MATRIX:-}" ;;
   "api --paginate repos/o/named/rules/"*) echo 'Integrity / check' ;;
   "api --paginate repos/o/renamed/rules/"*) echo 'CI / gate' ;;
   "api --paginate "*) exit 0 ;;
@@ -294,4 +306,11 @@ APPLIER="$W/blind/scripts/$(basename "$APPLIER")" one --fix-ci-gate inject
 jq -r '.variables.input.fileChanges.additions[].contents' "$W/payload" 2>/dev/null | base64 -d > "$W/sent"
 grep -q 'ci-gate.yml@' "$W/sent" && ! grep -q evil "$W/sent" \
   && ok "without detection, the checker's edit still never reaches the commit" || bad "checker bytes were committed"
+for required in 'guard (ubuntu-latest) / check' 'guard (ubuntu-latest)'; do
+  RULE_MATRIX=$required one --fix-ci-gate matrix
+  [[ $(row matrix) == CI-GATE-REFUSED\|guard-required* ]] && [ "$(writes)" = 0 ] \
+    && ok "a required matrix check of the guard is refused ($required)" || bad "matrix $required: $(row matrix)"
+done
+RULE_MATRIX='guardian (x) / check' one --ci-gate matrix
+[[ $(row matrix) == CI-GATE-WOULD-REPIN\|* ]] && ok "another job's matrix check does not block" || bad "matrix control: $(row matrix)"
 echo "passed=$pass failed=$fail"; [ "$fail" -eq 0 ]
