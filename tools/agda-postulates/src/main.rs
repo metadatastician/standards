@@ -6,7 +6,10 @@
 use std::io::Write;
 
 fn main() {
-    let argv: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
+    let argv: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
     let out = agda_postulates::run(&argv);
     // A failed write (a closed pipe) is not an outcome of the reader.
     let _ = std::io::stdout().write_all(out.stdout.as_bytes());
