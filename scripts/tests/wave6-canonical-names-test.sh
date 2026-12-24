@@ -35,6 +35,18 @@ if bash "$CHK" HEAD >/dev/null 2>&1; then bad "new '6a2' token not blocked"; els
 printf 'agent_instructions live here\n' > "$f"
 git add "$f" 2>/dev/null
 if bash "$CHK" HEAD >/dev/null 2>&1; then bad "new 'agent_instructions' not blocked"; else ok "new 'agent_instructions' blocked"; fi
+# weft, the joinery layer renamed to spline
+printf 'the weft layer carries the data\n' > "$f"
+git add "$f" 2>/dev/null
+if bash "$CHK" HEAD >/dev/null 2>&1; then bad "new 'weft' not blocked"; else ok "new 'weft' blocked"; fi
+# a word that only contains it is not the deprecated name
+printf 'a weftless line\n' > "$f"
+git add "$f" 2>/dev/null
+bash "$CHK" HEAD >/dev/null 2>&1 && ok "'weftless' not mistaken for 'weft'" || bad "'weftless' wrongly blocked"
+# a line naming the rename (weft and spline together) describes it, not uses it
+printf 'spline was renamed from weft\n' > "$f"
+git add "$f" 2>/dev/null
+bash "$CHK" HEAD >/dev/null 2>&1 && ok "line describing the weft rename passes" || bad "line describing the weft rename wrongly blocked"
 git reset -q "$f" 2>/dev/null; rm -f "$f"
 
 echo "== guard blocks a newly-added deprecated directory =="

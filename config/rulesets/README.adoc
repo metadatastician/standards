@@ -139,7 +139,41 @@ Measured 2026-09-20 with the estate's fine-grained PAT:
   `PUT /orgs/ORG/rulesets/ID?dry-run=true` validates and writes nothing, and the same body
   without `dry-run` applies. Repo-level `PUT .../rulesets/ID` stayed 403 for that same token,
   so org rulesets are writable and per-repository ones are not — the two need different grants.
+
+| `?dry-run=true` on `POST .../rulesets` and `PUT .../rulesets/ID` (repository)
+| **Unmeasured.** GitHub's published REST description (`github/rest-api-description`, read
+  2026-12-23) declares no `dry-run` parameter on any ruleset endpoint, org or repository, so
+  the org behaviour above is observed rather than documented. An attempt on 2026-12-23 from an
+  agent session was refused by that session's GitHub proxy (403, "Write access to this GitHub
+  API path is not permitted through this proxy") before GitHub evaluated it. Nothing was created.
+  Measure it with `scripts/probe-ruleset-dry-run.sh` (below) and replace this row with the result.
 |===
+
+=== Measuring repository dry-run: `scripts/probe-ruleset-dry-run.sh`
+
+The probe is report-only unless you pass `--run`. It needs a token that can write the
+repository's rulesets. It creates one ruleset named `Probe-DryRun` that is disabled, has no
+bypass actors, and targets only `refs/heads/probe-dryrun-nonexistent`, a branch it first
+checks does not exist. Even if every call wrote, nothing would be enforced on a real branch.
+The probe makes these calls:
+
+. a dry-run POST, then a re-list, to see whether it created the ruleset;
+. a real POST, only if the dry-run created nothing;
+. a dry-run PUT that adds a rule, then a read of the rules and of `.../rulesets/ID/history`;
+. a dry-run PUT with an invalid rule type, to see whether dry-run at least validates;
+. a DELETE of the probe, only after re-checking that it still has the inert shape.
+
+An EXIT trap removes the probe if a step fails part-way. The probe refuses to run if a
+`Probe-DryRun` ruleset already exists. `--cleanup` deletes a leftover probe only if it still
+has the inert shape. A write refused before GitHub sees it is reported as `BLOCKED` with an
+`UNMEASURED` verdict, never as a result. Tests: `tests/test_probe_ruleset_dry_run.sh`.
+
+Run it, for example on `metadatastician/standards`, with:
+
+[source,bash]
+----
+scripts/probe-ruleset-dry-run.sh --repo metadatastician/standards --run
+----
 
 == Update the matrix by testing it, not by trusting it
 
