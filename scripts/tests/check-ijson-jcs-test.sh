@@ -142,11 +142,24 @@ echo "names in reports"
 # command in a CI log; control bytes and the backslash are shown as \xNN.
 fresh; printf '{"b":1,"a":2}\n' > "$WORK/t/$(printf 'a\n::error::forged\\b\177.json')"
 printf '{"b":1,"a":2}\n' > "$WORK/t/plain.json"
-(cd "$WORK" && "$SCRIPT" t) >"$WORK/out" 2>&1 || true
+# Inside GitHub Actions `gate` adds one ::notice summary of its own, so the
+# environment is set on each side rather than inherited from whoever runs this.
+(cd "$WORK" && env -u GITHUB_ACTIONS "$SCRIPT" t) >"$WORK/out" 2>&1 || true
 names 'NOT CANONICAL t/a\x0A::error::forged\x5Cb\x7F.json' "control bytes and a backslash in a name are escaped"
 names 'NOT CANONICAL t/plain.json' "an ordinary name is unchanged"
-if grep -q '^::' "$WORK/out"; then fail=$((fail+1)); echo "  FAIL  no output line may start a workflow command"; sed 's/^/        /' "$WORK/out"
+# The runner trims leading blanks before reading a command, so these do too.
+if grep -q '^[[:space:]]*::' "$WORK/out"; then fail=$((fail+1)); echo "  FAIL  no output line may start a workflow command"; sed 's/^/        /' "$WORK/out"
 else pass=$((pass+1)); echo "  ok    no output line starts a workflow command"; fi
+(cd "$WORK" && GITHUB_ACTIONS=true "$SCRIPT" t) >"$WORK/out" 2>&1 || true
+names 'NOT CANONICAL t/a\x0A::error::forged\x5Cb\x7F.json' "the name is escaped inside Actions too"
+commands="$(grep '^[[:space:]]*::' "$WORK/out" || true)"
+case "$commands" in
+  *$'\n'*) ok_commands=0 ;;
+  '::notice title=ijson-jcs (report-only)::ijson-jcs: 2 file(s) checked, '*) ok_commands=1 ;;
+  *) ok_commands=0 ;;
+esac
+if [ "$ok_commands" = 1 ]; then pass=$((pass+1)); echo "  ok    inside Actions the only workflow command is the gate's own notice"
+else fail=$((fail+1)); echo "  FAIL  inside Actions the only workflow command is the gate's own notice"; sed 's/^/        | /' "$WORK/out"; fi
 
 echo "cannot list, and order"
 fresh; mkdir -p "$WORK/t/locked"; printf '{"a":1}\n' > "$WORK/t/ok.json"; printf '{"a":1}\n' > "$WORK/t/locked/x.json"
