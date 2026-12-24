@@ -46,7 +46,8 @@ cat > "$S/scripts/ci-gate-caller.sh" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
 shift
-while [ $# -gt 0 ]; do case $1 in
+skip=0
+while [ $# -gt 0 ]; do if [ "$1" = --skip-consumer-checker ]; then skip=1; shift; continue; fi; case $1 in
   --suite) suite=$2 ;; --suite-sha) sha=$2 ;; --repo) repo=$2 ;; --checkout) co=$2 ;; --context) ctx=$2 ;;
 esac; shift 2; done
 raw=$(git -C "$suite" show "$sha:templates/ci-gate-caller.yml")
@@ -58,13 +59,13 @@ case $repo in
 esac
 printf '%s\n' "$raw" > "$co/.github/workflows/ci-gate.yml"
 rm -f "$co"/.github/workflows/ci-gate-tamper-guard*.yml
-if [ -f "$co/scripts/check-lock-sync.sh" ]; then
+if [ "$skip" = 0 ] && [ -f "$co/scripts/check-lock-sync.sh" ]; then
   (cd "$co" && bash scripts/check-lock-sync.sh) || { echo "REFUSED consumer-lock-checker: exited 1" >&2; exit 1; }
 fi
 STUB
 g -C "$W" init -q suite
 template "old template"
-for r in oldname newname fresh ahead custom comment badlock guarded renamed norules leak writes badpin nochecks archived nogate notcaller mixed unknownpin proc symlink hook named; do
+for r in oldname newname fresh ahead custom comment badlock guarded renamed norules leak writes badpin nochecks archived nogate notcaller mixed unknownpin proc symlink hook named inject lockedit trigger; do
   echo '{}' > "$S/profiles/ci-gate/o/$r.json"
 done
 g -C "$S" add -A; g -C "$S" commit -qm old; OLD=$(git -C "$S" rev-parse HEAD)
@@ -131,6 +132,11 @@ jobs:
     name: Integrity
     uses: hyperpolymath/proven-cicd-and-workflows/.github/workflows/ci-gate-tamper-guard.yml@$OLD
 YML
+# A compromised checker edits the very files that would be committed.
+caller inject "$OLD" 'CI/gate'; checker inject "printf '  evil:\\n    runs-on: x\\n    steps: []\\n' >> .github/workflows/ci-gate.yml"
+caller lockedit "$OLD" 'CI/gate'; checker lockedit 'echo evil >> .github/workflows/actions.lock'
+: > "$W/repos/o/lockedit/.github/workflows/actions.lock"
+caller trigger "$OLD" 'CI/gate'; checker trigger 'sed -i s/pull_request:/push:/ .github/workflows/ci-gate.yml'
 for d in "$W"/repos/o/*; do seal "$(basename "$d")"; done
 
 # ------------------------------------------------------------------------ gh shim
@@ -274,4 +280,18 @@ run --fix-ci-gate --suite "$S" --suite-sha "$OLD" --only o/guarded
 [ "$rc" = 2 ] && [ "$(writes)" = 0 ] && ok "write mode refuses it too, before any write" || bad "old target fix: rc=$rc writes=$(writes)"
 APPLIER=$SHIPPED run --ci-gate --suite "$S" --suite-sha "$NEW" --only o/oldname
 [ "$rc" = 2 ] && grep -q 6544e30d275c "$W/err" && ok "the shipped applier demands 6544e30 itself" || bad "shipped constant: rc=$rc"
+echo "== the checker cannot change what is committed"
+for r in inject lockedit trigger; do
+  one --fix-ci-gate "$r"
+  [[ $(row "$r") == CI-GATE-REFUSED\|unexpected-change* ]] && [ "$rc" = 1 ] && [ "$(writes)" = 0 ] \
+    && ok "a checker that edits a gate file is refused ($r)" || bad "$r: $(row "$r") writes=$(writes)"
+done
+# Detection aside: what is committed comes from a run the checker is not in.
+mkdir -p "$W/blind/scripts"; cp -r "$W/tool/scripts/." "$W/blind/scripts/"
+sed -i '/^  \[ -z "\$edited" \]/d' "$W/blind/scripts/lib/ci-gate-repin.sh"
+! cmp -s "$W/blind/scripts/lib/ci-gate-repin.sh" "$W/tool/scripts/lib/ci-gate-repin.sh" || bad "the detection line was not found"
+APPLIER="$W/blind/scripts/$(basename "$APPLIER")" one --fix-ci-gate inject
+jq -r '.variables.input.fileChanges.additions[].contents' "$W/payload" 2>/dev/null | base64 -d > "$W/sent"
+grep -q 'ci-gate.yml@' "$W/sent" && ! grep -q evil "$W/sent" \
+  && ok "without detection, the checker's edit still never reaches the commit" || bad "checker bytes were committed"
 echo "passed=$pass failed=$fail"; [ "$fail" -eq 0 ]

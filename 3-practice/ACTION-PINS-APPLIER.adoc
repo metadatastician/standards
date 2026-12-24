@@ -363,12 +363,15 @@ reason, and the run exits 1. The reasons are listed at the top of
 `scripts/check-lock-sync.sh` rejects the new empty lock entry, and a ruleset
 that requires a check the change would remove or rename.
 
-`render` runs the consumer's `scripts/check-lock-sync.sh`, which is that
-repository's code. The applier runs `render` inside `bwrap`, on a copy of the
-clone: it sees `/usr`, the suite's scripts and the copy, with no host `HOME`,
-no other process, no network and an empty environment. The applier then reads
-the copy's files and never runs `git` in it. Without `bwrap` the run stops.
-There is no unsandboxed fallback.
+`render` normally runs the consumer's `scripts/check-lock-sync.sh`, which is
+that repository's code, so the applier renders twice, each time inside `bwrap`
+on its own copy of the clone. The files it commits come from a render with
+`--skip-consumer-checker`, in which none of the repository's code runs. The
+checker runs in a second render and only its result is kept; a checker that
+changes a file is refused. Inside `bwrap` there is `/usr`, the suite's scripts
+and the copy, with no host `HOME`, no other process, no network and an empty
+environment. The applier never runs `git` in a copy. Without `bwrap` the run
+stops. There is no unsandboxed fallback.
 
 Ubuntu 24.04 denies unprivileged user namespaces; `.github/workflows/self-test.yml`
 shows the AppArmor profile that allows them for `bwrap` alone.

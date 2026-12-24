@@ -331,10 +331,18 @@ cg_repo() {
     done <<< "$guard_names"
   done <<< "$required"
 
-  local out rc=0 box="$work/box"
-  rm -rf "$box"; cp -a "$dir" "$box" || { cg_row "$repo" CI-GATE-UNREADABLE "copy failed" "$tsv"; return; }
-  out=$(cg_sandbox "$box" "$work/suite.git" "$tools" bash /sandbox/tools/scripts/ci-gate-caller.sh render \
-          --suite /sandbox/suite --suite-sha "$sha" --repo "$repo" --checkout /sandbox/checkout --context "$ctx" 2>&1) || rc=$?
+  # The files to commit come from a render in which no code of this repository
+  # runs. Its lock checker then runs in a second render, on a second copy, and
+  # only the result is kept: nothing it writes can reach the pull request.
+  local out rc=0 box="$work/box" checked="$work/checked"
+  local render=(bash /sandbox/tools/scripts/ci-gate-caller.sh render --suite /sandbox/suite
+                --suite-sha "$sha" --repo "$repo" --checkout /sandbox/checkout --context "$ctx")
+  rm -rf "$box" "$checked"
+  if ! cp -a "$dir" "$box" || ! cp -a "$dir" "$checked"; then cg_row "$repo" CI-GATE-UNREADABLE "copy failed" "$tsv"; return; fi
+  out=$(cg_sandbox "$box" "$work/suite.git" "$tools" "${render[@]}" --skip-consumer-checker 2>&1) || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    out=$(cg_sandbox "$checked" "$work/suite.git" "$tools" "${render[@]}" 2>&1) || rc=$?
+  fi
   out=${out//[$'\001'-$'\010'$'\013'-$'\037']/}
   if [ "$rc" -ne 0 ]; then
     local why
@@ -345,7 +353,10 @@ cg_repo() {
     cg_row "$repo" CI-GATE-REFUSED "render: ${why//$'\t'/ }" "$tsv"; return
   fi
 
-  local changes
+  local changes edited
+  # A checker has no business writing; say so if it did. Safety does not rest on this.
+  edited=$(cg_changes "$box" "$checked" || true)
+  [ -z "$edited" ] || { cg_row "$repo" CI-GATE-REFUSED "unexpected-change: the lock checker changed files: $(tr '\n' ';' <<< "$edited")" "$tsv"; return; }
   changes=$(cg_changes "$dir" "$box") || { cg_row "$repo" CI-GATE-REFUSED "unexpected-change: $(tr '\n' ';' <<< "$changes")" "$tsv"; return; }
   [ -n "$changes" ] || { cg_row "$repo" CI-GATE-REFUSED "verify: render changed nothing though the pin is old" "$tsv"; return; }
   local after
