@@ -108,19 +108,21 @@ jobs:
             echo "::error::could not inspect the branch rules at all — this is not a pass"
             exit 1
           fi
-          # MQ-UNPRODUCIBLE and MQ-SKIPPED (--merge-queue) are findings too: a required
-          # context whose workflow lacks `merge_group`, or whose publishing job has an
-          # event-gated `if:` that is false there. The first stalls a merge queue; the
-          # second is worse, because a skipped job reports as a pass. Enabling the
-          # queue before these are zero would merge commits on which a required check
-          # never ran.
+          # MQ-UNPRODUCIBLE, MQ-SKIPPED and MQ-UNVERIFIED (--merge-queue) are findings
+          # too: a required context whose workflow lacks `merge_group`, whose
+          # publishing job has an `if:` that is false there, or whose `if:` is outside
+          # the closed SAFE grammar so the guard cannot show it runs there
+          # (docs/MERGE-QUEUE-IF-GRAMMAR.adoc; the repair is one line). The first
+          # stalls a merge queue; the others are worse, because a skipped job reports
+          # as a pass. Enabling the queue before these are zero would merge commits on
+          # which a required check never ran.
           # Findings = every required context that cannot be satisfied on a pull
           # request. `app-owned` and `producible` are not findings.
           # Three verdicts are findings, and the third is easy to forget: a
           # data-dependent RULE (`code_coverage`, `code_quality`) never appears
           # as a status context, so it cannot be caught by looking at contexts,
           # yet it blocks every pull request exactly like an unproducible one.
-          jq -r '[.results[] | select(.verdict == "PR-UNPRODUCIBLE" or .verdict == "UNSATISFIABLE" or .verdict == "UNSATISFIED-RULE" or .verdict == "MQ-UNPRODUCIBLE" or .verdict == "MQ-SKIPPED") | .context] | .[]' \
+          jq -r '[.results[] | select(.verdict == "PR-UNPRODUCIBLE" or .verdict == "UNSATISFIABLE" or .verdict == "UNSATISFIED-RULE" or .verdict == "MQ-UNPRODUCIBLE" or .verdict == "MQ-SKIPPED" or .verdict == "MQ-UNVERIFIED") | .context] | .[]' \
             "$JSON" > "$RUNNER_TEMP/findings.txt"
           awk '{ sub(/#.*/, ""); gsub(/^[ \t]+|[ \t]+$/, ""); if ($0 != "") print }' \
             "$ALLOW" > "$RUNNER_TEMP/allow.txt"
