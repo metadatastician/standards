@@ -129,10 +129,10 @@ mkrepo xm; sed -i 's/^version = .*/version = "2.1.6"/; s/^tag = .*/tag = "canon-
 rc="$(run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && [ -z "$(git ls-remote --tags origin canon-v2.1.6)" ] && grep -q "merged to" "$W/err" && ok "unmerged lock (2.1.6 on a branch) cannot cut a tag" || bad "unmerged-lock rc=$rc"
 
 # --- Gate A must have passed at the tag target (owner ruling 2026-12-19) ---
-runs() { # one JSON run object per arg: "event branch status conclusion created_at [head]"
-  local out='{"workflow_runs":[' sep='' e b s c t h
-  for r in "$@"; do read -r e b s c t h repo <<<"$r"
-    out="$out$sep{\"id\":${#sep}$RANDOM,\"head_sha\":\"${h:-@SHA@}\",\"head_branch\":\"$b\",\"head_repository\":{\"full_name\":\"${repo:-o/r}\"},\"event\":\"$e\",\"status\":\"$s\",\"conclusion\":\"$c\",\"created_at\":\"$t\"}"; sep=,
+runs() { # one JSON run object per arg: "event branch status conclusion created_at [head [repo [started]]]"
+  local out='{"workflow_runs":[' sep='' e b s c t h repo st
+  for r in "$@"; do h=""; repo=""; st=""; read -r e b s c t h repo st <<<"$r"
+    out="$out$sep{\"id\":${#sep}$RANDOM,\"head_sha\":\"${h:-@SHA@}\",\"head_branch\":\"$b\",\"head_repository\":{\"full_name\":\"${repo:-o/r}\"},\"event\":\"$e\",\"status\":\"$s\",\"conclusion\":\"$c\",\"created_at\":\"$t\",\"run_started_at\":\"${st:-$t}\"}"; sep=,
   done; printf '%s]}' "$out" >"$W/runs.json"; }
 gate_case() { # name expect_rc grep_pattern run-specs...
   local name="$1" want="$2" pat="$3"; shift 3; mkrepo "g$RANDOM"; runs "$@"
@@ -150,5 +150,26 @@ gate_case "a run from a fork repository does not count" 1 "never ran on main" "p
 gate_case "cancelled gate refuses" 1 "concluded 'cancelled'" "push main completed cancelled 2026-12-18T18:00:00Z"
 gate_case "newer green dispatch after a red push passes" 0 "Gate A passed" "push main completed failure 2026-12-18T18:00:00Z" "workflow_dispatch main completed success 2026-12-19T09:00:00Z"
 mkrepo gz; rc="$(GATE_A_API_DOWN=1 run)"; [ "$rc" = 1 ] && [ -z "$(remote_tag)" ] && grep -q "Failing closed" "$W/err" && ok "Gate A: API failure fails closed" || bad "Gate A api-failure rc=$rc"
+# A queued or running gate is an unknown verdict: no older or newer green may stand in for it.
+G="push main completed success 2026-12-18T18:00:00Z"
+gate_case "older green with a newer running run refuses" 1 "has not finished" "$G" "workflow_dispatch main in_progress null 2026-12-19T09:00:00Z"
+gate_case "older green with a newer queued run refuses" 1 "has not finished" "$G" "workflow_dispatch main queued null 2026-12-19T09:00:00Z"
+gate_case "newer green with an older run being re-run refuses" 1 "has not finished" "push main in_progress null 2026-12-18T18:00:00Z" "workflow_dispatch main completed success 2026-12-19T09:00:00Z"
+# A re-run keeps created_at and moves run_started_at, so its red verdict is the latest one.
+gate_case "older run re-run red after a newer green refuses" 1 "concluded 'failure'" "push main completed failure 2026-12-18T18:00:00Z @SHA@ o/r 2026-12-20T10:00:00Z" "workflow_dispatch main completed success 2026-12-19T09:00:00Z"
+gate_case "older green re-run cannot hide a newer red" 1 "concluded 'failure'" "push main completed success 2026-12-18T18:00:00Z @SHA@ o/r 2026-12-20T10:00:00Z" "workflow_dispatch main completed failure 2026-12-19T09:00:00Z"
+
+# Exhaustive over two runs: the tag is cut ONLY when both have finished and the newer one is green.
+STATES="completed:success completed:failure completed:cancelled in_progress:null queued:null"
+for older in $STATES; do for newer in $STATES; do
+  want=1
+  case "$older $newer" in completed:*" completed:success") want=0 ;; esac
+  mkrepo "x$RANDOM"
+  runs "push main ${older%:*} ${older#*:} 2026-12-18T18:00:00Z" "workflow_dispatch main ${newer%:*} ${newer#*:} 2026-12-19T09:00:00Z"
+  rc="$(GATE_A_RUNS="$W/runs.json" run)"
+  got_tag="$(remote_tag)"
+  if [ "$rc" = "$want" ] && { { [ "$want" = 0 ] && [ "$got_tag" = "$PUB" ]; } || { [ "$want" = 1 ] && [ -z "$got_tag" ]; }; }
+  then ok "Gate A matrix: older $older, newer $newer -> rc $want"; else bad "Gate A matrix: older $older, newer $newer rc=$rc tag=$got_tag"; fi
+done; done
 
 echo "passed=$pass failed=$fail"; [ "$fail" -eq 0 ]
