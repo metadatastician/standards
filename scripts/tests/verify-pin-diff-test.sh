@@ -24,8 +24,11 @@ DEP1="$(tag lib/dep v1.0.0)"; DEP2="$(tag lib/dep v1.1.0)"
 rel() { printf 'name: t\nruns:\n  using: composite\n  steps:\n    - uses: %s\n' "$2" > "$T/up/acme/tool/action.yml"; git -C "$T/up/acme/tool" add action.yml; tag acme/tool "$1"; }
 COVERED="$(rel v1.2.0 "lib/dep@$DEP1")"
 UNCOVERED="$(rel v1.3.0 "other/thing@$DEP1")"
-SUBPATH="$(rel v1.6.0 "LIB/dep/actions/init@$DEP1")"
+SUBPATH="$(rel v1.6.0 "LIB/dep@$DEP1")"
 FLOAT="$(rel v1.7.0 "lib/dep@v1.0.0")"; FLOAT2="$(rel v1.8.0 "lib/dep@v1.0.0")"; MOVED="$(rel v1.9.0 "lib/dep@v1.1.0")"
+SUB2="$(rel v1.10.0 "LIB/dep/actions/init@$DEP2")"; LOCAL="$(rel v1.11.0 "./.github/actions/helper")"
+NEWPIN="$(rel v1.12.0 "lib/dep@$DEP2")"
+SAME1="$(rel v1.13.0 "LIB/dep/actions/init@$DEP1")"; git -C "$T/up/acme/tool" commit -q --allow-empty -m again; SAME2="$(tag acme/tool v1.14.0)"
 git -C "$T/up/acme/tool" tag v1.4.0 'HEAD^{tree}'; TREE="$(git -C "$T/up/acme/tool" rev-parse 'HEAD^{tree}')"
 RC="$(tag acme/tool v1.5.0-rc.1)"
 FLOW2="$(tag acme/flows v1.1.0)"
@@ -109,7 +112,12 @@ BASE="$PLAIN"
 bump() { wf "$1" "$2" > $W; lock "$1" "$2" > $L; }
 t "nested action already covered by the lock" 0 PASS 'bump "$COVERED" v1.2.0'
 t "release adds an uncovered nested action" 1 "not covered" 'bump "$UNCOVERED" v1.3.0'
-t "covered nested action spelled with a subpath" 0 PASS 'bump "$SUBPATH" v1.6.0'
+t "covered nested action spelled in another case" 0 PASS 'bump "$SUBPATH" v1.6.0'
+t "a moved nested subpath call needs a human" 1 "nested subpath" 'bump "$SUB2" v1.10.0; DEP=$DEP2 DEPV=v1.1.0 lock "$SUB2" v1.10.0 > $L'
+t "a release calling a local action needs a human" 1 "local action" 'bump "$LOCAL" v1.11.0'
+keep="$BASE"; git -C "$R" checkout -q -f "$BASE"; wf "$SAME1" v1.13.0 > "$R/$W"; lock "$SAME1" v1.13.0 > "$R/$L"; git -C "$R" commit -qam same1; BASE="$(git -C "$R" rev-parse HEAD)"
+t "an unchanged nested subpath call passes" 0 PASS 'bump "$SAME2" v1.14.0'
+BASE="$keep"
 t "tag points at a tree" 1 "not a commit" 'bump "$TREE" v1.4.0'
 t "pre-release is refused" 1 "not a SHA-pinned" 'bump "$RC" v1.5.0-rc.1'
 t "third-party reusable workflow bump needs a human" 1 "reusable workflow" 'wf "$OLD" v1.0.0 > $W; lock "$OLD" v1.0.0 | sed "s/$FLOW/$FLOW2/g; /acme\/flows@$FLOW2\x27:/{n;s/v1.0.0/v1.1.0/}" > $L; reuse | sed "s/$FLOW/$FLOW2/; s/v1.0.0/v1.1.0/" > .github/workflows/reuse.yml'
@@ -121,8 +129,8 @@ t "no lock: a release calling nothing passes" 0 PASS 'wf "$NEW" v1.1.0 > $W; rm 
 t "no lock: a release adding a nested action is refused" 1 "did not call" 'wf "$UNCOVERED" v1.3.0 > $W; rm $L'
 # old release already calls lib/dep, the new one calls a later version of it
 git -C "$R" checkout -q -f "$BASE"; wf "$COVERED" v1.2.0 > "$R/$W"; git -C "$R" commit -qam on-v12; NOLOCK="$BASE"; BASE="$(git -C "$R" rev-parse HEAD)"
-t "no lock: same nested action at a newer pin passes" 0 PASS 'wf "$SUBPATH" v1.6.0 > $W; rm -f $L'
-echo lib/dep > "$T/holds"; t "no lock: held nested action" 1 "is held" 'wf "$SUBPATH" v1.6.0 > $W; rm -f $L'; : > "$T/holds"
+t "no lock: same nested action at a newer pin passes" 0 PASS 'wf "$NEWPIN" v1.12.0 > $W; rm -f $L'
+echo lib/dep > "$T/holds"; t "no lock: held nested action" 1 "is held" 'wf "$NEWPIN" v1.12.0 > $W; rm -f $L'; : > "$T/holds"
 git -C "$R" checkout -q -f "$BASE"; wf "$FLOAT" v1.7.0 > "$R/$W"; git -C "$R" commit -qam on-v17; BASE="$(git -C "$R" rev-parse HEAD)"
 t "no lock: an unchanged tag reference passes" 0 PASS 'wf "$FLOAT2" v1.8.0 > $W; rm -f $L'
 t "no lock: a moved tag reference is refused" 1 "not pinned" 'wf "$MOVED" v1.9.0 > $W; rm -f $L'

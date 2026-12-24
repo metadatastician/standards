@@ -21,7 +21,8 @@
 #      owner_id and repo_id;
 #   5. every action the new release calls is listed by its lock record or,
 #      with no lock, is from a repository the old release already called;
-#      third-party reusable workflows always need a human;
+#      third-party reusable workflows, local calls inside a release and
+#      changed nested subpath calls always need a human;
 #   6. HEAD's lock agrees with HEAD's workflows (check-lock-sync.sh).
 # Anything else is FAIL (exit 1) and needs a human, including a legitimate
 # first-party reusable-pin move or a release that adds a new dependency.
@@ -114,6 +115,18 @@ closure() {
   fetch_tag "$1" "$2" || die "$4: cannot fetch $1 $2"
   calls "$6" "$3" > "$tmp/calls" || die "$4: cannot read the metadata of $1 $2"
   [ -s "$tmp/calls" ] || return 0
+  ! grep -q '^\./' "$tmp/calls" || fail "$4: $1 $2 calls a local action, which needs a human"
+  # A nested subpath action is not followed. It passes only when the old release
+  # called exactly the same reference.
+  : > "$tmp/oldcalls"
+  if [ -n "$5" ]; then
+    git -C "$REL" fetch -q --depth 1 "$UPSTREAM/$1" "$5" 2>/dev/null || die "$4: cannot fetch the old release of $1"
+    calls "$5" "$3" > "$tmp/oldcalls" || die "$4: cannot read the old release of $1"
+  fi
+  while IFS= read -r n; do
+    [[ "${n%@*}" != */*/* ]] || grep -qxF -- "$n" "$tmp/oldcalls" \
+      || fail "$4: $1 $2 changes a nested subpath call ($n), which needs a human"
+  done < "$tmp/calls"
   if [ "$has_lock" = 1 ]; then
     while IFS= read -r n; do
       # Lock coordinates drop the action's subpath and ignore the case of
@@ -126,8 +139,6 @@ closure() {
     return 0
   fi
   [ -n "$5" ] || die "$4: no old release to compare $1 with"
-  git -C "$REL" fetch -q --depth 1 "$UPSTREAM/$1" "$5" 2>/dev/null || die "$4: cannot fetch the old release of $1"
-  calls "$5" "$3" > "$tmp/oldcalls" || die "$4: cannot read the old release of $1"
   awk -F'[@/]' '{print tolower($1 "/" $2)}' "$tmp/oldcalls" > "$tmp/old"
   while IFS= read -r n; do
     repo="$(awk -F'[@/]' '{print tolower($1 "/" $2)}' <<<"$n")"
