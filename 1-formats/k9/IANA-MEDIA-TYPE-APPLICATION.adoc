@@ -2,7 +2,7 @@
 
 ____
 Prepared for submission to IANA per RFC 6838 (Vendor Tree) Submission
-URL: https://www.iana.org/form/media-types Revision 7 – 2026-11-12
+URL: https://www.iana.org/form/media-types Revision 8 – 2026-12-24
 ____
 
 '''''
@@ -97,7 +97,11 @@ schema major they support.
 
 ==== Encoding Considerations
 
-*8bit*
+*binary*
+
+The label is `binary` because lines end in a bare LF. In 8bit data CR and LF
+occur only as CRLF (RFC 2045 Section 2.8; RFC 6838 Section 4.8). `binary`
+describes transport only.
 
 K9 files are UTF-8 text with no NUL octet. Line 1 is exactly the three
 octets `+K9!+` (0x4B 0x39 0x21) followed by LF: no byte-order mark, no
@@ -111,7 +115,7 @@ sniffers would then disagree with validators.
 
 No line is longer than 998 octets, not counting the LF that ends it (rule
 K9-E006). Nickel itself sets no limit; this is a K9 envelope rule, so a
-file with a longer line does not conform and the `8bit` label is exact.
+file with a longer line does not conform.
 
 After the magic line and an SPDX comment header, the body is a single
 Nickel term. The magic line itself is *not* Nickel. A reader that
@@ -422,6 +426,8 @@ https://github.com/metadatastician/standards/blob/e880a2d0c2832f4965dac528f45443
 * [x] Owner decision: 998-octet line limit, so `8bit` is exact (ruling I4, rule K9-E006; Revision 6)
 * [x] Owner decision: filing order is k9.coordination, then k9, then deed, none while its specification is DRAFT (Revision 6)
 * [x] Re-pin the published-specification links to a commit that carries Revision 6 (Revision 7, `e880a2d`)
+* [x] Owner decision: encoding is `binary`, not `8bit`, because lines end in a bare LF (2026-12-24; Revision 8)
+* [ ] Re-pin the published-specification links to a commit that carries Revision 8
 * [ ] File application/vnd.metadatastician.k9.coordination first
 * [ ] Submit via IANA web form at https://www.iana.org/form/media-types
 * [ ] Monitor IANA email for review feedback
