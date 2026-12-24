@@ -6,6 +6,7 @@
 # 0-canon/CANONICAL-NAMES.adoc (owner mandate 2026-06-30) deprecates:
 #   * 6a2                -> descriptiles
 #   * agent_instructions -> bot_directives
+#   * weft               -> spline (the joinery data-form layer)
 # The bulk migration of existing occurrences is chartered separately; this guard
 # stops NEW occurrences from landing in the meantime. It inspects only the
 # ADDED lines of a diff (grandfathered existing text is untouched), so it can be
@@ -24,7 +25,7 @@ if [ -z "$BASE" ]; then
 fi
 
 # Deprecated token -> canonical replacement (for the error message).
-declare -A REPL=( ["6a2"]="descriptiles" ["agent_instructions"]="bot_directives" )
+declare -A REPL=( ["6a2"]="descriptiles" ["agent_instructions"]="bot_directives" ["weft"]="spline" )
 
 # Files that legitimately NAME the deprecated tokens (the mandate itself, this
 # guard, migration/charter docs, and frozen archives whose records cite the
@@ -69,7 +70,7 @@ while IFS= read -r line; do
       # Skip a line that is DESCRIBING the deprecation rather than using the old
       # name — it also mentions the canonical replacement or the mandate itself
       # (e.g. tooling comments, this guard's own wiring, docs about the rename).
-      if printf '%s' "$body" | grep -Eqi 'deprecat|canonical|reintroduc|descriptiles|bot_directives'; then
+      if printf '%s' "$body" | grep -Eqi 'deprecat|canonical|reintroduc|descriptiles|bot_directives|spline'; then
         continue
       fi
       for tok in "${!REPL[@]}"; do
