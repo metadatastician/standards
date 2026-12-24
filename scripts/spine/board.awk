@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-# board.awk — join eight measured censuses into the ESTATE-BOARD.
+# board.awk — join nine measured censuses into the ESTATE-BOARD.
 # Invoked by board.sh.  ALWAYS with -F'\t': estate paths contain spaces.
 function esc(s){ gsub(/\\/,"\\\\",s); gsub(/"/,"\\\"",s); return s }
 function nz(p){ sub(/^\.\//,"",p); return p }
@@ -72,6 +72,14 @@ FILENAME==F_SIG {
   next
 }
 
+# 8. required checks on the default branch (census-required-checks.sh): repo class contexts gate queue bypass detail.
+# A class cell may read UNKNOWN[<status codes>]: the reason travels in the same cell, never a bare UNKNOWN.
+FILENAME==F_RULES {
+  if ($1 ~ /^#/ || $1=="repo") next
+  RC[$1]=$2; RCX[$1]=$3; RGATE[$1]=$4; RQ[$1]=$5; RBY[$1]=$6; RDET[$1]=$7
+  next
+}
+
 END {
   n=0; for (r in POP) ROWS[++n]=r
   for (i=1;i<=n;i++) for (j=i+1;j<=n;j++) if (ROWS[j]<ROWS[i]) { t=ROWS[i];ROWS[i]=ROWS[j];ROWS[j]=t }
@@ -80,7 +88,7 @@ END {
   print "# ESTATE-BOARD " GEN " - one row per LIVE (non-archived) repo, canonical full_name identity." > T
   print "# Disk-derived columns aggregate UNION over files / MAX over counts across a repo local checkouts, never SUM." > T
   print "# Absence tokens: NO-LOCAL-CHECKOUT (no clone here, so origin/HEAD columns unmeasurable from this machine); n/a (field does not apply)." > T
-  print "repo\tcheckouts\tsource\tactions_enabled\tallowed_actions\tsha_pinning\tverified_allowed\tn_patterns\twf_files\twf_unsound\treusable_pinned\treusable_unpinned\tunpinned_all_uses\tsole_sound_copy\tresidue" > T
+  print "repo\tcheckouts\tsource\tactions_enabled\tallowed_actions\tsha_pinning\tverified_allowed\tn_patterns\twf_files\twf_unsound\treusable_pinned\treusable_unpinned\tunpinned_all_uses\tsole_sound_copy\tresidue\trc_class\trc_contexts\trc_ci_gate\trc_merge_queue\trc_admin_bypass" > T
 
   print "# ESTATE residue ledger " GEN " - the whole repair surface at origin/HEAD, one row per defect." > L
   print "# state: PENDING -> FIXED / SKIPPED-<reason>. The campaign is done when no row reads PENDING." > L
@@ -88,6 +96,7 @@ END {
   print "repo\tkind\tpath_or_count\tdetail\tstate" > L
 
   tot_wf=0; tot_bad=0; tot_ru=0; tot_sole=0; tot_au=0
+  n_gate=0; n_byp=0; nrcl=0; nby=0
   n_res=0; n_noc=0; n_all=0; n_nosp=0; nled=0; n_pend=0; n_badrepo=0; n_rurepo=0
   for (i=1;i<=n;i++) {
     r=ROWS[i]; nc=(r in NCHK)?NCHK[r]:0
@@ -109,8 +118,16 @@ END {
     va=(AA[r]=="all")?"n/a":VA[r]; np=(AA[r]=="all")?"n/a":NP[r]
     if (AA[r]=="all") n_all++
     if (SP[r]=="false") n_nosp++
-    printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", \
-      r,nc,SRC[r],EN[r],AA[r],SP[r],va,np,wf,bad,rp,ru,au,sc,resid > T
+    # required checks on the default branch. A repo with no row is UNKNOWN[no-row]: fail closed.
+    rcell=(r in RC)?RC[r]:"UNKNOWN[no-row]"; rcls=rcell; sub(/\[.*/,"",rcls)
+    rctx=(r in RC)?RCX[r]:"-"; rg=(r in RC)?RGATE[r]:"-"; rq=(r in RC)?RQ[r]:"-"; rby=(r in RC)?RBY[r]:"-"
+    RCLS[r]=rcls; RCELL[r]=rcell; RCTXS[r]=rctx; RG[r]=rg; RQQ[r]=rq; RBYY[r]=rby
+    CN[rcls]++
+    if (rg=="Y") n_gate++
+    if (rby=="Y") { n_byp++; BYLIST[++nby]=r }
+    if (rcls=="NONE-ENFORCED" || rcls=="DISABLED-ONLY") RCLIST[++nrcl]=r
+    printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", \
+      r,nc,SRC[r],EN[r],AA[r],SP[r],va,np,wf,bad,rp,ru,au,sc,resid,rcell,rctx,rg,rq,rby > T
 
     if (r in BAD) {
       m=split(BAD[r],pp,"|")
@@ -154,7 +171,15 @@ END {
   printf "    \"repos_allowed_actions_all\": %d,\n", n_all > J
   printf "    \"repos_sha_pinning_false\": %d,\n", n_nosp > J
   printf "    \"ledger_rows\": %d,\n", nled > J
-  printf "    \"ledger_pending\": %d\n", n_pend > J
+  printf "    \"ledger_pending\": %d,\n", n_pend > J
+  printf "    \"required_checks_denominator\": %d,\n", n > J
+  printf "    \"required_checks_REQUIRED\": %d,\n", CN["REQUIRED"]+0 > J
+  printf "    \"required_checks_NONE_ENFORCED\": %d,\n", CN["NONE-ENFORCED"]+0 > J
+  printf "    \"required_checks_DISABLED_ONLY\": %d,\n", CN["DISABLED-ONLY"]+0 > J
+  printf "    \"required_checks_QUEUE_ON\": %d,\n", CN["QUEUE-ON"]+0 > J
+  printf "    \"required_checks_UNKNOWN\": %d,\n", CN["UNKNOWN"]+0 > J
+  printf "    \"required_checks_with_ci_gate\": %d,\n", n_gate > J
+  printf "    \"required_checks_admin_bypass\": %d\n", n_byp > J
   printf "  },\n" > J
   printf "  \"excluded\": { \"vendored_third_party\": %d, \"deleted_upstream\": %d, \"renamed_checkouts_canonicalised\": %d, \"archived\": 1 },\n", nv, ng, nr > J
   printf "  \"repos\": [\n" > J
@@ -164,12 +189,14 @@ END {
       esc(r), nc, SRC[r], (EN[r]=="true"?"true":"false"), esc(AA[r]), (SP[r]=="true"?"true":"false") > J
     if (AA[r]=="all") printf ",\"verified_allowed\":null,\"patterns_allowed_len\":null" > J
     else printf ",\"verified_allowed\":%s,\"patterns_allowed_len\":%d",(VA[r]=="true"?"true":"false"),NP[r]+0 > J
-    if (nc==0) printf ",\"disk_measured\":false,\"reason\":\"NO-LOCAL-CHECKOUT\"}" > J
+    if (nc==0) printf ",\"disk_measured\":false,\"reason\":\"NO-LOCAL-CHECKOUT\"" > J
     else {
-      printf ",\"disk_measured\":true,\"workflow_files\":%d,\"unsound_files\":%d,\"reusable_pinned\":%d,\"reusable_unpinned\":%d,\"unpinned_all_uses\":%d,\"sole_sound_copy\":%d,\"residue\":%s}", \
+      printf ",\"disk_measured\":true,\"workflow_files\":%d,\"unsound_files\":%d,\"reusable_pinned\":%d,\"reusable_unpinned\":%d,\"unpinned_all_uses\":%d,\"sole_sound_copy\":%d,\"residue\":%s", \
         (r in WFTOT?WFTOT[r]:0),(r in WFBAD?WFBAD[r]:0),(r in RPIN?RPIN[r]:0),(r in RUNPIN?RUNPIN[r]:0),(r in AUNPIN?AUNPIN[r]:0),(r in SOLE?SOLE[r]:0), \
         (((r in WFBAD)&&WFBAD[r]>0)||((r in RUNPIN)&&RUNPIN[r]>0)?"true":"false") > J
     }
+    printf ",\"required_checks\":{\"class\":\"%s\",\"required_contexts\":\"%s\",\"ci_gate\":\"%s\",\"merge_queue\":\"%s\",\"admin_bypass\":\"%s\"}}", \
+      esc(RCELL[r]), esc(RCTXS[r]), RG[r], RQQ[r], RBYY[r] > J
     printf "%s\n",(i<n?",":"") > J
   }
   printf "  ]\n}\n" > J
@@ -222,6 +249,13 @@ END {
   printf "|`allowed_actions: all` (no allow-list at all) |%d |live API -- looser than canon; a policy question, not a repair\n", n_all > A
   printf "|`sha_pinning_required: false` |%d |live API -- inconsistent with the other %d; a tidiness finding\n", n_nosp, n-n_nosp > A
   printf "|Files where only the WORKTREE is sound |%d |worktree INTERSECT HEAD -- never check these out from HEAD\n", tot_sole > A
+  printf "|Required checks in force on the default branch (REQUIRED) |*%d of %d* |live API `rules/branches/<default>` + classic protection; the merge queue waits only for these\n", CN["REQUIRED"]+0, n > A
+  printf "|No required checks in force (NONE-ENFORCED) |*%d of %d* |a merge queue would pass anything here\n", CN["NONE-ENFORCED"]+0, n > A
+  printf "|Required checks only in a disabled or evaluate ruleset (DISABLED-ONLY) |*%d of %d* |live API\n", CN["DISABLED-ONLY"]+0, n > A
+  printf "|`merge_queue` rule already in force (QUEUE-ON) |%d of %d |live API\n", CN["QUEUE-ON"]+0, n > A
+  printf "|Required-checks status unreadable (UNKNOWN) |*%d of %d* |reason and status code travel in the cell; never guessed\n", CN["UNKNOWN"]+0, n > A
+  printf "|Repos requiring `CI / gate` or `CI/gate` |%d of %d |live API\n", n_gate, n > A
+  printf "|Repos where an admin may bypass a required-checks rule |%d of %d |ruleset bypass actors, or classic protection with `enforce_admins` off\n", n_byp, n > A
   print "|===" > A
   print "" > A
 
@@ -263,7 +297,32 @@ END {
   printf "|Renamed, canonicalised |%d |stale on-disk remote silently redirected; joined under the new name\n", nr > A
   print "|===" > A
   print "" > A
-  print "*No cell on this board reads UNKNOWN.* Where a fact is unmeasurable, the cell names the reason." > A
+  print "*No cell on this board is a bare UNKNOWN.* Where a fact is unmeasurable, the cell names the reason; a required-checks class that could not be read reads `UNKNOWN[<status codes>]`, never a guessed class." > A
+  print "" > A
+
+  print "== Required checks and the merge guard" > A
+  print "" > A
+  print "A merge queue waits only for *required* checks. A repository with none is not gated, whatever else it carries. Classes: `REQUIRED` (checks in force), `NONE-ENFORCED`, `DISABLED-ONLY` (a ruleset requires checks but is disabled or in evaluate mode), `QUEUE-ON` (a `merge_queue` rule is already in force), `UNKNOWN[<status codes>]` (unreadable: the repo is never classified by guess)." > A
+  print "" > A
+  printf "Counts are out of the %d repositories on this board: REQUIRED %d, NONE-ENFORCED %d, DISABLED-ONLY %d, QUEUE-ON %d, UNKNOWN %d.\n", n, CN["REQUIRED"]+0, CN["NONE-ENFORCED"]+0, CN["DISABLED-ONLY"]+0, CN["QUEUE-ON"]+0, CN["UNKNOWN"]+0 > A
+  print "" > A
+  if (nrcl>0) {
+    print "=== Not gated: NONE-ENFORCED and DISABLED-ONLY" > A
+    print "" > A
+    for (k=1;k<=nrcl;k++) printf "* `%s` -- %s\n", RCLIST[k], RCLS[RCLIST[k]] > A
+    print "" > A
+  }
+  if (nby>0) {
+    print "=== Admin bypass of a required-checks rule" > A
+    print "" > A
+    for (k=1;k<=nby;k++) printf "* `%s`\n", BYLIST[k] > A
+    print "" > A
+  }
+  print "[cols=\"6,3,6,1,1,1\",options=\"header\"]" > A
+  print "|===" > A
+  print "|Repository |class |required contexts |gate |queue |admin bypass" > A
+  for (i=1;i<=n;i++) { r=ROWS[i]; printf "\n|`%s` |%s |%s |%s |%s |%s\n", r, RCELL[r], RCTXS[r], RG[r], RQQ[r], RBYY[r] > A }
+  print "|===" > A
   print "" > A
 
   print "== Per-repository board" > A
@@ -302,6 +361,7 @@ END {
   print "* `2026-09-15-origin-head-reusable-pin-state.tsv` -- reusable-workflow pin state per checkout." > A
   print "* `2026-09-15-origin-head-unpinned-all-uses.tsv` -- every action ref whose `@`-suffix is not a 40-hex sha." > A
   print "* `2026-09-15-no-sound-head-worktree-is-only-sound-copy.tsv` -- worktree INTERSECT HEAD." > A
+  print "* required-checks census -- live read-only API GETs by `scripts/spine/census-required-checks.sh`, classified by `classify-required-checks.jq`; cached and resumable." > A
   print "" > A
   print "== Machine-readable" > A
   print "" > A
