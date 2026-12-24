@@ -29,7 +29,7 @@ application/vnd.metadatastician.k9.coordination.
 
 STATUS: NOT FILED.
 
-Prepared: 2026-11-12 (Revision 7)
+Prepared: 2026-12-24 (Revision 8)
 Prepared By: Jonathan D.A. Jewell <jonathan@metadatastician.art>
 
 Every link below is pinned to commit e880a2d0c2832f4965dac528f454438083577c5c
@@ -65,7 +65,12 @@ Optional parameters:
     inferring one from the other.
 
 Encoding considerations:
-  8bit
+  binary
+
+  The label is "binary" because lines end in a bare LF.  In 8bit data
+  CR and LF occur only as CRLF (RFC 2045 Section 2.8; RFC 6838 Section
+  4.8).  "binary" describes transport only: the format is text and
+  defines no binary payload block.
 
   K9 files are UTF-8 text with no NUL octet.  Line 1 is exactly the
   three octets "K9!" (0x4B 0x39 0x21) followed by LF: no byte-order
@@ -76,8 +81,7 @@ Encoding considerations:
 
   No line is longer than 998 octets, not counting the LF that ends it
   (rule K9-E006).  Nickel itself sets no limit; this is a K9 envelope
-  rule, so a file with a longer line does not conform and the 8bit
-  label is exact.
+  rule, so a file with a longer line does not conform.
 
   After the magic line and an SPDX comment header, the body is a
   single Nickel term.  The magic line itself is NOT Nickel: a reader
@@ -319,3 +323,10 @@ Change Log:
 2026-11-12: Revision 7 -- every link is re-pinned to commit
             e880a2d, the merge of metadatastician/standards#1476, which
             carries Revision 6.  Not yet filed.
+2026-12-24: Revision 8 -- owner ruling of 2026-12-24: the encoding is
+            "binary", not 8bit, because lines end in a bare LF.  The
+            998-octet limit (I4, K9-E006) stands as a rule of the
+            format, but it does not make a file 8bit.  Links are not
+            re-pinned: the specification at the pinned commit still
+            gives the old label, so pin again before filing.  Not yet
+            filed.
