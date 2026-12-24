@@ -31,7 +31,7 @@ counts: DEED-GRAMMAR-SPEC.adoc is marked DRAFT, draft A2 is not
 ratified (Security considerations (d)), and the two k9 registrations
 ahead of it are not yet filed.
 
-Submission Date: NOT YET SUBMITTED (Revision 6, prepared 2026-12-24)
+Submission Date: NOT YET SUBMITTED (Revision 7, prepared 2026-12-24)
 Prepared By: Jonathan D.A. Jewell <jonathan@metadatastician.art>
 
 Every link below is pinned to commit 833d6e2339742f507776950d9d27243935727cbc
@@ -63,16 +63,17 @@ Optional parameters:
     :schema-version field inside the document itself.
 
 Encoding considerations:
-  8bit
+  binary
 
-  DEED documents are UTF-8 text.  Unlike application/vnd.a2ml, DEED has
-  no opaque binary payload construct, so the encoding is 8bit rather
-  than binary.
+  DEED documents are UTF-8 text; a file that is not valid UTF-8 does not
+  conform.  The label is "binary" because a line may end
+  in a bare LF.  In 8bit data CR and LF occur only as CRLF (RFC 2045
+  Section 2.8; RFC 6838 Section 4.8).  "binary" describes transport
+  only: a deed holds no opaque payload, and a NUL octet is invalid.
 
   No line is longer than 998 octets, not counting the CR and LF that
   end it (owner ruling I4, 2026-11-12; DEED-GRAMMAR-SPEC.adoc,
-  lexical rules).  A document with a longer line does not conform, so
-  the 8bit label is exact.
+  lexical rules).  A document with a longer line does not conform.
 
   Line endings are LF (U+000A) by convention; parsers MUST accept
   CR+LF (U+000D U+000A) as well and normalise to LF internally.  A bare
@@ -80,12 +81,26 @@ Encoding considerations:
 
 Security considerations:
   DEED is a declarative s-expression format for repository and estate
-  identity, provenance and praxis declarations.  It is not executable
-  and contains no active content: the grammar admits no code block, no
-  include directive, no evaluation form and no opaque payload.  It
-  uses no compression and no container format.  It links to other
-  resources only by URL or name inside string values, and a processor
-  does not fetch them as part of parsing.
+  identity, provenance and praxis declarations.  The format itself is
+  not executable: the grammar admits no code block, no include
+  directive, no evaluation form and no opaque payload, and parsing a
+  deed runs nothing.  It uses no compression and no container format.
+  It links to other resources only by URL or name inside string
+  values, and a processor does not fetch them as part of parsing.
+
+  SOME DEEDS CARRY COMMANDS.  A string in a deed can hold the text of
+  a shell command that a tool is meant to run.  One use is known: a
+  deed of repository checks, in which a clause (check ... :discharge
+  run :body "...") names a command, and a separate runner passes the
+  :body string to a shell.  The format gives no sandbox, no list of
+  safe commands and no signature.  Therefore:
+
+    - A parser or validator MUST NOT run any part of a deed.
+    - A processor MUST NOT run a command from a deed unless it trusts
+      the source of that deed as it would trust a script from the same
+      source, and running commands was asked for.
+    - A processor that does run one SHOULD do so with the least
+      privilege that the check needs, without credentials in reach.
 
   DEED documents are nevertheless consumed by automated agents to make
   decisions about repositories, so the following apply:
@@ -101,10 +116,14 @@ Security considerations:
       form and :canonical-name together, with the filename used only as
       a dispatch hint.
 
-  (c) DEED carries attestation blocks.  Implementations that verify
-      attestations MUST validate signature correctness against the
-      stated public key, timestamp freshness, and public-key trust.
-      Documents without attestation SHOULD be treated as unverified.
+  (c) DEED defines no signature, no public-key field and no other
+      integrity or authenticity service.  A deed on its own is
+      unauthenticated.  Where its origin or integrity matters, the
+      protection MUST come from outside the document: for example a
+      signed commit or release in the repository that holds it, or a
+      detached signature, together with a secure transport such as TLS.
+      A deed needs no confidentiality service, because it is meant to
+      be public (see "Privacy considerations").
 
   (d) Deviations.  A deed may declare a deviation: a named exception
       to a policy that would otherwise apply to the repository.  The
@@ -358,8 +377,26 @@ Change Log:
             format or its tools contradict, left for the owner because
             each needs a choice of words or of design.  Not yet
             filed.
+2026-12-24: Revision 7 -- applies the owner rulings of 2026-12-24.
+            Encoding is "binary", not 8bit: a bare LF may end a line.
+            Security considerations now say that some deeds carry
+            commands, and what a processor must do about it.  Item (c)
+            no longer says that DEED carries attestation blocks, since
+            none is defined; it says where integrity must come from.
+            Items 2 to 4 of "Open before submission" are answered.
+            Item 5 stays open.  Not yet filed.
 
 ---
+
+SETTLED BY OWNER RULING, 2026-12-24:
+
+  * Encoding label: "binary".  A bare LF may end a line, so 8bit was
+    wrong.  Ruling I4 (998 octets) stands as a rule of the format; it
+    no longer has the label as its reason.
+  * Commands: the registration says plainly that some deeds carry
+    commands, and that they are not to be run from an untrusted source.
+  * Attestation blocks: the claim is removed, because no grammar file
+    or specification defines one.
 
 SETTLED BY OWNER RULING, 2026-11-12:
 
@@ -412,7 +449,9 @@ SETTLED BY OWNER RULING, 2026-09-14:
     The other two expansions are to be corrected wherever they appear.
 
 OPEN BEFORE SUBMISSION (owner action, not blocking this file).
-Item 1 is answered by ruling I3 above; its text is kept as the record:
+Item 1 is answered by ruling I3, and items 2 to 4 by the rulings of
+2026-12-24.  Their text is kept as the record; "the text above" in them
+is Revision 6.  Only item 5 is open:
 
   1. An override mechanism (@trust_override / @adjust_override, narrow +
      named + justified + expiring + countable, loosening only) has been

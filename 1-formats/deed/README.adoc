@@ -179,9 +179,9 @@ A deed is a sequence of UTF-8 bytes with *no leading BOM* (U+FEFF is
 INVALID). Parsers MUST be deterministic given identical input bytes.
 
 No line is longer than 998 octets, counted in UTF-8 bytes before its CRLF or
-LF; the last line counts the same way. This keeps the `8bit` encoding label
-of the deed media type exact (RFC 2045 §2.8). The ABNF cannot count octets,
-so the validator enforces it (`deed.abnf` v1.3.0, owner ruling I4).
+LF; the last line counts the same way. The ABNF cannot count octets, so the
+validator enforces it (`deed.abnf` v1.3.0, owner ruling I4). The encoding label is
+`binary`, not `8bit`, because a line may end in a bare LF (RFC 2045 §2.8).
 
 Keywords, document heads, booleans, UUID prefixes, filename dispatch
 literals, and string-escape letters are *case-sensitive*. `repo-deed` is
