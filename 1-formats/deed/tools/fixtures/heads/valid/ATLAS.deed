@@ -1,0 +1,3 @@
+;; SPDX-License-Identifier: MPL-2.0
+; dispatch fixture: ATLAS.deed dispatches to estate-atlas-deed
+(estate-atlas-deed :schema-version "1.0.0")

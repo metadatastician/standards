@@ -29,7 +29,7 @@ throughout and is *not* part of the v0.1 conformance surface.
 parsing. The EBNF in <<concrete-syntax>> is informative.
 +
 NOTE (standards#837): owner ruling 2026-09-19 brought the grammar files
-together — `deed.abnf` (now v2.0.0) is the sole normative grammar. The v0.1.0
+together — `deed.abnf` (now v2.0.1) is the sole normative grammar. The v0.1.0
 DRAFT archive lives at `archive/deed.abnf_v0.1.0-draft` under its true
 version (it was previously misnamed `deed.abnf_v1.0`).
 
@@ -179,9 +179,9 @@ A deed is a sequence of UTF-8 bytes with *no leading BOM* (U+FEFF is
 INVALID). Parsers MUST be deterministic given identical input bytes.
 
 No line is longer than 998 octets, counted in UTF-8 bytes before its CRLF or
-LF; the last line counts the same way. This keeps the `8bit` encoding label
-of the deed media type exact (RFC 2045 §2.8). The ABNF cannot count octets,
-so the validator enforces it (`deed.abnf` v1.3.0, owner ruling I4).
+LF; the last line counts the same way. The ABNF cannot count octets, so the
+validator enforces it (`deed.abnf` v1.3.0, owner ruling I4). The encoding label is
+`binary`, not `8bit`, because a line may end in a bare LF (RFC 2045 §2.8).
 
 Keywords, document heads, booleans, UUID prefixes, filename dispatch
 literals, and string-escape letters are *case-sensitive*. `repo-deed` is
@@ -1042,7 +1042,7 @@ locally. Either the estate chora gains it, or `extends-vocabulary` lands.
 
 == References
 
-* link:spec/abnf/deed.abnf[DEED ABNF (v2.0.0, normative)] ·
+* link:spec/abnf/deed.abnf[DEED ABNF (v2.0.1, normative)] ·
   link:spec/abnf/archive/deed.abnf_v0.1.0-draft[v0.1.0 DRAFT archive]
 * link:https://www.rfc-editor.org/rfc/rfc7405[RFC 7405] (case-sensitive ABNF strings)
 * link:https://www.rfc-editor.org/rfc/rfc4122[RFC 4122] §4.3 (UUID v5)

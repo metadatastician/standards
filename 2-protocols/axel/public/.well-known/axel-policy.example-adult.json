@@ -35,7 +35,7 @@
   ],
   "auditing": {
     "statement_url": "https://auditor.example.org/statements/example-com-2026.json",
-    "policy_hash_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    "policy_hash_sha3_512": "4f88414ee59e835dd66ce6da47656eb1b7d7c859d2b769dd9e08252640975edd163c3e9498f47498f1e201a1e1b8a3e4a6d3f9f9d3ec00808c8fb483a30ce579"
   },
   "cache": {
     "max_age_seconds": 86400,

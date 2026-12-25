@@ -1,0 +1,15 @@
+;; SPDX-License-Identifier: MPL-2.0
+; INVALID: edge to undeclared image:tool. Rule: endpoints declared.
+(repo-deed
+  :schema-version "1.0.0"
+  :canonical-name "fixture"
+  (lattice
+    :schema "hyperpolymath.lattice/1"
+    :canonical-name "fixture-lattice"
+    :repo "example/fixture"
+    :repo-head "abc1234"
+    :generated "2026-12-24"
+    (node :id "repo:example/fixture" :kind "repository" :label "example/fixture" :head "abc1234")
+    (edge :from "repo:example/fixture" :to "image:tool" :rel "defines-recipe" :provenance "repo tree abc1234")
+  )
+)
