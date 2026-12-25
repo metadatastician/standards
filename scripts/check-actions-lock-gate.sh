@@ -55,6 +55,33 @@ ENFORCE_FROM="${ENFORCE_ACTIONS_LOCK_FROM:-2026-10-01}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VERIFIER="${ACTIONS_LOCK_VERIFIER:-$SCRIPT_DIR/update-actions-lock.sh}"
 
+YQ_BIN="${YQ_BIN:-yq}"
+USES_EXPR='.. | select(tag == "!!map") | select(has("uses")) | .uses | select(tag == "!!str")'
+
+# Prints every string `uses:` value in the workflow file $1, one per line, at
+# step and job level alike, in block YAML and KYAML alike. Comments and `run:`
+# bodies are never read. Exits non-zero when the file does not parse.
+uses_refs() {
+  "$YQ_BIN" -r "$USES_EXPR" "$1"
+}
+
+# Prints how much there was to examine in $WF_DIR (#906), so a pass over nothing
+# does not look like a pass over everything. It informs and never decides: a
+# file or a yq it cannot use is named, and the verdict stays the verifier's.
+report_examined() {
+  local wf refs files=0 count=0 unread=0
+  for wf in "$WF_DIR"/*.yml "$WF_DIR"/*.yaml; do
+    [ -f "$wf" ] || continue
+    files=$((files + 1))
+    if refs="$(uses_refs "$wf" 2>/dev/null)"; then
+      count=$((count + $(grep -c . <<<"$refs")))
+    else
+      unread=$((unread + 1))
+    fi
+  done
+  echo "Covered $files workflow file(s) in $WF_DIR holding $count uses: ref(s); $unread file(s) could not be counted."
+}
+
 if [ ! -d "$WF_DIR" ]; then
   echo "::error::actions-lock gate: workflows directory not found: $WF_DIR"
   exit 2
@@ -73,21 +100,12 @@ if [ -f "$WF_DIR/actions.lock" ]; then
     echo "Note: Per estate canon rule 10, actions MUST be SHA-pinned. A bare SHA must be accompanied by a version comment (e.g., '# v2.0.0') for traceability."
     exit "$rc"
   fi
+  report_examined
   echo "Immutable direct and transitive lockfile coverage verified."
   exit 0
 fi
 
 # No lockfile. Unpinned refs are a violation regardless of the grace window.
-YQ_BIN="${YQ_BIN:-yq}"
-USES_EXPR='.. | select(tag == "!!map") | select(has("uses")) | .uses | select(tag == "!!str")'
-
-# Prints every string `uses:` value in the workflow file $1, one per line, at
-# step and job level alike, in block YAML and KYAML alike. Comments and `run:`
-# bodies are never read. Exits non-zero when the file does not parse.
-uses_refs() {
-  "$YQ_BIN" -r "$USES_EXPR" "$1"
-}
-
 # Succeeds when $1 needs no inline SHA: a local action or a container image.
 # Nothing else is exempt, the estate's own reusables included (#907).
 #
@@ -124,6 +142,7 @@ fi
 unpinned=""
 unexamined=""
 checked=0
+examined=0
 for wf in "$WF_DIR"/*.yml "$WF_DIR"/*.yaml; do
   [ -f "$wf" ] || continue
   checked=$((checked + 1))
@@ -140,12 +159,13 @@ for wf in "$WF_DIR"/*.yml "$WF_DIR"/*.yaml; do
   fi
   while IFS= read -r ref; do
     [ -n "$ref" ] || continue
+    examined=$((examined + 1))
     exempt_ref "$ref" && continue
     [[ "$ref" =~ @[0-9a-f]{40}$ ]] && continue
     unpinned+="  $wf: uses: $ref"$'\n'
   done <<< "$refs"
 done
-echo "Read $checked workflow file(s) in $WF_DIR with $YQ_BIN."
+echo "Read $checked workflow file(s) in $WF_DIR with $YQ_BIN; examined $examined uses: ref(s)."
 
 if [ -n "$unexamined" ]; then
   echo "::error::actions-lock gate: these workflows could not be read, so their refs are UNEXAMINED (never counted as pinned):"
