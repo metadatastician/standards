@@ -77,6 +77,8 @@ FILENAME==F_SIG {
 FILENAME==F_RULES {
   if ($1 ~ /^#/ || $1=="repo") next
   RC[$1]=$2; RCX[$1]=$3; RGATE[$1]=$4; RQ[$1]=$5; RBY[$1]=$6; RDET[$1]=$7
+  # $8 is the slug the population asked for: a repo renamed since the posture census joins on it too.
+  if ($8!="" && $8!=$1) { RC[$8]=$2; RCX[$8]=$3; RGATE[$8]=$4; RQ[$8]=$5; RBY[$8]=$6; RDET[$8]=$7 }
   next
 }
 

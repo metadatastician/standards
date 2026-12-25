@@ -52,6 +52,8 @@ cat > "$T/bin/gh" <<'SHIM'
 shift; inc=0; jqf=""; path=""
 while [ $# -gt 0 ]; do case "$1" in -i) inc=1;; --jq) jqf="$2"; shift;; -X|--method|-f|-F|--field|--raw-field|--input) echo "WRITE-SHAPED: $*" >> "$SHIM_LOG"; exit 8;; *) path="$1";; esac; shift; done
 echo "$path" >> "$SHIM_LOG"
+if [ -n "${SHIM_FAIL:-}" ] && [ "$path" != rate_limit ]; then printf 'HTTP/2.0 %s X\r\n\r\n{"message":"no"}' "$SHIM_FAIL"; exit 1; fi
+if [ -n "${SHIM_BODY:-}" ]; then case "$path" in repos/*/rules/*|repos/*/rulesets*) b="[{\"ty"; [ "$SHIM_BODY" = empty ] && b=""; printf 'HTTP/2.0 200 X\r\n\r\n%s' "$b"; exit 0;; esac; fi
 resp() { printf 'HTTP/2.0 %s X\r\nContent-Type: application/json\r\n\r\n%s' "$1" "$2"; }
 case "$path" in
   rate_limit) printf '{"resources":{"core":{"remaining":%s}}}' "${SHIM_REMAINING:-5000}" | jq "${jqf:-.}"; exit 0;;
@@ -94,7 +96,7 @@ cls() { jq -r --arg r "$1" 'select(.repo==$r)|.class' "$T/o.jsonl"; }
 [ -z "$(cls t/arch)" ] && ok "archived t/arch excluded" || bad "archived repo was classified"
 [ "$(wc -l < "$T/o.jsonl")" -eq 5 ] && ok "5 rows for 6 inputs (1 archived excluded)" || bad "row count $(wc -l < "$T/o.jsonl")"
 ! grep -q WRITE-SHAPED "$SHIM_LOG" && ok "read-only: no write-shaped gh call" || bad "a write-shaped gh call was made"
-awk -F'\t' 'NR>1 && NF!=7{bad=1} END{exit bad}' "$T/o.tsv" && ok "TSV has 7 tab columns on every row" || bad "TSV column count"
+awk -F'\t' 'NR>1 && NF!=8{bad=1} END{exit bad}' "$T/o.tsv" && ok "TSV has 8 tab columns on every row" || bad "TSV column count"
 # canonical JSON: sorted keys, no whitespace (jq -cS), one record per line
 jq -cS . "$T/o.jsonl" | cmp -s - "$T/o.jsonl" && ok "JSONL is canonical (sorted keys, compact)" || bad "JSONL not canonical"
 
@@ -143,5 +145,25 @@ grep -q 'UNKNOWN\[repo=403\]' "$TSVB" && ok "t/denied cell reads UNKNOWN[repo=40
 grep -q '^== Required checks and the merge guard' "$OUT/docs/ESTATE-BOARD.adoc" && ok "ADOC has the required-checks section" || bad "ADOC section missing"
 grep -q 'UNKNOWN 1\.' "$OUT/docs/ESTATE-BOARD.adoc" && ok "ADOC states counts with the denominator" || bad "ADOC counts line missing"
 
+
+echo "== D. regressions (review findings on #1880)"
+# stale cache must not outlive a failed refresh
+printf 't/ok\n' > "$T/one"
+RC_CACHE="$T/cache4" "$SPINE/census-required-checks.sh" "$T/one" "$T/r1.jsonl" "$T/r1.tsv" 2>/dev/null
+RC_CACHE="$T/cache4" RC_REFRESH=1 SHIM_FAIL=403 "$SPINE/census-required-checks.sh" "$T/one" "$T/r2.jsonl" "$T/r2.tsv" 2>/dev/null
+[ "$(jq -r .class "$T/r2.jsonl")" = UNKNOWN ] && ok "failed RC_REFRESH gives UNKNOWN, not the stale capture" || bad "stale capture reused: $(jq -r .class "$T/r2.jsonl")"
+# a 200 whose body is truncated or empty is unreadable, and is not cached
+for mode in truncated empty; do
+  RC_CACHE="$T/cache5-$mode" SHIM_BODY=$mode "$SPINE/census-required-checks.sh" "$T/one" "$T/r3.jsonl" "$T/r3.tsv" 2>/dev/null
+  [ "$(jq -r .class "$T/r3.jsonl")" = UNKNOWN ] && ok "200 with $mode policy body gives UNKNOWN" || bad "200 $mode body classed $(jq -r .class "$T/r3.jsonl")"
+  RC_CACHE="$T/cache5-$mode" "$SPINE/census-required-checks.sh" "$T/one" "$T/r4.jsonl" "$T/r4.tsv" 2>/dev/null
+  [ "$(jq -r .class "$T/r4.jsonl")" = REQUIRED ] && ok "the $mode response was not cached" || bad "$mode response was cached: $(jq -r .class "$T/r4.jsonl")"
+done
+# a repo renamed AFTER the posture census keeps its measurement on the board
+sed 's#^t/new\t#t/old\t#' "$R/2026-09-15-actions-posture-live.tsv" > "$T/p.tsv" && cp "$T/p.tsv" "$R/2026-09-15-actions-posture-live.tsv"
+OUT2="$T/out2"; mkdir -p "$OUT2"
+REPORTS="$R" OUTDIR="$OUT2" RC_CACHE="$T/cache6" "$SPINE/board.sh" >/dev/null 2>&1
+awk -F'\t' '$1=="t/old"{print $16}' "$OUT2/.machine_readable/estate-board.tsv" | grep -qx 'NONE-ENFORCED' \
+  && ok "renamed t/old keeps its measured class on the board" || bad "renamed repo lost: $(awk -F'\t' '$1=="t/old"{print $16}' "$OUT2/.machine_readable/estate-board.tsv")"
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -34,12 +34,15 @@ mkdir -p "$CACHE" || exit 2
 fetch() {
   local path="$1" out="$2" raw st body
   if [ -s "$out" ] && [ -z "${RC_REFRESH:-}" ]; then return 0; fi
+  rm -f "$out" "$out.last"    # about to re-read: an older capture must never answer for this run
   raw=$("$GH" api -i "$path" 2>/dev/null) || true
   st=$(printf '%s' "$raw" | head -n1 | awk '{print $2}')
   [[ "$st" =~ ^[0-9]{3}$ ]] || st=ERR
   body=$(printf '%s' "$raw" | tr -d '\r' | awk 'f{print} /^$/{f=1}')
-  printf '%s' "$body" | jq -e . >/dev/null 2>&1 || body=null
-  [ -n "$body" ] || body=null
+  if [ -z "$body" ] || ! printf '%s' "$body" | jq -e . >/dev/null 2>&1; then
+    body=null
+    if [ "$st" = 200 ]; then st=BADBODY; fi    # a 200 we cannot parse is unreadable, not "no rules"
+  fi
   mkdir -p "$(dirname "$out")"
   jq -nc --arg st "$st" --argjson b "$body" '{status:$st,body:$b}' > "$out.tmp" || return 1
   if [ "$st" = 200 ] || [ "$st" = 404 ]; then mv "$out.tmp" "$out"; else cp "$out.tmp" "$out.last"; rm -f "$out.tmp"; fi
@@ -49,21 +52,21 @@ fetch() {
 cap() { if [ -s "$1" ]; then cat "$1"; elif [ -s "$1.last" ]; then cat "$1.last"; else echo '{"status":"ERR","body":null}'; fi; }
 
 : > "$OUTJ"; : > "$OUTT"
-printf 'repo\tclass\trequired_contexts\tci_gate\tmerge_queue\tadmin_bypass\tdetail\n' > "$OUTT"
-emit() { # RECORD_JSON
+printf 'repo\tclass\trequired_contexts\tci_gate\tmerge_queue\tadmin_bypass\tdetail\trequested\n' > "$OUTT"
+emit() { # RECORD_JSON REQUESTED_SLUG
   printf '%s\n' "$1" | jq -cS . >> "$OUTJ"
   local row
-  row=$(printf '%s\n' "$1" | jq -r '[ .repo, (if .class=="UNKNOWN" then "UNKNOWN["+.error+"]" else .class end),
+  row=$(printf '%s\n' "$1" | jq -r --arg req "$2" '[ .repo, (if .class=="UNKNOWN" then "UNKNOWN["+.error+"]" else .class end),
       (if (.required_contexts|length)>0 then (.required_contexts|join(",")) else "-" end),
       (if .ci_gate==null then "-" elif .ci_gate then "Y" else "N" end),
       (if .merge_queue==null then "-" elif .merge_queue then "Y" else "N" end),
       (if .admin_bypass==null then "-" elif .admin_bypass then "Y" else "N" end),
       ( if .class=="UNKNOWN" then "unreadable" else
-        ((((.required_checks_rulesets//[])|map("rs"+(.id|tostring))) + ((.dormant_rulesets//[])|map("dormant-rs"+((.id|tostring)+"/"+.enforcement))) + (if .classic_protection then ["classic"] else [] end))|if length>0 then join(",") else "-" end) end) ] | @tsv') || { echo "census-required-checks: row render failed for $(jq -r .repo <<<"$1")" >&2; exit 3; }
+        ((((.required_checks_rulesets//[])|map("rs"+(.id|tostring))) + ((.dormant_rulesets//[])|map("dormant-rs"+((.id|tostring)+"/"+.enforcement))) + (if .classic_protection then ["classic"] else [] end))|if length>0 then join(",") else "-" end) end), $req ] | @tsv') || { echo "census-required-checks: row render failed for $(jq -r .repo <<<"$1")" >&2; exit 3; }
   printf '%s\n' "$row" >> "$OUTT"
 }
 unknown() { # REPO REASON  (a row for a repo we could not or did not read)
-  emit "$(jq -nc --arg r "$1" --arg e "$2" '{repo:$r,default_branch:null,class:"UNKNOWN",required_contexts:[],ci_gate:null,merge_queue:null,admin_bypass:null,error:$e}')"
+  emit "$(jq -nc --arg r "$1" --arg e "$2" '{repo:$r,default_branch:null,class:"UNKNOWN",required_contexts:[],ci_gate:null,merge_queue:null,admin_bypass:null,error:$e}')" "$1"
 }
 
 # Org rulesets, once per owner (read-only; a 403 is recorded, not worked around).
@@ -116,6 +119,6 @@ while IFS= read -r line; do
           status:{repo:"200",rules:$ru.status,rulesets:$rs.status,protection:$pr.status},
           rules:($ru.body//[]), rulesets:$det,
           protection:(if $pr.status=="200" then $pr.body else null end)}')
-  emit "$(jq -c -f "$HERE/classify-required-checks.jq" <<<"$in")"
+  emit "$(jq -c -f "$HERE/classify-required-checks.jq" <<<"$in")" "$slug"
 done < "$LIST"
 echo "census-required-checks: $(($(wc -l < "$OUTJ"))) rows -> $OUTJ" >&2

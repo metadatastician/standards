@@ -39,7 +39,7 @@ def ctxs($r): [ $r[] | select(.type=="required_status_checks")
                       and ([ .rules[]? | select(.type=="required_status_checks"
                                                 and ((.parameters.required_status_checks // [])|length) > 0) ] | length > 0)) ]) as $dormant
   | ( ([ $rcrs[] | select([ .bypass_actors[]? | select(canbypass) ] | length > 0) ] | length > 0)
-      or ($prot != null and ($contexts|length) > 0 and (($prot.enforce_admins.enabled // false) | not)) ) as $bypass
+      or ($prot != null and ((($prot.required_status_checks.contexts // []) + ($prot.required_status_checks.checks // [])) | length) > 0 and (($prot.enforce_admins.enabled // false) | not)) ) as $bypass
   | { repo: $in.repo, default_branch: $in.default_branch,
       class: (if $queue then "QUEUE-ON"
               elif ($contexts|length) > 0 then "REQUIRED"
