@@ -7,9 +7,8 @@
 # cannot diverge. All logic and tests live in scripts/release-canon-tag.sh
 # (scripts/tests/release-canon-tag-test.sh).
 #
-# Hypatia: this job holds the signing key, so RE001 (no harden-runner or declared egress)
-# is acknowledged in .hypatia-baseline.json under estate decision #941 (expires 2026-12-22).
-# harden-runner in audit mode would be an RE002 high, so it is deliberately not used.
+# Hypatia: this job holds the signing key, so it runs harden-runner first (owner ruling D131,
+# estate decision #941), in audit mode: it records egress and blocks nothing.
 #
 # OWNER PREREQUISITES (the workflow fails red until they exist; it never falls
 # back to an unsigned or API-created tag):
@@ -56,6 +55,10 @@ jobs:
        github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     steps:
+      - name: Harden runner (egress audit)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
