@@ -39,6 +39,12 @@ expect() {
   if [ -n "${3:-}" ] && ! grep -qF -- "$3" "$WORK/out"; then bad "$label (output lacks: $3)"; return; fi
   ok "$label"
 }
+# expect_only <exit> <label> <the whole output>
+expect_only() {
+  local got=0
+  "$SCRIPT" "$WORK/r" >"$WORK/out" 2>&1 || got=$?
+  if [ "$got" = "$1" ] && [ "$(cat "$WORK/out")" = "$3" ]; then ok "$2"; else bad "$2 (exit $got)"; fi
+}
 # fresh <mode of scripts/x.sh>: a git repo holding scripts/x.sh at that mode.
 fresh() {
   rm -rf "$WORK/r"; mkdir -p "$WORK/r/scripts" "$WORK/r/.github/workflows"
@@ -71,6 +77,10 @@ step '! scripts/x.sh';                    expect 1 "after !" "runs scripts/x.sh 
 step '{ scripts/x.sh; } && (scripts/x.sh)'; expect 1 "in a group and a subshell" "2 direct run(s) of a script without +x"
 step 'env A=1 scripts/x.sh';              expect 1 "after env and an assignment" "runs scripts/x.sh directly"
 step 'time scripts/x.sh';                 expect 1 "after time" "runs scripts/x.sh directly"
+step 'env -i scripts/x.sh';               expect 1 "after env -i" "runs scripts/x.sh directly"
+step 'env -u HOME -- scripts/x.sh';       expect 1 "after env -u NAME --" "runs scripts/x.sh directly"
+step 'exec -c scripts/x.sh';              expect 1 "after exec -c" "runs scripts/x.sh directly"
+step 'command -p scripts/x.sh';           expect 1 "after command -p" "runs scripts/x.sh directly"
 step 'scripts/x.sh ${{ inputs.a }}';      expect 1 "with a \${{ }} argument" "runs scripts/x.sh directly"
 step "scripts/x.sh \${{ format('{0}}', inputs.a) }}"
 expect 1 "with a \${{ }} that holds }} in a string" "runs scripts/x.sh directly"
@@ -109,7 +119,11 @@ expect 0 "a script path passed as an argument is not a direct run" "OK, 1 direct
 step "cat <<'EOF'
 scripts/x.sh
 EOF";                                     expect 0 "a line of heredoc text" "OK, 0"
-step 'command -v scripts/x.sh';           expect 0 "command -v only looks" "OK, 0"
+step 'command -v scripts/x.sh';           expect_only 0 "command -v only looks" "check-script-exec-mode: OK, 0 direct run(s) of tracked scripts, all 100755"
+step 'command -V scripts/x.sh';           expect_only 0 "command -V only looks" "check-script-exec-mode: OK, 0 direct run(s) of tracked scripts, all 100755"
+step 'cd sub; scripts/x.sh';              expect 0 "a step that changes directory is counted as not read" "OK, 0 direct run(s) of tracked scripts, all 100755; 1 step(s) not read"
+step 'cd scripts && ./x.sh';              expect 0 "a cd into the script's directory is counted as not read" "1 step(s) not read"
+step 'sudo -u bob scripts/x.sh';          expect 0 "a launcher option not modelled is counted as not read" "OK, 0 direct run(s) of tracked scripts, all 100755; 1 command(s) not read"
 step 'cp a \
    scripts/x.sh dest';                    expect 0 "an argument on a continued line" "OK, 0"
 step '"$DIR/scripts/x.sh"';               expect 0 "a word holding \$ is not read" "OK, 0"
