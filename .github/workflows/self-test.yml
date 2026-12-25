@@ -104,7 +104,16 @@ jobs:
       - name: Install test dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ripgrep
+          sudo apt-get install -y --no-install-recommends ripgrep bubblewrap
+          # tests/test_apply_ci_gate_repin.sh sandboxes a hostile lock checker with
+          # bwrap. Ubuntu 24.04 denies unprivileged user namespaces, so allow them
+          # for /usr/bin/bwrap alone rather than lifting the restriction.
+          if [ -d /etc/apparmor.d ] && command -v apparmor_parser >/dev/null; then
+            printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile bwrap /usr/bin/bwrap flags=(unconfined) {\n  userns,\n}\n' \
+              | sudo tee /etc/apparmor.d/bwrap >/dev/null
+            sudo apparmor_parser -r /etc/apparmor.d/bwrap
+          fi
+          bwrap --unshare-all --ro-bind / / true
 
       # scripts/tests/check-ijson-jcs-test.sh needs the real tool; it exits 2
       # without it, or with one too old to have `gate`. Same pin as ijson-jcs.yml
