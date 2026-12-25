@@ -48,6 +48,29 @@ fetch() {
   if [ "$st" = 200 ] || [ "$st" = 404 ]; then mv "$out.tmp" "$out"; else cp "$out.tmp" "$out.last"; rm -f "$out.tmp"; fi
   sleep "$PACE"
 }
+# fetch_all PATH CACHEFILE : a list endpoint, every page (GitHub's default page is 30). Any page
+# that is not a readable 200 list makes the whole read that page's status, and nothing is cached.
+fetch_all() {
+  local path="$1" out="$2" sep page=1 all='[]' one st len
+  if [ -s "$out" ] && [ -z "${RC_REFRESH:-}" ]; then return 0; fi
+  rm -f "$out" "$out.last"
+  case "$path" in *\?*) sep='&';; *) sep='?';; esac
+  while :; do
+    fetch "$path${sep}per_page=100&page=$page" "$out.page"
+    one=$(cap "$out.page"); rm -f "$out.page" "$out.page.last"
+    st=$(jq -r .status <<<"$one")
+    len=$(jq 'if (.body|type)=="array" then (.body|length) else -1 end' <<<"$one")
+    if [ "$st" = 200 ] && [ "$len" -lt 0 ]; then st=BADBODY; fi
+    if [ "$st" != 200 ]; then
+      mkdir -p "$(dirname "$out")"; jq -nc --arg st "$st" '{status:$st,body:null}' > "$out.last"; return 0
+    fi
+    all=$(jq -c --argjson p "$(jq -c .body <<<"$one")" '. + $p' <<<"$all")
+    [ "$len" -lt 100 ] && break
+    page=$((page+1))
+    if [ "$page" -gt 50 ]; then jq -nc '{status:"TOOMANY",body:null}' > "$out.last"; return 0; fi
+  done
+  mkdir -p "$(dirname "$out")"; jq -nc --argjson b "$all" '{status:"200",body:$b}' > "$out"
+}
 # got FILE : print the capture (a missing file means this run's fetch was not cached)
 cap() { if [ -s "$1" ]; then cat "$1"; elif [ -s "$1.last" ]; then cat "$1.last"; else echo '{"status":"ERR","body":null}'; fi; }
 
@@ -60,7 +83,7 @@ emit() { # RECORD_JSON REQUESTED_SLUG
       (if (.required_contexts|length)>0 then (.required_contexts|join(",")) else "-" end),
       (if .ci_gate==null then "-" elif .ci_gate then "Y" else "N" end),
       (if .merge_queue==null then "-" elif .merge_queue then "Y" else "N" end),
-      (if .admin_bypass==null then "-" elif .admin_bypass then "Y" else "N" end),
+      (if .admin_bypass==null then "-" elif .admin_bypass=="unknown" then "?" elif .admin_bypass then "Y" else "N" end),
       ( if .class=="UNKNOWN" then "unreadable" else
         ((((.required_checks_rulesets//[])|map("rs"+(.id|tostring))) + ((.dormant_rulesets//[])|map("dormant-rs"+((.id|tostring)+"/"+.enforcement))) + (if .classic_protection then ["classic"] else [] end))|if length>0 then join(",") else "-" end) end), $req ] | @tsv') || { echo "census-required-checks: row render failed for $(jq -r .repo <<<"$1")" >&2; exit 3; }
   printf '%s\n' "$row" >> "$OUTT"
@@ -73,7 +96,7 @@ unknown() { # REPO REASON  (a row for a repo we could not or did not read)
 ORGS=$(grep -v '^#' "$LIST" | cut -f1 | awk -F/ 'NF==2{print $1}' | sort -u)
 ORGOUT="${OUTJ%.jsonl}.org-rulesets.json"
 { for o in $ORGS; do
-    fetch "orgs/$o/rulesets" "$CACHE/_org/$o.list.json"
+    fetch_all "orgs/$o/rulesets" "$CACHE/_org/$o.list.json"
     jq -c --arg o "$o" '{org:$o,status:.status,rulesets:((.body//[])|if type=="array" then map({id,name,enforcement,target}) else [] end)}' <<<"$(cap "$CACHE/_org/$o.list.json")"
   done; } | jq -cS . > "$ORGOUT"
 
@@ -96,8 +119,8 @@ while IFS= read -r line; do
   d="$CACHE/$canon"
   if [ "$canon" != "$slug" ]; then mkdir -p "$d"; cp "$CACHE/$slug/repo.json" "$d/repo.json" 2>/dev/null || true; fi
   bq=$(jq -rn --arg b "$br" '$b|@uri')
-  fetch "repos/$canon/rules/branches/$bq" "$d/rules.json"
-  fetch "repos/$canon/rulesets?includes_parents=true&per_page=100" "$d/rulesets.json"
+  fetch_all "repos/$canon/rules/branches/$bq" "$d/rules.json"
+  fetch_all "repos/$canon/rulesets?includes_parents=true" "$d/rulesets.json"
   fetch "repos/$canon/branches/$bq/protection" "$d/protection.json"
   RU=$(cap "$d/rules.json"); RS=$(cap "$d/rulesets.json"); PR=$(cap "$d/protection.json")
   # Ruleset DETAIL (bypass actors, rules) only for the rulesets that matter: the source

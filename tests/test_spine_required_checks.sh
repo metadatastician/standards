@@ -27,6 +27,7 @@ while IFS= read -r line; do
   n=$((n+1))
   name=$(jq -r .name <<<"$line")
   got=$(jq -c .input <<<"$line" | jq -c -f "$SPINE/classify-required-checks.jq")
+  if [ -z "$got" ]; then bad "$name -- classifier produced no output"; continue; fi
   # every key in "expect" must equal the produced key; error_contains is a substring test
   res=$(jq -n --argjson g "$got" --argjson e "$(jq -c .expect <<<"$line")" '
         [ $e | to_entries[] | select(.key!="error_contains")
@@ -55,6 +56,12 @@ echo "$path" >> "$SHIM_LOG"
 if [ -n "${SHIM_FAIL:-}" ] && [ "$path" != rate_limit ]; then printf 'HTTP/2.0 %s X\r\n\r\n{"message":"no"}' "$SHIM_FAIL"; exit 1; fi
 if [ -n "${SHIM_BODY:-}" ]; then case "$path" in repos/*/rules/*|repos/*/rulesets*) b="[{\"ty"; [ "$SHIM_BODY" = empty ] && b=""; printf 'HTTP/2.0 200 X\r\n\r\n%s' "$b"; exit 0;; esac; fi
 resp() { printf 'HTTP/2.0 %s X\r\nContent-Type: application/json\r\n\r\n%s' "$1" "$2"; }
+full="$path"; page=1; case "$full" in *"&page="*|*"?page="*) page=${full##*page=};; esac; path="${path%%\?*}"
+if [ -n "${SHIM_PAGED:-}" ] && [ "$path" = repos/t/ok/rules/branches/main ]; then
+  if [ "$page" = 1 ]; then printf 'HTTP/2.0 200 X\r\n\r\n%s' "$(jq -nc '[range(100)|{type:"deletion",ruleset_id:9}]')"; exit 0; fi
+  if [ "$page" != 2 ]; then printf 'HTTP/2.0 200 X\r\n\r\n[]'; exit 0; fi
+fi
+if [ "$page" != 1 ] && [ "$page" != 2 ]; then printf 'HTTP/2.0 200 X\r\n\r\n[]'; exit 0; fi
 case "$path" in
   rate_limit) printf '{"resources":{"core":{"remaining":%s}}}' "${SHIM_REMAINING:-5000}" | jq "${jqf:-.}"; exit 0;;
   orgs/t/rulesets) resp 403 '{"message":"not available"}'; exit 1;;
@@ -165,5 +172,8 @@ OUT2="$T/out2"; mkdir -p "$OUT2"
 REPORTS="$R" OUTDIR="$OUT2" RC_CACHE="$T/cache6" "$SPINE/board.sh" >/dev/null 2>&1
 awk -F'\t' '$1=="t/old"{print $16}' "$OUT2/.machine_readable/estate-board.tsv" | grep -qx 'NONE-ENFORCED' \
   && ok "renamed t/old keeps its measured class on the board" || bad "renamed repo lost: $(awk -F'\t' '$1=="t/old"{print $16}' "$OUT2/.machine_readable/estate-board.tsv")"
+# effective rules beyond the first page are read
+RC_CACHE="$T/cache7" SHIM_PAGED=1 "$SPINE/census-required-checks.sh" "$T/one" "$T/r5.jsonl" "$T/r5.tsv" 2>/dev/null
+[ "$(jq -r .class "$T/r5.jsonl")" = REQUIRED ] && ok "a required-checks rule on page 2 is found" || bad "page 2 ignored: $(jq -r .class "$T/r5.jsonl")"
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

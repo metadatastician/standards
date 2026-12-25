@@ -98,7 +98,7 @@ END {
   print "repo\tkind\tpath_or_count\tdetail\tstate" > L
 
   tot_wf=0; tot_bad=0; tot_ru=0; tot_sole=0; tot_au=0
-  n_gate=0; n_byp=0; nrcl=0; nby=0
+  n_gate=0; n_byp=0; n_bypu=0; nrcl=0; nby=0
   n_res=0; n_noc=0; n_all=0; n_nosp=0; nled=0; n_pend=0; n_badrepo=0; n_rurepo=0
   for (i=1;i<=n;i++) {
     r=ROWS[i]; nc=(r in NCHK)?NCHK[r]:0
@@ -127,6 +127,7 @@ END {
     CN[rcls]++
     if (rg=="Y") n_gate++
     if (rby=="Y") { n_byp++; BYLIST[++nby]=r }
+    if (rby=="?") n_bypu++
     if (rcls=="NONE-ENFORCED" || rcls=="DISABLED-ONLY") RCLIST[++nrcl]=r
     printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", \
       r,nc,SRC[r],EN[r],AA[r],SP[r],va,np,wf,bad,rp,ru,au,sc,resid,rcell,rctx,rg,rq,rby > T
@@ -181,7 +182,8 @@ END {
   printf "    \"required_checks_QUEUE_ON\": %d,\n", CN["QUEUE-ON"]+0 > J
   printf "    \"required_checks_UNKNOWN\": %d,\n", CN["UNKNOWN"]+0 > J
   printf "    \"required_checks_with_ci_gate\": %d,\n", n_gate > J
-  printf "    \"required_checks_admin_bypass\": %d\n", n_byp > J
+  printf "    \"required_checks_admin_bypass\": %d,\n", n_byp > J
+  printf "    \"required_checks_admin_bypass_unknown\": %d\n", n_bypu > J
   printf "  },\n" > J
   printf "  \"excluded\": { \"vendored_third_party\": %d, \"deleted_upstream\": %d, \"renamed_checkouts_canonicalised\": %d, \"archived\": 1 },\n", nv, ng, nr > J
   printf "  \"repos\": [\n" > J
@@ -257,7 +259,7 @@ END {
   printf "|`merge_queue` rule already in force (QUEUE-ON) |%d of %d |live API\n", CN["QUEUE-ON"]+0, n > A
   printf "|Required-checks status unreadable (UNKNOWN) |*%d of %d* |reason and status code travel in the cell; never guessed\n", CN["UNKNOWN"]+0, n > A
   printf "|Repos requiring `CI / gate` or `CI/gate` |%d of %d |live API\n", n_gate, n > A
-  printf "|Repos where an admin may bypass a required-checks rule |%d of %d |ruleset bypass actors, or classic protection with `enforce_admins` off\n", n_byp, n > A
+  printf "|Repos where an admin may bypass a required-checks rule |%d of %d |ruleset bypass actors, or classic protection with `enforce_admins` off; %d more unreadable (`?`: GitHub hides bypass actors from readers without write access)\n", n_byp, n, n_bypu > A
   print "|===" > A
   print "" > A
 
