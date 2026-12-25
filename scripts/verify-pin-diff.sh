@@ -20,11 +20,13 @@
 #   2. each workflow and action file equals BASE byte for byte, except real
 #      `uses:` lines moved to an approved release of the same action, version
 #      not lower, not held: hash style `name@<sha> # vX` or tag style `name@vX`;
-#   3. tag style needs a lock, because only the lock makes a tag immutable;
+#   3. a moved tag is recorded in HEAD's lock at the approved commit and listed
+#      under the workflow that uses it (under some workflow, for a local action),
+#      because only the lock makes a tag immutable;
 #   4. every lock record in HEAD is BASE's record or the approved record; HEAD
 #      holds exactly the records reachable from its workflows (plus any BASE
 #      already left unreachable); and no workflow list gains anything but a
-#      release moved to in 2;
+#      release moved to in 2; no record of a held action is added or changed;
 #   5. HEAD's lock agrees with HEAD's workflows (check-lock-sync.sh).
 # Anything else is FAIL (exit 1) and needs a human. Exit 2: the check could not
 # run. Never read that as a pass.
@@ -136,13 +138,14 @@ for path in "${yamls[@]+"${yamls[@]}"}"; do
     else
       fail "$at: not a reference this checker can move"
     fi
+    style='hash'; [ "$new" != "$newv" ] || style='tag'
     [[ "$name" != *..* ]] || fail "$at: unsafe action name"
     owner="${name%%/*}"; rest="${name#*/}"; slug="$owner/${rest%%/*}"
     ! held "$slug" || fail "$at: $slug is held"
     newer_or_same "$oldv" "$newv" || fail "$at: version goes backwards ($oldv -> $newv)"
     if [ "$new" = "$newv" ]; then approved "$slug@$new" "$newv" || fail "$at: $slug $newv is not an approved release"
     else approved "$slug@$new" "$newv" "$new" || fail "$at: $slug $newv at $new is not an approved release"; fi
-    printf '%s\t%s\n' "$slug@$old" "$slug@$new" >> "$tmp/moves"
+    printf '%s\t%s\t%s\t%s\n' "$slug@$old" "$slug@$new" "$path" "$style" >> "$tmp/moves"
     [ "$old" = "$new" ] || moved=$((moved + 1))
   done < "$tmp/uses"
   changed="$(paste -d '\n' "$tmp/va" "$tmp/vb" | awk 'NR % 2 {x = $0; next} x != $0 {n++} END {print n + 0}')"
@@ -185,6 +188,23 @@ else
       elif any($live[]; $new[.] == null) then "a referenced record is missing"
       else empty end')" || die "jq failed on the lock"
   [ -z "$problem" ] || fail "lock: $problem"
+  # a held action's record must not change, even when no YAML line does
+  jq -r --slurpfile a "$tmp/base.json" \
+    '($a[0].dependencies // {}) as $old | (.dependencies // {}) | to_entries[] | select(.value != $old[.key]) | .key' \
+    "$tmp/head.json" > "$tmp/changed" || die "jq failed on the lock"
+  while IFS= read -r k; do
+    ! held "${k%@*}" || fail "lock: ${k%@*} is held"
+  done < "$tmp/changed"
+  # A moved tag must itself be locked. check-lock-sync lets a job-level call go
+  # unrecorded, so agreement with the workflows does not show this.
+  while IFS=$'\t' read -r _ k path style; do
+    [ "$style" = tag ] || continue
+    jq -e --arg k "$k" --arg p "$path" --slurpfile ok "$tmp/approved" '
+      .dependencies[$k] == $ok[0][$k]
+      and (if ($p | startswith(".github/workflows/")) then (.workflows[$p] // [] | index($k)) != null
+           else any(.workflows[]; index($k) != null) end)' "$tmp/head.json" >/dev/null \
+      || fail "lock: $path: $k is not locked at the approved commit"
+  done < "$tmp/moves"
   # .github plus local action metadata anywhere (`uses: ./`), regular files only
   g ls-tree -r -z "$head" > "$tmp/ls" || die "cannot list HEAD"
   while IFS=$'\t' read -r -d '' meta path; do

@@ -24,6 +24,8 @@ use() { # use <style> <version> [action]
   if [ "$1" = hash ]; then printf '%s@%s # %s' "${3:-acme/tool}" "$(sha_of "$2")" "$2"; else printf '%s@%s' "${3:-acme/tool}" "$2"; fi
 }
 wf() { printf 'name: ci\non: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: %s\n      - run: |\n          echo hello\n' "$1"; }
+# the same reference as a job-level reusable-workflow call
+jwf() { printf 'name: ci\non: push\njobs:\n  a:\n    uses: %s\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          echo hello\n' "$1"; }
 record() { # record <key> <version> <commit> [repo_id]
   printf "    '%s':\n        ref: '%s'\n        commit: 'sha1-%s'\n        owner_id: 1\n        repo_id: %s\n" "$1" "$2" "$3" "${4:-2}"
 }
@@ -59,15 +61,18 @@ reason() { # the model's name for the script's verdict
 # ── 1. the model's cases ─────────────────────────────────────────────────────
 [ -s "$CASES" ] || { echo "verify-pin-diff-test: no case table at $CASES"; exit 1; }
 rows=0 bad=0
+# every row twice: the call as a step, and as a job-level reusable workflow
+for at in step job; do
+if [ "$at" = step ]; then mk=wf sub=; else mk=jwf sub=/.github/workflows/r.yml; fi
 while IFS=$'\t' read -r style lk ok dir held same other want; do
   rows=$((rows + 1))
   from=v1.0.0 to=v1.1.0; [ "$dir" = up ] || { from=v1.1.0 to=v1.0.0; }
   reset
-  wf "$(use "$style" "$from")" > "$R/$W"; [ "$lk" = none ] || lock "$style" "$from" > "$R/$L"; base
+  $mk "$(use "$style" "$from" "acme/tool$sub")" > "$R/$W"; [ "$lk" = none ] || lock "$style" "$from" > "$R/$L"; base
   if [ "$ok" = y ]; then approve tool "$style" "$to"; else none; fi
   [ "$held" = n ] || echo acme/tool > "$T/holds"
   name=acme/tool; [ "$same" = y ] || name=acme/other
-  wf "$(use "$style" "$to" "$name")" > "$R/$W"
+  $mk "$(use "$style" "$to" "$name$sub")" > "$R/$W"
   [ "$other" = n ] || sed -i 's/echo hello/echo bye/' "$R/$W"
   case "$lk" in
     exact) lock "$style" "$to" > "$R/$L" ;;
@@ -75,9 +80,10 @@ while IFS=$'\t' read -r style lk ok dir held same other want; do
     extra) { lock "$style" "$to"; record "evil/x@v1" v1 "$N"; } > "$R/$L" ;;
   esac
   run; got="$(reason)"
-  [ "$got" = "$want" ] || { bad=$((bad + 1)); [ "$bad" -gt 8 ] || echo "  FAIL model $style $lk approved=$ok $dir held=$held same=$same other=$other: want $want got $got"; }
+  [ "$got" = "$want" ] || { bad=$((bad + 1)); [ "$bad" -gt 8 ] || echo "  FAIL model $at $style $lk approved=$ok $dir held=$held same=$same other=$other: want $want got $got"; }
 done < "$CASES"
-if [ "$bad" = 0 ]; then pass=$((pass + 1)); echo "  ok   all $rows model cases match"; else failed=$((failed + 1)); echo "  FAIL $bad of $rows model cases differ"; fi
+done
+if [ "$bad" = 0 ]; then pass=$((pass + 1)); echo "  ok   all $rows model cases match (step and job level)"; else failed=$((failed + 1)); echo "  FAIL $bad of $rows model cases differ"; fi
 
 # ── 2. beyond the model ──────────────────────────────────────────────────────
 # t <name> <rc> <text> <mutation>: from a hash-pinned repo with a lock, make the
@@ -136,6 +142,14 @@ comp() { printf 'name: c\nruns:\n  using: composite\n  steps:\n    - uses: %s\n'
 SETUP='mkdir -p "$R/.github/actions/c"; comp "$(use hash v1.0.0)" > "$R/.github/actions/c/action.yml"; wf ./.github/actions/c > "$R/$W"' \
   t "pin inside a local composite action" 0 PASS 'comp "$(use hash v1.1.0)" > .github/actions/c/action.yml; wf ./.github/actions/c > $W'
 SETUP='echo ".github export-ignore" > "$R/.gitattributes"' t "export-ignore hides nothing" 0 PASS ':'
+# A job-level call needs no lock record to pass check-lock-sync, so a moved tag
+# there must be shown to be locked, not just to sit beside a lock file.
+export R1=acme/tool/.github/workflows/r.yml
+bare() { printf "version: 'v0.0.3'\nworkflows:\n    '%s': []\ndependencies: {}\n" "$W"; }
+SETUP='jwf "$R1@v1.0.0" > "$R/$W"; bare > "$R/$L"' t "job-level tag moved with no lock record" 1 "not locked at the approved commit" 'approve tool tag v1.1.0; jwf $R1@v1.1.0 > $W; bare > $L'
+# a held action must not move through the lock alone, with no YAML change
+SETUP='wf acme/tool@v1.0.0 > "$R/$W"; lock tag v1.0.0 > "$R/$L"; echo acme/tool > "$T/holds"' t "held tag re-pointed by a lock-only change" 1 "is held" 'approve record acme/tool@v1.0.0 v1.0.0 $N; wf acme/tool@v1.0.0 > $W; lock tag v1.0.0 | sed "s/sha1-$A/sha1-$N/" > $L'
+SETUP='wf acme/tool@v1.0.0 > "$R/$W"; lock tag v1.0.0 > "$R/$L"' t "unheld tag re-pointed to the approved commit" 0 PASS 'approve record acme/tool@v1.0.0 v1.0.0 $N; wf acme/tool@v1.0.0 > $W; lock tag v1.0.0 | sed "s/sha1-$A/sha1-$N/" > $L'
 printf 'dependencies: {}\n' > "$T/empty"
 if [ "$(yq -r '.dependencies | length' "$HERE/../config/settings/approved-releases.yml")" -ge 0 ]; then pass=$((pass + 1)); echo "  ok   the shipped approved list parses"; else failed=$((failed + 1)); echo "  FAIL shipped approved list"; fi
 

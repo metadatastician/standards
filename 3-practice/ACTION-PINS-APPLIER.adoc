@@ -394,6 +394,11 @@ has approved, so that no CI need run in the target repository
 states the rules; `3-practice/pin-verify/proofs/PinAccept.idr` specifies the
 accept rule.
 
+Two rules go further than `check-lock-sync.sh`. A moved tag must be recorded in
+the lock at the approved commit, because a job-level call passes the sync check
+with no record. A held action's record may not be added or changed, even by a
+lock-only edit.
+
 Approving a release is where the judgement is. An entry is an `actions.lock`
 dependency record, with every record it names in `uses:`. The approved list
 ships empty, so every change goes to a human until entries are added. The check
