@@ -181,6 +181,13 @@
       :enforcement harden-runner-block
       :reason "Sends a repository_dispatch event with peter-evans/repository-dispatch; reaches only the GitHub API.")
     (job
+      :workflow ".github/workflows/canon-release-tag.yml"
+      :job "tag"
+      :secrets ("CANON_TAG_SIGNING_KEY" "OIKOSBOT_APP_PRIVATE_KEY")
+      :endpoints ()
+      :enforcement harden-runner-block
+      :reason "Mints an App token with actions/create-github-app-token, signs the tag canon.lock names with the SSH key on the runner, and pushes it over HTTPS; reaches only github.com and api.github.com.")
+    (job
       :workflow ".github/workflows/mirror-reusable.yml"
       :job "mirror-gitlab"
       :secrets ("GITLAB_SSH_KEY")
