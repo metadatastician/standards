@@ -1068,7 +1068,9 @@ locally. Either the estate chora gains it, or `extends-vocabulary` lands.
   this grammar: link:./abnf/clauses/egress.abnf[`(egress …)`] v1.0.0
   (link:./EGRESS-CLAUSE-SPEC.adoc[prose], ADR-009),
   link:./abnf/clauses/proof-scope.abnf[`(proof-scope …)`] v1.0.0
-  (link:./PROOF-SCOPE-CLAUSE-SPEC.adoc[prose], PROOF-POLICY §3)
+  (link:./PROOF-SCOPE-CLAUSE-SPEC.adoc[prose], PROOF-POLICY §3),
+  link:./abnf/clauses/ci-gate.abnf[`(ci-gate …)`] v1.0.0
+  (link:./CI-GATE-CLAUSE-SPEC.adoc[prose]; owner ruling 2026-12-01)
   and link:./abnf/clauses/rsr-scorecard.abnf[`(rsr-scorecard …)`] v0.2.0
   (link:../mappings/scorecard-corpus-decision.adoc[prose] §6; the clause of a
   `praxis-deed` of `:profile rsr-scorecard`; ratified by the owner on

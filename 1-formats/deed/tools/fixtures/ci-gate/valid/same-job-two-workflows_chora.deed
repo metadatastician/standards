@@ -1,0 +1,5 @@
+;; SPDX-License-Identifier: CC-BY-SA-4.0
+(repo-deed :schema-version "1.0.0" :canonical-name "x" :repo-uuid #u8"gv-clade-index:github.com/o/x" :beholding-chora #u8"chora:estate/github.com/o"
+  (ci-gate
+    (check :job "🔴 GATE: Empty-linter (invisible characters)" :workflow ".github/workflows/dogfood-gate.yml")
+    (check :job "🔴 GATE: Empty-linter (invisible characters)" :workflow ".github/workflows/empty-linter.yml")))
