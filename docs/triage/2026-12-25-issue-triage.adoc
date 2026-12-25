@@ -363,3 +363,59 @@ Recommended: Route them through a GitHub-signed commit path (createCommitOnBranc
 == In hand elsewhere
 
 #888, #894, #896, #904, #906, #907, #913, #922, #934, #967, #976, #993, #999, #1018, #1033, #1068, #1089, #1140, #1141, #1451, #1631, #1754, #1755, #1756, #1757, #1758, #1759
+
+== Action lines for READY issues
+
+Written from the verdict text and issue summaries. File paths, changes and checks were not verified or run; "not checked" means unknown.
+
+* #408: files: scripts/apply-branch-gates.sh, scripts/apply-protection-floor.sh. Change: dry-run and list the blast radius; --apply is owner-only. Check: dry-run output attached to the issue.
+* #889: files: no file (repository settings). Change: draft the 5 public descriptions from READMEs; writing them is owner-approved. Check: gh api repos/OWNER/REPO --jq .description is not empty.
+* #918: files: files not checked. Change: census mirror callers by pinned SHA and record the spread. Check: census lists one SHA per caller.
+* #1644: files: .github/labels.json (generated elsewhere). Change: fix at the generator, not by hand; not actionable in this repo alone. Check: not checked.
+* #1645: files: config/autolinks/base.json, .machine_readable/autolinks.a2ml. Change: after #1882, rule RUSTSEC-/PROV- scope; re-point the external sweep before deleting the a2ml. Check: not checked.
+* #958: files: scripts/check-debt-ratchet.sh, scripts/check-exemption-ratchet.sh, scripts/tests/. Change: add tests: trailer only in the PR body passes; no trailer anywhere exits 1. Check: new tests run and pass.
+* #972: files: .githooks/pre-commit. Change: see #1859 first; add the missing-path error and non-ASCII regression test if it lacks them. Check: test fails on the pre-fix hook, passes after.
+* #975: files: .hypatia-baseline.json, scripts/check-baseline-expiry.sh. Change: after #1869/#1877, fail on a closed tracking_issue and stagger expiry. Check: fixture with a closed issue exits non-zero.
+* #957: files: .hypatia-baseline.json; other files not checked. Change: implement D133, then remove the CSA acks. Check: bash scripts/check-baseline-expiry.sh, Validate Hypatia Baseline.
+* #943: files: hypatia repository (WH013). Change: fix the false positive upstream, or re-ack with a live tracker. Check: Validate Hypatia Baseline.
+* #941: files: hypatia repository; ADR-009. Change: stages B and C, or renew the 11 acks. Check: Validate Hypatia Baseline.
+* #1610: files: tests/test_apply_workflow_pins_remote.sh. Change: run mutants in parallel with ordered output; keep MUT_RAN. Check: same pass set, under 5 minutes.
+* #1014: files: .github/workflows/governance-reusable.yml. Change: add the AC4 comment at the scanner pin and the AC5 job-summary line. Check: summary line appears in a run.
+* #1036: files: scripts/check-actions-lock-gate.sh and the reconciler in tools/scorecard-lock-reconcile/. Change: make reconciler arm D and the closure policy state one rule. Check: cargo test in tools/scorecard-lock-reconcile.
+* #895: files: .machine_readable/template-capability-gates.toml, scripts/check-rsr-profile.sh. Change: express partial modules; canon change, needs version bump. Check: bash scripts/check-canon-lockstep.sh.
+* #795: files: files not checked. Change: fix the two stale pointers named in the issue. Check: grep shows no old pointer.
+* #1229: files: 0-canon/TEMPLATE-APPLICABILITY-POLICY.adoc, canon.lock. Change: add deed and www/ alternatives to the baseline prose; template adopts first, with #1631. Check: bash scripts/check-canon-lockstep.sh.
+* #646: files: rsr-template-repo .machine_readable/arrival-pack/arrival-pack.ncl. Change: replace the blanket AGPL deny; owner approves wording. Check: regenerated CLAUDE.md has no blanket AGPL deny.
+* #645: files: owner-run. Change: licence residue clean; no agent edit. Check: owner only.
+* #1032: files: config/rulesets/gates-only.json, config/rulesets/base.json. Change: bypass list to RepositoryRole 5 only, per D128. Check: jq '.bypass_actors' on both files.
+* #1059: files: docs/decisions/ (new ADR). Change: record ruling D129. Check: file exists and names D129.
+* #1101: files: files not checked. Change: write criterion 1 text on carve-outs and signatures. Check: not checked.
+* #1266: files: docs/ (page not checked). Change: record the startup_failure discriminator table and actor comparison. Check: not checked.
+* #1341: files: 3-practice/DATA-FORMAT-ROUTING.adoc; consumer repos. Change: after #1882, apply routing wording in consumers named in the issue. Check: deed_lint.js passes; instruction drift check.
+* #409: files: 3-practice/ (new statement), config/rulesets/gates.json. Change: state gates.json is the tier source of truth. Check: bash scripts/check-gate-tiers.sh.
+* #410: files: schema location not checked. Change: add artefact schema profile and one example. Check: example validates against the schema.
+* #411: files: .github/DISCUSSION_TEMPLATE/. Change: add ideas and q-and-a forms. Check: files parse with yq.
+* #401: files: docs/wikis/. Change: add track prose, glossary and one worked example each; mark A2ML retired. Check: links resolve.
+* #463: files: 3-practice language guides (path not checked). Change: write Zig, BEAM and proof testing guides. Check: bash scripts/check-language-guide.sh.
+* #704: files: files naming npm:affinescript@. Change: delete the five standards copies and the scaffoldia copy. Check: git grep 'npm:affinescript' is empty.
+* #460: files: umbrella. Change: no direct change; finish its children (#463 first). Check: children closed.
+* #479: files: umbrella. Change: no direct change; finish #493 #495 #497. Check: children closed.
+* #495: files: rsr grade snapshots (paths not checked). Change: owner decides placement, then move data out of spec dirs. Check: not checked.
+* #692: files: .github/workflows/ (new reusable). Change: Creusot+Why3 and Verus gate with receipts and a planted failing contract. Check: planted contract fails the run.
+* #837: files: kyX; 1-formats/deed/mappings/. Change: add mapping specs for uncovered families. Check: bash scripts/a2ml-retire-check.sh.
+* #890: files: repository rulesets (owner writes). Change: meet the five acceptance criteria. Check: gh api repos/OWNER/REPO/rulesets shows active.
+* #950: files: mirror workflows (.github/workflows/mirror-reusable.yml). Change: add a destination probe that refuses with a named reason; fix the header claim. Check: missing destination gives the named error.
+* #1006: files: org ruleset (owner write). Change: remove or fill the empty workflows rule; add applied-parameters check. Check: gh api shows non-empty or absent rule.
+* #1007: files: .github/workflows/governance-reusable.yml. Change: add advisory 10 MB blob and extension gate. Check: fixture with a large blob is reported.
+* #1008: files: scratch repo and config/rulesets/. Change: run the D171 paired control. Check: result recorded on the issue.
+* #1082: files: ruleset 23787415, SonarCloud setup. Change: diagnose, prove a check-run, then re-add the context. Check: check-run appears on a PR.
+* #1085: files: 2-protocols/k9-coordination/. Change: grammar v1.3, compiler, enforcement, fixtures with a mutant. Check: validator tests, mutant fails.
+* #1091: files: three commit-producing workflows (not checked). Change: switch to createCommitOnBranch. Check: commit verification.reason is valid.
+* #1107: files: provisioning templates, PROVISIONING-STANDARD (paths not checked). Change: add items 1-3. Check: not checked.
+* #1108: files: several; see the issue sections. Change: take one section at a time. Check: not checked.
+* #1147: files: .github/workflows/mirror-reusable.yml. Change: remove webfactory/ssh-agent and dtolnay/rust-toolchain, or record D39. Check: bash scripts/check-allowed-actions.sh.
+* #1262: files: scripts/check-rsr-profile.sh. Change: #1630 is on main per b2425b32; rule decision 3, rerun on rpa-elysium. Check: checker passes there.
+* #1340: files: .github/workflows/code-coverage.yml, .github/workflows/rust-ci-reusable.yml. Change: add upload_coverage input and fold the two paths; old-owner strings are deliberate aliases. Check: one coverage job uploads Cobertura.
+* #1379: files: 3-practice/ and session-management guidance. Change: owner ratifies PRR-1 first, then add links. Check: not checked.
+* #1385: files: scripts/check-allowed-actions.sh, tools/ (new Rust crate). Change: replace inline Python with a Rust CLI, same exit contract; plan Creusot and Verus. Check: old-versus-new corpus gives identical results.
+* #1399: files: docs/ULTRAPLAN-DEED-K9-CONTRACTILES-2026-10-19.adoc. Change: take one open P-step at a time. Check: the step's own check.
