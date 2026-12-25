@@ -185,56 +185,56 @@
       :job "mirror-gitlab"
       :secrets ("GITLAB_SSH_KEY")
       :endpoints ("gitlab.com:22")
-      :enforcement none
+      :enforcement harden-runner-audit
       :reason "Checks the host key with ssh-keyscan against an approved fingerprint, then pushes over SSH.")
     (job
       :workflow ".github/workflows/mirror-reusable.yml"
       :job "mirror-bitbucket"
       :secrets ("BITBUCKET_SSH_KEY")
       :endpoints ("bitbucket.org:22")
-      :enforcement none
+      :enforcement harden-runner-audit
       :reason "Checks the host key with ssh-keyscan against an approved fingerprint, then pushes over SSH.")
     (job
       :workflow ".github/workflows/mirror-reusable.yml"
       :job "mirror-codeberg"
       :secrets ("CODEBERG_SSH_KEY")
       :endpoints ("codeberg.org:22")
-      :enforcement none
+      :enforcement harden-runner-audit
       :reason "Checks the host key with ssh-keyscan against an approved fingerprint, then pushes over SSH.")
     (job
       :workflow ".github/workflows/mirror-reusable.yml"
       :job "mirror-sourcehut"
       :secrets ("SOURCEHUT_SSH_KEY")
       :endpoints ("git.sr.ht:22")
-      :enforcement none
+      :enforcement harden-runner-audit
       :reason "Checks the host key with ssh-keyscan against an approved fingerprint, then pushes over SSH.")
     (job
       :workflow ".github/workflows/mirror-reusable.yml"
       :job "mirror-disroot"
       :secrets ("DISROOT_SSH_KEY")
       :endpoints ("git.disroot.org:22")
-      :enforcement none
+      :enforcement harden-runner-audit
       :reason "Checks the host key with ssh-keyscan against an approved fingerprint, then pushes over SSH.")
     (job
       :workflow ".github/workflows/mirror-reusable.yml"
       :job "mirror-gitea"
       :secrets ("GITEA_SSH_KEY")
       :endpoints ("var:GITEA_HOST")
-      :enforcement none
+      :enforcement harden-runner-audit
       :reason "Mirrors to the caller's own Gitea instance, named by vars.GITEA_HOST: ssh-keyscan against an approved fingerprint, then an SSH push to port 22.")
     (job
       :workflow ".github/workflows/mirror-reusable.yml"
       :job "mirror-radicle"
       :secrets ("RADICLE_KEY")
       :endpoints ("static.rust-lang.org" "index.crates.io" "static.crates.io" "*.radicle.garden" "*.radicle.xyz")
-      :enforcement none
+      :enforcement harden-runner-audit
       :reason "Installs Rust (dtolnay/rust-toolchain) and radicle-cli with cargo, then rad sync announces to the CLI's preferred seed nodes. The seed hosts come from radicle-cli's defaults, not this workflow; check them against the installed version before enforcing.")
     (job
       :workflow ".github/workflows/mirror-reusable.yml"
       :job "mirror-r2-bundle"
       :secrets ("R2_ACCESS_KEY_ID" "R2_AGE_RECIPIENT" "R2_SECRET_ACCESS_KEY")
       :endpoints ("var:R2_ENDPOINT_URL" "*.r2.cloudflarestorage.com" "azure.archive.ubuntu.com")
-      :enforcement none
+      :enforcement harden-runner-audit
       :reason "Uploads an age-encrypted git bundle with aws s3 cp to the Cloudflare R2 endpoint in vars.R2_ENDPOINT_URL, which the job refuses unless it is *.r2.cloudflarestorage.com. apt-get reaches the runner's Ubuntu mirror only when age is not preinstalled.")
     (job
       :workflow ".github/workflows/github-backup-mirror-reusable.yml"

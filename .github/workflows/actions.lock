@@ -162,6 +162,7 @@ workflows:
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
     '.github/workflows/mirror-reusable.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a'
     '.github/workflows/mirror.yml':
         - 'metadatastician/standards@70019048f862250c04346f27e6ca196ff7aa187a'
     '.github/workflows/no-js-scan.yml':
