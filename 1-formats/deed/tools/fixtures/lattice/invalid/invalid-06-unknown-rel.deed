@@ -1,0 +1,20 @@
+;; SPDX-License-Identifier: MPL-2.0
+; INVALID: rel outside closed /1 vocabulary.
+(repo-deed
+  :schema-version "1.0.0"
+  :canonical-name "fixture"
+  (lattice
+    :schema "hyperpolymath.lattice/1"
+    :canonical-name "fixture-lattice"
+    :repo "example/fixture"
+    :repo-head "abc1234"
+    :generated "2026-12-24"
+    (node :id "repo:example/fixture" :kind "repository" :label "example/fixture" :head "abc1234")
+    (node :id "image:tool" :kind "image" :label "tool" :role "checker"
+      :pin "tool 1.0" :stance "dependent" :arch "linux/amd64" :uid "1001"
+      :reference "ghcr.io/example/tool@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" :digest "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      :tag-observed "sha-abc1234" :status "published-anonymous-pull-verified-2026-12-24"
+      :recipe "build/container/tool/Containerfile" :controls "tests/images/tool/")
+    (edge :from "repo:example/fixture" :to "image:tool" :rel "contains" :provenance "repo tree abc1234")
+  )
+)

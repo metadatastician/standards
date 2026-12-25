@@ -1,0 +1,8 @@
+;; SPDX-License-Identifier: CC-BY-SA-4.0
+(repo-deed :schema-version "1.0.0" :canonical-name "x" :repo-uuid #u8"gv-clade-index:github.com/o/x" :beholding-chora #u8"chora:estate/github.com/o"
+  (ci-gate
+    ; U+1F534 is the UTF-16 pair D83D DD34 and U+FF5E is the single unit FF5E, so by UTF-16
+    ; code unit the emoji sorts first. By code point U+FF5E sorts first. jq, and so the
+    ; suite validator, orders by code point; the emitted profile must too.
+    (check :job "🔴 red" :workflow ".github/workflows/a.yml")
+    (check :job "～ tilde" :workflow ".github/workflows/a.yml")))

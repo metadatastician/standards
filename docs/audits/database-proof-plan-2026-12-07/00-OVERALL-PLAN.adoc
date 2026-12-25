@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath)
+= Proof ultraplan: four database and language pairs
+:toc:
+:revdate: 2026-12-07
+
+Status of this document: a proposal written from read-only clones. Nothing has
+been pushed to any repository. Every claim is marked *tested* (run in this
+session) or *read* (found by reading source, not executed).
+
+The obligations are in `register.jsonl` (78 records, one per line, keys sorted).
+This file and the four channel files are the human view of that register.
+
+== 1. What was tested and what was not
+
+.Tested here
+* Coq 8.18.0: all 10 files in `verisimdb/formal` compile.
+* Lean 4.15.0: gnpl `Gnpl`, `NarrationProofAudit`, `GqlDt` build; 35 narration tests pass. The lithoglyph normaliser builds and contains 0 theorems.
+* Agda 2.7.0.1 with stdlib 2.3 under `--safe --without-K --cubical-compatible`: quandledb `DihedralQuandle`, krl `PortArity` and `GeneratorIndex` check.
+* Idris2 0.8.0: all 13 vcl-ut proof modules build.
+* TLC: quandledb `MCEGraph` passes (14 states, 8 distinct).
+* 21 seeded faults (10 Coq, 9 Lean, 2 Idris). 6 survived the proofs.
+* 7 machine-checked witnesses that a stated theorem or definition admits a wrong implementation (4 Coq, 3 Lean).
+* tropecheck-rs release binary: a fidelity overflow gives a wrong `p-sufficient`.
+
+.Not tested
+* Any Julia code (quandledb, krl): Skein.jl and KnotTheory.jl are not in the tree.
+* Zig code (vocarium), hermeneia's Rust defects, bofig, squeakwell, glyphbase builds.
+* trope-checker's own proofs (its CI runs them; not rebuilt here).
+* Idris files outside vcl-ut.
+
+== 2. The four products at Marr's three levels
+
+[cols="1,2,2,2",options="header"]
+|===
+|Pair |Computational: what should it compute, and why |Algorithmic: is there a stated method with a proof |Implementational: does the running code do it
+
+|verisimdb + vcl-ut
+|Keep several representations of one record consistent; repair is convergent; writes are certified to a level.
+|Recovery and octad models are real (Coq). WAL, planner, drift and L2-L10 soundness are too weak (tested).
+|No link to Rust except one property test. Mutations bypass the gate (read).
+
+|lithoglyph + gnpl
+|Every operation journalled with an inverse; state is a function of the journal; withdrawn evidence cannot support a claim.
+|gnpl narration kernel is real and is the code that runs. The journal has no model. Two normaliser definitions are wrong (tested).
+|Verifier accepts any non-empty bytes (read). Language and database share no seam.
+
+|quandledb + krl
+|Identify knots up to isotopy, with evidence.
+|Goal as written exceeds the mathematics. One real Agda proof (dihedral quandle over Z). No e-graph exists.
+|Julia service works on colouring counts; the language has two grammars and no evaluator.
+
+|vocarium + hermeneia (with trope-checker)
+|Decide whether what survives of a fact through lossy steps is sufficient for a declared use.
+|Grade algebra proved in Agda, Rocq and Lean. Nothing proved about the checker function.
+|Shipped Rust checker has an overflow that accepts wrongly (tested). Store and language disagree on what `invoke` means.
+|===
+
+The four failure types found, by count in the register:
+
+* *Wrong goal* (the computational claim cannot be true as stated): quandledb `iff`.
+* *Orphan proof* (proves something no goal needs): `VCL.v`, krl arity proofs, the TLA+ e-graph model, the S5 module.
+* *Unbacked goal* (headline claim with no theorem): lithoglyph reversibility, verisimdb crash recovery, trope checker correctness.
+* *Level skip* (model proved, code unconnected): almost every verisimdb proof.
+
+== 3. What makes each one distinct
+
+A proof programme is only worth its cost where it backs a claim no existing
+database makes. These are the claims I think each pair should be built around.
+
+[cols="1,2,2",options="header"]
+|===
+|Pair |Nearest existing systems |The claim that would be new
+
+|verisimdb
+|PostgreSQL with pgvector and PostGIS; multi-model stores (ArangoDB, SurrealDB)
+|Cross-representation repair is a proved convergent operator, and every write carries a certified safety level.
+
+|lithoglyph
+|Datomic, XTDB, EventStoreDB, ledger databases
+|The database generates and verifies the inverse of every compound operation, and schema changes carry a checked proof of losslessness.
+
+|quandledb
+|KnotInfo, SnapPy, Regina (tables and tools, not query engines)
+|A query engine whose equivalence answers are graded: proved equal, proved different, or unresolved, each with its evidence.
+
+|vocarium
+|Provenance stores (W3C PROV), data lineage tools
+|Lineage with typed loss: the store can say whether a derived fact is still fit for a named use, and name the step that broke it.
+|===
+
+Against each other: verisimdb is about agreement between representations at one
+time; lithoglyph about history and undo; quandledb about mathematical identity;
+vocarium about fitness for use after loss. They do not overlap as products.
+They do overlap in the mathematics (section 5).
+
+== 4. The standardisation route
+
+Following `PROOF-POLICY.adoc` and your instruction: Agda, then cubical, then
+Rocq and Lean witnesses, then a verified checker.
+
+. *Agda source of truth.* Every theory theorem is stated once in Agda under `--safe --without-K --cubical-compatible`. Existing Coq and Lean theory proofs are target-only evidence until this exists.
+. *Cubical, only where a quotient is the subject.* Full `--cubical` needs the separately reviewed proof profile. I found four places where it would say something the plain route cannot:
+** knots up to Reidemeister moves, and Z/p as a quotient (quandledb);
+** octad identity up to normalisation (verisimdb);
+** journal traces up to commuting independent operations (lithoglyph);
+** grades up to the A3 normalisation (trope).
++
+Each can also be done with setoids under the canonical flags. I recommend one trial (experiment E3) before adopting the profile.
+. *Rocq and Lean witnesses.* Dedukti transport first, re-proof as fallback, no Mathlib. Statements reconciled, not just both green.
+. *Verified checker and receipts.* A pinned, digest-listed checker image produces a receipt per commit (PWG-1). For lithoglyph the checker is also a product feature: it replaces the verifier that accepts anything.
+
+Engineering obligations (wire formats, ABI, decoders) go to Idris2. First-party
+Rust goes to Creusot with Pearlite, and Verus. Julia, Zig, Factor and Forth have
+no mapped verifier; each needs a recorded exception and tests against the model.
+
+One rule I propose adding to the standard: *a soundness theorem is not accepted
+until a seeded fault in the definition it is about makes it fail* (register
+SH-5). Six surviving mutants in this session are the evidence for it.
+
+== 5. Shared theory (beyond any one repository)
+
+[cols="1,3",options="header"]
+|===
+|Id |Shared result
+
+|SH-1 |One ordered-monoid core for "how far can this answer be trusted": trope grades, VCL levels, gnpl confidence, quandledb evidence strength. Candidate home: `resource-algebra`. Not yet read.
+|SH-2 |Limit does not commute with filter. Refuted in verisimdb's axiom here (Coq), and the same shape is suspected in quandledb's pushdown.
+|SH-3 |State as a fold of an append-only log: verisimdb WAL, lithoglyph journal, vocarium replay.
+|SH-4 |Remove the template proof stubs that are byte-identical across five repositories.
+|SH-5 |Negative controls beside every headline theorem.
+|===
+
+== 6. Phases
+
+[cols="1,3,1",options="header"]
+|===
+|Phase |Content |Register entries
+
+|P0 |Fix holes: wrong accepts, wrong definitions, gates that can be bypassed, template stubs. |16
+|P1 |Restate goals and specifications; decide orphans. |13
+|P2 |Agda theory for the headline theorems and shared results. |25
+|P3 |Rocq and Lean rechecks; second-tier theory. |8
+|P4 |Refinement to running code: Idris2 seams, Creusot and Verus on Rust, differential tests. |11
+|P5 |Receipts from pinned checker images; distributed properties. |1
+|===
+
+== 7. Experiments to run before committing to P2
+
+[cols="1,3,2",options="header"]
+|===
+|Id |Experiment |Decides
+
+|E1 |State the trope grade, VCL level order and gnpl confidence as instances of one Agda record. Two days. |Whether SH-1 is real or forced.
+|E2 |Port `Recovery.v` R2-R10 statements (not proofs) to Agda and try Dedukti transport back to Rocq. |Cost of the policy route on the largest existing proof.
+|E3 |Prove dihedral quandle on Z/p twice: as `Fin p` under canonical flags, and as a set quotient under `--cubical`. |Whether the cubical profile earns its review cost.
+|E4 |Differential fuzz: Rust `certified_level` against Idris, and tropecheck-rs against the Idris checker. |How far the hand ports have drifted.
+|E5 |Run quandledb with `take n \| filter p` and with g=0. |Whether QD-PUSH and QD-CNT are real bugs.
+|E6 |Build bofig's merge and unmerge against a journal model with edges. |Whether LG-J1 as stated is strong enough for the application.
+|===
+
+== 8. Role of the applications
+
+* *bofig* is the driver for lithoglyph. Its own code breaks the properties lithoglyph advertises (unmerge does not restore edges; retraction only sets metadata). Those are the theorems to state first.
+* *squeakwell* does not run. Its `docs/ROUTE-PLAN.adoc` (G1-G8) is the best requirements document verisimdb has.
+* *glyphbase* is a requirements source only (`SPEC.adoc`): undo is exact, a view is a pure function of the journal prefix.
+* *mathesis* is a catalogue of estate proofs and points to `resource-algebra`.
+* *trope-safety* is an unrendered template with no trope content.
+
+== 9. Departures from estate policy met along the way
+
+Reported, not acted on.
+
+* gnpl requires Mathlib and uses none of it (tested: builds without).
+* krl Agda files declare `--safe` only, not the canonical flags (they pass under them).
+* trope-checker has Lean files that use Mathlib, outside the bridge.
+* Most existing Coq and Lean theory proofs have no Agda source. Exception found later: `echo-types` holds the Agda source for the fill and merge rungs of `Recovery.v` (see `experiments/RESULTS.adoc`).
+* `resource-algebra` already provides the shared core proposed as SH-1; no pair uses it yet.
+* Provers were installed here by apt, elan and binary download, not Guix. Results from this session are evidence for planning, not receipts.
+* `gnpl/MOVED.adoc` points to `hyperpolymath/lith`, which the estate notes call fabricated.
+* verisimdb docs count 13 axioms and 9 modules; the tree has 11 and 10.
+
+== 10. Owner rulings, 2026-12-07
+
+* Full cubical is adopted for quandledb only. The reviewed proof profile must be written in `standards` before any cubical file is counted. The other three pairs stay on the canonical flags.
+* Trope fidelity is worst case: losses add along a path, and a fuse takes the maximum over its inputs (`MaxPlusTop` in `resource-algebra`).
+* The external master list `PROOF-REQUIREMENTS-MASTER.adoc` is not yet reconciled; the owner will fix folder sharing.
+
+== 11. Owner ruling and correction, 2026-12-15
+
+* Overflow of a finite loss saturates to infinity, as trope-checker main does, not to top.
+* Correction to section 10: trope fidelity is not literally `MaxPlusTop`. Its carrier has two upper elements, infinity and top; `MaxPlusTop` has one. The shared-core claim (SH-1) therefore still needs either a new instance or a morphism for the trope grade. Experiment E1's lemma holds for any dioid with annihilation and is unaffected.

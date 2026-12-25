@@ -23,19 +23,55 @@ echo -e "${CYAN}  Hyperpolymath Pre-push Dogfood Gate${NC}"
 echo -e "${CYAN}  Pushing to: $REMOTE/$BRANCH${NC}"
 echo -e "${CYAN}============================================${NC}"
 
+# What is being pushed. Git writes one line per ref on standard input:
+#   <local ref> <local commit> <remote ref> <remote commit>
+# A deletion has an all-zero local commit and pushes nothing. When the remote
+# commit is unknown here (a new branch, or a remote that moved on), the commits
+# that no branch we know on THIS remote has are the ones being pushed; what another
+# remote has does not count, it may be a private one. A push to a bare address has
+# no such branches, so everything it sends is checked.
+# Run by hand, with a terminal on standard input, it takes the tip commit.
+RANGES=()
+if [ -t 0 ]; then
+  RANGES+=("HEAD --not --remotes=$REMOTE")
+else
+  while read -r _ local_commit _ remote_commit; do
+    case "$local_commit" in *[!0]*) ;; *) continue ;; esac
+    if [[ "$remote_commit" == *[!0]* ]] && git cat-file -e "${remote_commit}^{commit}" 2>/dev/null; then
+      RANGES+=("$local_commit --not $remote_commit")
+    else
+      RANGES+=("$local_commit --not --remotes=$REMOTE")
+    fi
+  done
+fi
+if [ "${#RANGES[@]}" -eq 0 ]; then
+  echo -e "${YELLOW}[pre-push] no commits are being pushed; nothing to check${NC}"
+  exit 0
+fi
+
+# Files of every commit being pushed, one per line and under their real names:
+# git quotes names outside ASCII unless told not to, and a validator then skips
+# a file it cannot find (#972). -m also lists what a merge commit changed.
+PUSHED_FILES=""
+for range in "${RANGES[@]}"; do
+  # shellcheck disable=SC2086  # a range is several words on purpose
+  files="$(git -c core.quotePath=false log -m --format= --name-only --diff-filter=ACMR $range --)" || {
+    echo -e "${RED}[pre-push] cannot list the files being pushed; refusing${NC}" >&2
+    exit 1
+  }
+  PUSHED_FILES+="$files"$'\n'
+done
+PUSHED_FILES="$(printf '%s' "$PUSHED_FILES" | sed '/^$/d' | sort -u)"
+
 run() {
   local label="$1" script="$2"
   [ ! -f "$HOOK_DIR/$script" ] && { echo -e "${YELLOW}[pre-push] ($label) missing${NC}" >&2; return 0; }
   echo -e "${BLUE}[pre-push]${NC} Running ${label}..."
-  # Get files changed in commits being pushed
-  local staged_files
-  if ! staged_files="$(git diff --name-only --diff-filter=ACM HEAD~1 HEAD 2>/dev/null)" || [ -z "$staged_files" ]; then
-    # If no files from diff (e.g., initial push), check cached files
-    staged_files="$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null || true)"
-  fi
-  if ! INPUT_PATH="$REPO_ROOT" INPUT_STAGED_FILES="$staged_files" bash "$HOOK_DIR/$script"; then
+  # An empty list would make a validator check the whole tree.
+  [ -n "$PUSHED_FILES" ] || return 0
+  # Keep going after a failure, so that one push shows every problem.
+  if ! INPUT_PATH="$REPO_ROOT" INPUT_STAGED_FILES="$PUSHED_FILES" bash "$HOOK_DIR/$script" </dev/null; then
     STATUS=1
-    return 1
   fi
   return 0
 }
@@ -56,14 +92,19 @@ run "Permissions" "validate-permissions.sh"
 run "CodeQL config" "validate-codeql.sh"
 run "Bot directives" "validate-bot-directives.sh"
 
-# Secrets scan (warning only)
+# Secrets in the commits being pushed. The commit hook scans the index, which a
+# commit made with --no-verify or on another machine never went through.
 echo -e "${BLUE}[pre-push]${NC} Scanning for secrets..."
-STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null || true)
-if [ -n "$STAGED_FILES" ]; then
-  for pattern in 'password' 'secret' 'api.*key' 'token' 'private.*key' 'aws.*access.*key'; do
-    if grep -rlE "$pattern" $(echo "$STAGED_FILES" | tr '\n' ' ') 2>/dev/null | grep -v '\.enc$\|\.gpg$'; then
-      echo -e "${YELLOW}[pre-push] ⚠️  Potential secret detected (may be false positive)${NC}" >&2
-      break
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo -e "${YELLOW}[pre-push] gitleaks is not installed: the commits were NOT scanned for secrets${NC}" >&2
+else
+  # Older releases have `detect`, newer ones `git`; see validate-gitleaks.sh.
+  if gitleaks git --help >/dev/null 2>&1; then scan=(gitleaks git); else scan=(gitleaks detect); fi
+  for range in "${RANGES[@]}"; do
+    if ! "${scan[@]}" --no-banner --redact --verbose --log-opts="$range" </dev/null; then
+      echo -e "${RED}[pre-push] gitleaks found a secret in ${range%% *}, or could not scan${NC}" >&2
+      echo -e "${RED}  If it is real, change it first; then take it out of the commits.${NC}" >&2
+      STATUS=1
     fi
   done
 fi

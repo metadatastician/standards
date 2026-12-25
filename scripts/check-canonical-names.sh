@@ -6,6 +6,7 @@
 # 0-canon/CANONICAL-NAMES.adoc (owner mandate 2026-06-30) deprecates:
 #   * 6a2                -> descriptiles
 #   * agent_instructions -> bot_directives
+#   * weft               -> spline (the joinery data-form layer)
 # The bulk migration of existing occurrences is chartered separately; this guard
 # stops NEW occurrences from landing in the meantime. It inspects only the
 # ADDED lines of a diff (grandfathered existing text is untouched), so it can be
@@ -24,7 +25,7 @@ if [ -z "$BASE" ]; then
 fi
 
 # Deprecated token -> canonical replacement (for the error message).
-declare -A REPL=( ["6a2"]="descriptiles" ["agent_instructions"]="bot_directives" )
+declare -A REPL=( ["6a2"]="descriptiles" ["agent_instructions"]="bot_directives" ["weft"]="spline" )
 
 # Files that legitimately NAME the deprecated tokens (the mandate itself, this
 # guard, migration/charter docs, and frozen archives whose records cite the
@@ -48,6 +49,40 @@ is_excluded() {
   return 1
 }
 
+# A line may NAME a deprecated token when it describes the rename. That is judged
+# per token, so words about one name never excuse another on the same line. Token T
+# is excused only when the line
+#   * cites the mandate (CANONICAL-NAMES), or
+#   * names T's own replacement AND has rename wording or an arrow, or
+#   * has retirement wording and names no replacement at all ("the deprecated 6a2 dir").
+# '_' counts as part of a word here, so identifiers such as `spline_config` or
+# `deprecated_dir` are not evidence. The check is lexical: wording that names no
+# replacement still excuses every token on its line.
+RETIRED='deprecat(e|ed|es|ing|ion)|reintroduc(e|ed|es|ing|tion)|renam(e|ed|es|ing)|retir(e|ed|es|ing)|formerly|supersed(e|ed|es|ing)'
+MOVED='replac(e|ed|es|ing)|instead of|migrat(e|ed|es|ing|ion)'
+
+has_word() { # line alternation -> 0 if a whole word matches, in any case
+  local re="(^|[^A-Za-z0-9_])($2)([^A-Za-z0-9_]|\$)" found=1
+  shopt -s nocasematch
+  [[ $1 =~ $re ]] && found=0
+  shopt -u nocasematch
+  return "$found"
+}
+
+describes_rename() { # line token
+  [[ $1 == *CANONICAL-NAMES* ]] && return 0
+  if has_word "$1" "${REPL[$2]}"; then
+    [[ $1 == *'->'* || $1 == *'→'* ]] && return 0
+    has_word "$1" "$RETIRED|$MOVED"
+    return
+  fi
+  local repl
+  for repl in "${REPL[@]}"; do
+    has_word "$1" "$repl" && return 1
+  done
+  has_word "$1" "$RETIRED"
+}
+
 # Added lines in the working diff vs BASE, per file.
 added_diff() { git diff "$BASE" -- . 2>/dev/null; }
 
@@ -66,19 +101,14 @@ while IFS= read -r line; do
     "+"*)
       is_excluded "$current_file" && continue
       body="${line#+}"
-      # Skip a line that is DESCRIBING the deprecation rather than using the old
-      # name — it also mentions the canonical replacement or the mandate itself
-      # (e.g. tooling comments, this guard's own wiring, docs about the rename).
-      if printf '%s' "$body" | grep -Eqi 'deprecat|canonical|reintroduc|descriptiles|bot_directives'; then
-        continue
-      fi
       for tok in "${!REPL[@]}"; do
         # word-ish boundary so e.g. 'v6a2ml' style false hits are limited
-        if printf '%s' "$body" | grep -Eq "(^|[^A-Za-z0-9])$tok([^A-Za-z0-9]|$)"; then
-          echo "❌ $current_file: reintroduces deprecated '$tok' — use '${REPL[$tok]}' (0-canon/CANONICAL-NAMES.adoc)"
-          echo "   + $body"
-          rc=1
-        fi
+        re="(^|[^A-Za-z0-9])$tok([^A-Za-z0-9]|\$)"
+        [[ $body =~ $re ]] || continue
+        describes_rename "$body" "$tok" && continue
+        echo "❌ $current_file: reintroduces deprecated '$tok' — use '${REPL[$tok]}' (0-canon/CANONICAL-NAMES.adoc)"
+        echo "   + $body"
+        rc=1
       done ;;
   esac
 done < <(added_diff)

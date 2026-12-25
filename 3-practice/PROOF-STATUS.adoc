@@ -270,6 +270,31 @@ when a consumer appears.
 | CI | The Idris2 check runs in the `idris2-standards` job of `echidna-verify.yml`. It runs on a pull request or a push to `main` that changes `1-formats/k9/spec/proofs/`, any other proof path the workflow watches, or the workflow itself; weekly; and on manual dispatch. It refuses holes, postulates, `believe_me`, `assert_*` and `partial`/`covering` before `idris2 --check --total`. Until #1621 (2026-11-16) a separate step in the `idris2-avow` job ran plain `idris2 --check`. It ran whenever that job ran: weekly, on manual dispatch, and on any pull request or push to `main` that touched another proof path the workflow watched (the grammar proofs, `lol/proofs/`, the AVOW `.idr` files) or the workflow itself. No trigger matched this directory, so a pull request or push that changed only `HuntGate.idr` did not check it. Last CI receipt: run `43939972991`, 2026-11-16, on #1621 at `0e6675c`, on the digests above: Idris 2 0.8.0-ab7bbfd91 (executable sha256 `767c6ff57a554e9d275543c80821ea78667532c8717fdc0c1c1b8f3922739543`), escape-hatch audit passed, `idris2 --check --total`: "Building HuntGate", no error. This was the first `--total` check of the file. The exhaustive Nickel check runs in the `k9-validate.sh --self-test` step of `k9-conformance.yml`.
 |===
 
+[[pin-accept-ledger]]
+=== Proof ledger: the pin-change accept rule
+
+`3-practice/pin-verify/proofs/PinAccept.idr` specifies when
+`scripts/verify-pin-diff.sh` may pass a pin change. Reading git, YAML and lock
+files, the byte comparison and lock reachability are inputs to the model, not
+proved.
+
+[cols="3,1,2,2,3",options="header"]
+|===
+| Obligation | Status | Checker (version, flags) | Where | Trust boundary
+
+| An accepted change moves to an approved release, not a held one, not backwards, of the same action, with no other edit, and leaves no wrong lock; a tag reference always has an exact lock
+| proven
+| Idris2 0.7.0, `--check --total`, `%default total`; checked locally 2026-12-25, first CI run not yet recorded
+| `PinAccept.idr:acceptedIsSafe`
+| A fact about the model, relative to the Idris2 `prelude`.
+
+| The script gives the model's verdict, for the model's reason, on every case `main` prints (320)
+| tested-only
+| `scripts/tests/verify-pin-diff-test.sh`
+| `pin-accept-cases.tsv`; CI compares it with what the model prints
+| Bounded: one action, one workflow, hand-built repositories. Parsing is covered by further hand-written cases, not proved.
+|===
+
 [[report-back-ledger]]
 === Proof ledger: the gitbot-fleet rows of the verdict grid
 
@@ -568,3 +593,12 @@ or its code was deleted.
 | `1-formats/a2ml/agentic/ffi/rsr-adapter.ads`, `rsr-adapter.adb`: its header said it "uses SPARK subset for memory safety guarantees"
 | Deleted on 2026-11-16 by owner decision. The claim was never established: neither file had `SPARK_Mode` or a contract, and no `gnatprove` run was recorded. Checked that day with gnatprove (FSF 16.1), five of its six functions are illegal SPARK, because they read the terminal or write files. Nothing built or called the package, and it sat in the retired A2ML tree.
 |===
+
+== Plans held here that are not this repository's obligations
+
+link:../docs/audits/database-proof-plan-2026-12-07/README.adoc[`docs/audits/database-proof-plan-2026-12-07/`]
+(2026-12-07) is a plan for the proofs of four database and query-language
+pairs in other repositories. It adds no row to the ledger above and changes
+no count in the census. Its Agda experiment files are trial evidence, not
+receipts: they were checked with a prover installed outside Guix, and no
+`deviation` record or checker image exists for them.

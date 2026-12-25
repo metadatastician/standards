@@ -129,7 +129,7 @@ normative grammar in this repository.
 
 |`coordination.k9`, at the repo root
 |Agent coordination: first line `K9!`, `schema_version: 1.2.0`
-|link:2-protocols/k9-coordination/spec/abnf/coordination-k9-grammar_v1.2.abnf[`coordination-k9-grammar_v1.2.abnf`] and link:2-protocols/k9-coordination/spec/COORDINATION-K9-SPEC.adoc[COORDINATION-K9-SPEC]. No validator script exists yet.
+|link:2-protocols/k9-coordination/spec/abnf/coordination-k9.abnf[`coordination-k9.abnf`] and link:2-protocols/k9-coordination/spec/COORDINATION-K9-SPEC.adoc[COORDINATION-K9-SPEC]. Validator: link:2-protocols/k9-coordination/tools/validate/README.adoc[`tools/validate`].
 |===
 
 The worked model is `rsr-template-repo_chora.deed` in
@@ -309,6 +309,10 @@ Three things now keep that from recurring:
 
 The full measurement, including the 3h20m of red `main` that motivated it, is in
 link:docs/audits/audit-ci-context-producibility-2026-09-20.adoc[the context-producibility audit].
+
+A dated plan for the proofs of the four database and query-language pairs is in
+link:docs/audits/database-proof-plan-2026-12-07/README.adoc[the database proof plan]. It is a
+proposal and changes no proof status.
 
 === CI/CD Workflows
 

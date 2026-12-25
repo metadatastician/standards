@@ -33,6 +33,20 @@ on:
         type: boolean
         required: false
         default: false
+      scope-excludes:
+        description: >-
+          Comma-separated directory prefixes, each ending in "/", whose
+          Hypatia findings the baseline job reports but never grades: frozen
+          history that cannot be edited without falsifying the record. Default
+          9-archive/, the same default as hypatia-scan-reusable.yml's input of
+          this name and the tree the CodeQL config already ignores. An
+          acknowledgement of such a finding could only ever be renewed, so it
+          needs none. Set to an empty string to grade everything. A caller
+          whose own scripts/apply-baseline.sh predates this input grades
+          everything too.
+        type: string
+        required: false
+        default: "9-archive/"
       conformance-mode:
         description: >-
           How the DEED and K9 conformance lanes (the jobs deed-conformance and
@@ -621,11 +635,11 @@ jobs:
       - name: Validate every committed K9 file (L0–L2, strict)
         continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
         run: bash "$LANE" validate
-      - name: Validate coordination.k9 files against the v1.2 ABNF (own grid category)
+      - name: Validate coordination.k9 files against coordination-k9.abnf (own grid category)
         continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
         # A file the K9 validator routes to the coordination dialect is
         # checked by 2-protocols/k9-coordination/tools/validate at this
-        # workflow's commit (apg-js on coordination-k9-grammar_v1.2.abnf, plus
+        # workflow's commit (apg-js on coordination-k9.abnf, plus
         # the schema and line-length rules). The step never fails the job: the
         # grid grades it. If the validator cannot run, no record is written
         # and the routed file stays indeterminate (orange), never green.
@@ -774,6 +788,13 @@ jobs:
     permissions:
       contents: read
     steps:
+      # This job holds a real secret, so it is hardened first (Hypatia RE001 /
+      # ruling D131). Audit mode records outbound traffic and blocks none.
+      - name: Harden runner (egress audit)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
       # `job.workflow_sha` names the standards commit for this job's helper
       # checkouts and is documented as unavailable on GitHub Enterprise Server,
       # where it resolves EMPTY — and `ref: ''` is not a failure, it is a silent
@@ -860,12 +881,14 @@ jobs:
       - name: Setup Elixir for Hypatia scanner
         if: needs.workflow-staleness.outputs.has_baseline == 'true'
         # OTP 28.x (28.1 to 28.5.0.8) segfaults the Hypatia scanner and oracle
-        # in sweep_off_heap on some trees; OTP 27.3.4.19 is clean on all of them
-        # (rsr-template-repo#333 and #339; hyperpolymath/hypatia#1061).
+        # in sweep_off_heap on some trees (hyperpolymath/hypatia#1061). OTP 27.3.4.19
+        # segfaults it too: the compiler's destructive-update pass miscompiles the
+        # scanner. 27.3.4.21 disables that pass (OTP-20589, CVE-2026-133560).
+        # Do not go back below 27.3.4.21 (rsr-template-repo#333 and #339).
         uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
           elixir-version: '1.19.4'
-          otp-version: '27.3.4.19'
+          otp-version: '27.3.4.21'
 
       - name: Resolve Hypatia scanner commit
         if: needs.workflow-staleness.outputs.has_baseline == 'true'
@@ -902,7 +925,7 @@ jobs:
           # ran against a stale ruleset. No restore-keys on purpose — a partial
           # restore would repopulate ~/hypatia and the guards below would skip
           # the rebuild, reintroducing the staleness.
-          key: hypatia-scanner-v4-${{ runner.os }}-otp27.3.4.19-${{ steps.hypatia-rev.outputs.sha }}
+          key: hypatia-scanner-v4-${{ runner.os }}-otp27.3.4.21-${{ steps.hypatia-rev.outputs.sha }}
 
       - name: Check out resolved Hypatia commit
         if: needs.workflow-staleness.outputs.has_baseline == 'true'
@@ -975,6 +998,9 @@ jobs:
           # acknowledged by .hypatia-baseline.json (not just >= high). Set to
           # 'high' to only block on high/critical.
           BLOCKING_THRESHOLD: info
+          # Read by apply-baseline.sh: findings under these prefixes are
+          # reported, never graded (see the scope-excludes input).
+          BASELINE_SCOPE_EXCLUDES: ${{ inputs.scope-excludes }}
         run: |
           echo "Scanning repository: ${{ github.repository }} (checking baseline)"
           # Move the baseline filter OUT of the scanned tree, then delete the
@@ -999,9 +1025,18 @@ jobs:
           # by design, and under `bash -e` it would abort this step at this line,
           # before the baseline filter (the real gate) ever runs. Tolerate the
           # scan's own exit code…
-          HYPATIA_FORMAT=json "$HOME/hypatia/hypatia-cli.sh" scan . > hypatia-findings.raw.json || true
-          # …but never swallow a genuine scanner crash into a false pass: require a
-          # valid JSON array before trusting the output as "the findings".
+          scan_rc=0
+          HYPATIA_FORMAT=json "$HOME/hypatia/hypatia-cli.sh" scan . > hypatia-findings.raw.json || scan_rc=$?
+          # …but never swallow a genuine scanner crash into a false pass. 0 is a
+          # clean scan and 1 is "findings"; anything else is a crash, even when
+          # the output already on disk parses.
+          if [ "$scan_rc" -gt 1 ]; then
+            how="exit status $scan_rc"
+            if [ "$scan_rc" -gt 128 ]; then how="$how, SIG$(kill -l "$((scan_rc - 128))")"; fi
+            echo "::error::hypatia scan CRASHED ($how): no verdict was produced (scanner error, not a baseline result)"
+            exit 1
+          fi
+          # Require a valid JSON array before trusting the output as "the findings".
           if ! jq -e 'type == "array"' hypatia-findings.raw.json >/dev/null 2>&1; then
             echo "::error::hypatia scan did not produce a valid JSON findings array (scanner error, not a baseline result)"
             exit 1

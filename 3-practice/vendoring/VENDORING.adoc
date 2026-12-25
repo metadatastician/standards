@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: MPL-2.0
+= Estate vendoring practice
+:toc: macro
+
+toc::[]
+
+Vendoring is how an estate component is consumed without either
+(a) copy-paste drift, where every repository carries a slightly
+different variant, or (b) live-tracking churn, where a consumer must
+keep asking "what does it look like now?". A consumer vendors a
+*pinned, receipted snapshot* of a canonical source, works against that
+snapshot undisturbed, and updates only through a bounded update PR.
+
+This generalises the BerryWiki template sync
+(`3-practice/templates/TEMPLATES.adoc`): canonical source in standards,
+pin + per-file SHA-256 in a `.deed` receipt, drift check fails closed,
+local improvements go upstream first, then sync back down.
+
+== Census of duplicate variants (15/12/2026, sampled)
+
+GitHub code search, `incomplete_results: false`, low-volume sample —
+denominators for prioritisation, not a full audit:
+
+[cols="2,1,3"]
+|===
+| Variant family | Count | Reading
+
+| `.github/ISSUE_TEMPLATE/` files, hyperpolymath
+| 127
+| Local sets shadow the rich `.github` default; generic sets should be
+  deleted (inheritance), bespoke sets aligned. Templates PR #1817.
+
+| `dogfood-gate.yml`, metadatastician
+| 34
+| The gate itself is copy-vendored per repo, incl. `.disabled`
+  reference copies; prime candidate for canonical + pin.
+
+| `sync_praxis.deed` receipts estate-wide
+| 0
+| No vendoring receipts on any default branch yet; kategoria's is on
+  PR #90's branch. The practice starts from zero — good.
+
+| `vendor/` paths, hyperpolymath
+| 0
+| No existing vendoring convention to conflict with.
+
+| `.a2ml` files estate-wide
+| 13,539
+| Format-variant drift at scale; conversion gated on kyX (D313),
+  Hypatia #1277. Vendoring must not re-import A2ML; receipts are `.deed`.
+
+| Burble references in IDApTIK
+| 95 files
+| Deep coupling already; see worked example below.
+|===
+
+Other known variant families to census in slice 1: K9 contracts,
+`EXPLAINME.adoc`/`README.adoc` RSR boilerplate, labels, CODEOWNERS,
+proven manifests (`.proven.toml`), actions-lock pins, BerryWiki
+`wiki/` skeletons, discussion templates.
+
+== The practice
+
+=== Canonical source
+
+One canonical home per component, named in standards (normative) even
+when the byte-level source is the component's own repository
+(e.g. Burble). Variants are not merged silently: the best of each
+variant is taken upstream into the canonical source first, with
+provenance noted, and only then do consumers re-vendor. A variant that
+cannot be upstreamed is recorded as a deliberate fork with a reason —
+never left as an unlabelled copy.
+
+=== Pin and receipt
+
+Each consumer carries `vendor/<component>/` (or the component's natural
+in-repo location) plus `vendor/<component>/sync_praxis.deed` recording:
+
+* source repository and path, canonical pin (commit SHA, not branch),
+* SHA-256 of every vendored file,
+* licence/SPDX of the snapshot, vendored date, consumer owner,
+* local patches, if any — each with upstream issue/PR reference.
+  Unreferenced local patches are drift, not customisation.
+
+Receipts are `.deed`, validated against the deed ABNF. No A2ML.
+
+=== Drift check, linked to the dogfood gate
+
+The dogfood gate is where vendoring is enforced, because it already
+validates that a repo uses the estate's own formats and tools:
+
+1. *Receipt present:* any `vendor/` tree without `sync_praxis.deed` fails.
+2. *Hash check:* recomputed SHA-256 vs receipt; mismatch = drift,
+   fail closed, report — never auto-overwrite.
+3. *Pin freshness (advisory first):* pin older than the canonical
+   source's latest release, or pin not an ancestor of canonical main,
+   is reported; it becomes blocking only per-component once update
+   PRs are flowing reliably.
+4. *No shadow variants:* a second copy of a canonical component
+   outside `vendor/` (the K9/A2ML failure mode) is flagged for
+   upstream-or-delete.
+5. *Negative controls:* a tampered vendored file must fail the gate;
+   a missing receipt must fail; an unpinned `@latest`-style reference
+   must fail. A gate that cannot fail is not a gate.
+
+Hypatia implements detection/reporting; standards owns this grammar;
+the consumer repo owns accepting an update. Neural components may
+demote/route only, never auto-merge an update.
+
+=== Update PRs
+
+* One component, one consumer, one PR. Bounded file count.
+* PR body is the receipt: old pin → new pin, per-file hash changes,
+  upstream changelog/commits between pins, local patches carried or
+  dropped (with reason), consumer test evidence.
+* Human review; no auto-merge, no auto-approve. Batching across
+  consumers is by identical pin bump, still one PR per consumer.
+* Cadence: on canonical release, or a small scheduled budget
+  (Hypatia-proposed), stopping on 429 and on first semantic failure —
+  same stop conditions as Hypatia #1277.
+* A consumer may stay on an old pin deliberately; the receipt records
+  the decision and review date. Stale-by-decision is not drift.
+
+== Worked example: Burble in IDApTIK
+
+Burble is a removable component bringing Elixir to IDApTIK, not part of
+IDApTIK itself; IDApTIK already references it in 95 files, and the
+contract work (#286) defines the boundary. Vendoring shape:
+
+* Canonical: `metadatastician/burble` at a release pin; the wire/
+  management contract (management/v1) is the vendored surface, not
+  Burble's whole tree.
+* Consumer snapshot: contract schemas + client stubs + fixtures under
+  `vendor/burble/` in IDApTIK, `sync_praxis.deed` pinning Burble commit and
+  hashes. IDApTIK builds and tests against the snapshot offline.
+* Update: Burble release → one PR bumping pin, showing contract diff;
+  IDApTIK's contract/zigzag tests are the evidence. If Burble changes
+  incompatibly, IDApTIK stays on the old pin by recorded decision
+  instead of breaking mid-work — the consumer gets on with their
+  program, which is the point.
+* The same shape serves any external adopter: "I want Burble in my
+  program" becomes vendor-the-contract, pin, receipt, update by PR —
+  no submodule roulette, no watching upstream daily.
+
+== Slices
+
+1. Census: full variant-family table with denominators (above is the
+   sample); classify canonical / variant / deliberate fork.
+2. Receipt grammar: `sync_praxis.deed` schema + ABNF validation fixture,
+   negative controls.
+3. Dogfood-gate checks 1–2 + 5 (receipt, hash, negative controls)
+   report-only, then blocking; check 3 advisory; check 4 after census.
+4. Pilot: BerryWiki templates (already specified) and Burble contract
+   in IDApTIK as the two reference consumers.
+5. Propagation: Hypatia-proposed update PRs under budget/stop rules;
+   per-component freshness blocking only with evidence.

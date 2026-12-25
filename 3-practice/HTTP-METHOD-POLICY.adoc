@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= HTTP and GraphQL Method Policy
+:toc:
+:toc-placement: preamble
+:sectnums:
+
+How estate code, workflows and agents make HTTP and GraphQL requests, and what
+estate services accept. It applies owner ruling D223 (standards#787,
+2026-09-30): every estate tool and application, and every agent's own REST and
+GraphQL call, uses only OWASP-safe practice. The words MUST, MUST NOT and
+SHOULD are used as in RFC 2119.
+
+[[rules]]
+== The rules
+
+HM-1:: *Safe methods for reads.* A read MUST use `GET` or `HEAD` (or `OPTIONS`
+for capability discovery), and handling one MUST NOT change state. A GraphQL
+read is a `query`.
+HM-2:: *A write needs an explicit decision.* `POST`, `PUT`, `PATCH`, `DELETE`
+and every GraphQL `mutation` are writes, whatever the transport method. The
+code path that sends one MUST name the target and be reached by a deliberate
+choice (a flag, a confirmation, a gated workflow), never as a fallback from a
+failed read. A GraphQL `mutation` MUST NOT be sent by `GET`. A server MUST
+accept only the methods it uses and answer the rest with 405.
+HM-3:: *Never re-send a write across a redirect.* On 307 or 308 a client that
+follows redirects sends the method and body again, to a target the first server
+chose. A write MUST NOT follow redirects. Report the redirect and stop.
+HM-4:: *No method override.* `X-HTTP-Method-Override`, `X-HTTP-Method`,
+`X-Method-Override` and `_method` form fields MUST NOT be sent or honoured: they
+carry a write past a filter that sees only the outer method.
+HM-5:: *Honour rate limits.* On 429, or on GitHub's 403 for a secondary limit, a
+client MUST wait for `Retry-After` when it is present; otherwise, when
+`x-ratelimit-remaining` is `0`, until `x-ratelimit-reset`; otherwise at least one
+minute, growing on each repeat. It MUST stop after a fixed number of tries. A
+403 with none of these signs is a refusal, not a limit, and MUST NOT be retried.
+HM-6:: *Repeat a write only when a repeat is harmless.* After a timeout the
+write may have happened: read the state first, or use an idempotency key.
+HM-7:: *No secret in a URL, a log or an issue.* Credentials go in a header or
+the body. Git remotes are covered by link:REMOTE-URL-POLICY.adoc[].
+HM-8:: *Certificate checks stay on.* No `curl --insecure`, and no equivalent in
+a client library.
+HM-9:: *Outbound requests go to allowed hosts only* (<<outbound>>).
+
+[[outbound]]
+== Outbound requests (SSRF, CWE-918)
+
+A request is *steered* when any part of its scheme, host or port comes from
+outside the program: a request field, a file a user supplied, a database row, a
+webhook body, or a `Location` header.
+
+. A steered request MUST match an allowlist of scheme, host and port, compared
+  after parsing with the same parser the client uses. A substring or prefix test
+  on the raw text is not a match.
+. The scheme MUST be `https`, except to a declared loopback service.
+. The name MUST be resolved once, the address checked, and the connection made
+  to that address. Loopback, private, link-local (which covers the cloud
+  metadata address `169.254.169.254`), unique-local, multicast and unspecified
+  addresses, and their IPv4-mapped IPv6 forms, MUST be refused unless the
+  allowlist names them.
+. Every redirect is a new steered request and MUST pass the same checks.
+. The response MUST be bounded in size and time, and its body MUST NOT be echoed
+  back to the party that steered the request.
+
+*Detection, for hypatia.* Report CWE-918 where a value from an external source
+reaches the URL argument of an HTTP client with no allowlist check on the way.
+A constant host with an external path or query is not a finding for this rule.
+The rule needs a positive fixture (steered host, no check), a negative one (the
+same with an allowlist check) and a redirect one. It is implemented in hypatia
+and tracked there. *Until it lands nothing scans for this*, so <<outbound>> is
+review-only.
+
+[[owasp]]
+== OWASP mapping
+
+API ids are the OWASP API Security Top 10, 2023 edition. ASVS ids are version
+4.0.3; version 5.0.0 renumbered them, so always write the version.
+
+[cols="1,3,4",options="header"]
+|===
+| Rule | API Security Top 10 | ASVS
+| HM-1 | API8:2023 Security Misconfiguration | v4.0.3-13.2.1, v4.0.3-4.2.2
+| HM-2 | API5:2023 Broken Function Level Authorization; API8:2023 | v4.0.3-13.2.1, v4.0.3-13.2.3, v4.0.3-13.4.2, v4.0.3-14.5.1
+| HM-3 | API10:2023 Unsafe Consumption of APIs | v4.0.3-5.1.5
+| HM-4 | API5:2023; API8:2023 | v4.0.3-14.5.1
+| HM-5 | API4:2023 Unrestricted Resource Consumption | v4.0.3-11.1.4
+| HM-6 | API10:2023 | none
+| HM-7 | API2:2023 Broken Authentication; API8:2023 | v4.0.3-13.1.3, v4.0.3-8.3.1, v4.0.3-7.1.1, v4.0.3-2.10.4
+| HM-8 | API10:2023; API8:2023 | v4.0.3-9.2.1
+| HM-9 | API7:2023 Server Side Request Forgery | v4.0.3-5.2.6, v4.0.3-12.6.1
+|===
+
+[[checked]]
+== What is checked, and what is not
+
+`scripts/check-outbound-requests.sh` is the probe. In this repository its test
+runs it in the self-test suite, with a mutant per rule that must fail.
+
+[cols="1,2,4",options="header"]
+|===
+| Rule | Checked | Limits
+| HM-3 | `curl` writes with `--location` | A method held in a variable, a `curl` configuration file and the redirect setting of an HTTP client library are review-only.
+| HM-4 | Override headers in code | `_method` form fields are review-only.
+| HM-7 | Credentials in a URL query | Credentials in the user part of a URL are a warning. Logs and issues are review-only.
+| HM-8 | `curl --insecure` | Client libraries are review-only.
+| HM-1, HM-2, HM-5, HM-6, HM-9 | Nothing | Review-only.
+|===
+
+A pass means none of the four shapes is present. It does not mean the code
+meets an ASVS level or is free of OWASP Top 10 faults.

@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# Action releases the owner has approved. scripts/verify-pin-diff.sh passes a pin
+# change only if it moves to one of these (metadatastician-governance#91).
+#
+# Each entry is an actions.lock `dependencies:` record, copied verbatim from a
+# lock you have checked, under the same key. Approve every nested record it
+# names in `uses:` as well. Adding an entry says you have looked at that release:
+# the checker trusts it completely.
+#
+#   dependencies:
+#       'actions/checkout@v7.0.1':
+#           ref: 'v7.0.1'
+#           commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
+#           owner_id: 44036562
+#           repo_id: 197814629
+#
+# Empty on purpose: until a release is approved, every change goes to a human.
+dependencies: {}

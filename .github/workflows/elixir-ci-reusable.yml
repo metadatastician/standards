@@ -86,7 +86,7 @@ on:
           credentials on a cross-origin redirect; no OTP 26 release does.
         type: string
         required: false
-        default: "27.3.4.19"
+        default: "27.3.4.21"
       elixir-version:
         description: Elixir version selector for erlef/setup-beam
         type: string

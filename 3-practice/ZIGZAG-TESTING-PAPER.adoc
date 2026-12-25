@@ -1,0 +1,576 @@
+= Zigzag Testing: Aspect-Oriented Analysis and Synthesis as a Proven-Evidence Methodology
+:toc: macro
+:toclevels: 3
+
+[abstract]
+== Abstract
+
+Zigzag testing is a methodology for testing systems whose failures live
+at the intersections of cross-cutting aspects — security, networking,
+persistence, domain logic, user interface, failure recovery — rather
+than inside any one component. It decomposes a system into aspects
+(analysis), then recombines them into seeded, replayable, meandering
+routes that deliberately cross aspect boundaries, inject faults
+mid-route, and assert global invariants after every step (synthesis).
+
+This paper sets out the methodology in full: its definitions, its
+relation to established testing practice, the evidence discipline that
+makes a zigzag claim checkable rather than assertive, and a worked
+application to IDApTIK. The evidence discipline comes from a check
+against Mathesis (December 2026), which found that zigzag testing
+previously had a sound methodological sketch but no receipt, coverage,
+negative-control or grade-derivation rules — a zigzag "pass" was an
+assertion, not a derivable claim. That check produced §5 of
+`ZIGZAG-TESTING.adoc` (standards PR #1812, merged 14/12/2026); this
+paper is the full account behind that section.
+
+"Proven methodology" is used in a precise, limited sense throughout:
+not mathematically proved, and not industry-standard, but
+*evidence-graded* — every claim carries a receipt from which an
+independent reader can replay the run and derive its status, partial
+coverage is stated with named unknowns, and no repository self-assigns
+its grade. Where the methodology is unproven, this paper says so.
+
+toc::[]
+
+== 1. The problem zigzag testing addresses
+
+=== 1.1 Failures at intersections
+
+Component tests verify invariants inside a boundary. Linear integration
+tests verify one happy path across boundaries. Neither systematically
+explores what happens when cross-cutting concerns interact under
+adverse, stateful traversal: authentication expiring mid-transaction,
+telemetry leaking what security promised to hide, persistence
+recovering into a state the domain logic considers impossible, a
+failure-recovery path resurrecting a session that admission had
+revoked.
+
+These are intersection failures. Each aspect may be locally correct;
+the composition is wrong. The state space of compositions is too large
+to enumerate and too structured to sample naively: uniformly random
+inputs mostly produce invalid states that the system correctly rejects,
+exercising the rejection path rather than the intersections.
+
+=== 1.2 What is needed
+
+A method that:
+
+. names the aspects and the invariant each owns, so coverage has a
+  denominator;
+. generates structurally valid traversals that cross aspect boundaries
+  in meandering, non-happy-path order;
+. injects failures at chosen points on those traversals and asserts
+  recovery invariants afterwards;
+. asserts global invariants after every step, not only at route end;
+. proves its own harness can fail, via negative controls;
+. records evidence sufficient for replay and independent status
+  derivation.
+
+Zigzag testing is that method. Items 1–4 are the original methodology;
+items 5–6 are the Mathesis-informed evidence discipline (§6).
+
+== 2. Definitions
+
+Aspect::
+  A cross-cutting concern with a stated invariant and a named owner:
+  e.g. security ("no unauthenticated seat can issue a command"),
+  networking ("sequence numbers strictly increase per seat"),
+  persistence ("a recovered journal never resurrects a revoked
+  session"), domain ("a lift without power does not move"), UI ("the
+  prompt shown matches the action available"), recovery ("after a
+  crash, state is either the last committed state or a declared
+  unknown, never a silent mixture").
+
+Route::
+  A finite sequence of steps (events, API calls, fault injections)
+  through the system's state machine, generated from a seed by a named
+  generator, replayable deterministically from the receipt.
+
+Meandering route::
+  A route that deliberately crosses aspect boundaries in non-linear
+  order — `A -> trigger aspect X -> induce failure in B -> verify
+  aspect Y -> C` — rather than following a single end-to-end path.
+
+Intersection::
+  An ordered pair (or tuple) of aspects whose interaction a route
+  exercises. Intersection coverage is stated against the declared
+  aspect inventory: with _n_ aspects there are _n(n−1)_ ordered pairs,
+  and untested pairs are named, not hidden inside a percentage.
+
+Negative control::
+  A deliberately broken invariant, introduced in a controlled way,
+  which the harness must catch. At least one per aspect. A harness
+  that cannot fail proves nothing; a harness that has never been shown
+  to fail is assumed unable to.
+
+Receipt::
+  The evidence record for a zigzag claim (§6.1): revisions, aspect
+  inventory, generator and seed, coverage against inventory, fault
+  injections, negative controls, model–executor correspondence,
+  observation boundary, and explicit unknowns.
+
+Derived grade::
+  A status computed from receipts by the catalogue that owns the grade,
+  never self-assigned by the tested repository (§6.3).
+
+== 3. Relation to established practice
+
+Zigzag testing is an estate name and synthesis, not an industry-standard
+term. Its components have established relatives, and honesty requires
+naming them:
+
+* *Aspect-oriented testing* studies testing cross-cutting concerns and
+  their interactions, including finite-state models of aspect
+  behaviour. Zigzag's aspect inventory and intersection coverage come
+  from this tradition.
+* *Model-based testing* generates traversals from a state-machine
+  model and checks conformance. Zigzag's routes are model-based
+  traversals, with the model preferably in a dependently typed
+  language so invalid states are unrepresentable (§5.1).
+* *Property-based testing* (QuickCheck, PropEr, StreamData, proptest)
+  supplies random generation with shrinking. Zigzag uses property
+  engines as route generators, but the properties asserted are global
+  cross-aspect invariants after each step, not single-component
+  invariants.
+* *Chaos engineering / fault injection* supplies mid-route failure
+  induction and recovery assertions. Zigzag differs in making fault
+  points part of a seeded, replayable route with a receipt, rather
+  than an operational experiment.
+* *Mutation testing* is the nearest relative of the negative-control
+  requirement: both ask whether the test suite can detect deliberately
+  introduced faults. Zigzag requires at least one broken invariant per
+  aspect as a floor, not a mutation score.
+
+The synthesis — aspect inventory with owned invariants, seeded
+meandering routes crossing intersections, per-step global invariants,
+fault injection, negative controls, and Mathesis receipts with derived
+grades — is the contribution. No claim of priority over the component
+traditions is made.
+
+== 4. The methodology
+
+=== 4.1 Analysis: aspect inventory
+
+Decompose the system into aspects. For each aspect record: the
+invariant it owns, the owner of that invariant, the state variables it
+touches, and the transitions that can affect it. The inventory is the
+denominator for all coverage claims; an aspect not in the inventory is
+an explicit unknown, not an implicit pass.
+
+Inventories should be small enough to be honest. Six aspects with owned
+invariants and complete ordered-pair coverage is a stronger claim than
+twenty aspects with sampled pairs and a bare percentage.
+
+=== 4.2 Synthesis: meandering routes
+
+Model the system as a state machine whose transitions are events or API
+calls. Generate routes as seeded random walks, biased to cross aspect
+boundaries: a route that stays inside one aspect is a component test
+wearing a costume. Route length bounds, generator identity and seed
+are receipt fields.
+
+After each step, assert every global invariant whose aspect the step
+touched — and, where cheap, all of them. Per-step assertion is what
+distinguishes zigzag from end-to-end testing with extra steps: an
+intersection failure that self-heals by route end is still a failure.
+
+=== 4.3 Fault injection
+
+Induce failures mid-route at declared points: crash a process, drop a
+connection, jump a clock, cut power to a subsystem, corrupt a journal
+tail. After each injection, assert the recovery invariant: the system
+is in the last committed state, a declared degraded state, or a
+declared unknown — never a silent mixture, and never "healthy" by
+inference from a transport success. Unmeasured status is UNKNOWN,
+never inferred from HTTP 200 or process liveness.
+
+=== 4.4 Negative controls
+
+For each aspect, break its invariant deliberately — in the harness, in
+a fixture, or in a mutated build — and show the route assertions catch
+it. Record the control, the break, and the catching assertion in the
+receipt. Where a control's observable trace may legitimately agree
+with the unbroken trace (for example a clock jump whose event log is
+unchanged), the control must assert on state, and the receipt must say
+so; a control that cannot distinguish broken from unbroken is not a
+control.
+
+=== 4.5 Coverage
+
+Report three coverages, each against the declared inventory:
+
+. *Aspect coverage*: aspects exercised / aspects declared.
+. *Transition coverage*: model transitions taken / transitions declared.
+. *Intersection coverage*: ordered aspect pairs crossed / ordered
+  pairs declared, with untested pairs listed by name.
+
+A bare percentage without its denominator and its named gaps is not a
+coverage claim.
+
+== 5. Implementation in the estate
+
+=== 5.1 Idris 2: algebraic modelling
+
+Idris 2 models the state machine and aspects with dependent types:
+aspects as algebraic data types, transitions as an inductive family so
+unlisted transitions are impossible by construction, invariants as
+types. The model can generate structurally valid sequences and
+payloads, and — more importantly — states what the executor must agree
+with. Correspondence between model and executor (shared fixtures,
+generated sequences consumed by the executor, trace conformance) is a
+receipt field with named gaps; modelling alone proves nothing about
+the implementation.
+
+=== 5.2 Elixir/BEAM: concurrent execution and fault tolerance
+
+Where the system under test is, or talks to, a BEAM service, Elixir is
+the natural executor: PropEr/StreamData random walks, OTP actors
+running routes concurrently to stress race conditions and distributed
+state, and GenServer crashes as fault injection with supervision-tree
+recovery assertions.
+
+=== 5.3 Other executors
+
+The methodology is executor-agnostic. A Rust harness with seeded
+generation (as in IDApTIK, §7) satisfies the same receipt requirements;
+what matters is seed replay, per-step invariants, fault points,
+negative controls and coverage denominators, not the language. The
+estate preference for Idris 2 models and Elixir executors is a
+preference, not a validity condition.
+
+== 6. Evidence: the Mathesis check and receipt discipline
+
+=== 6.1 What the Mathesis check found
+
+In December 2026 the zigzag document was checked against Mathesis, the
+estate's mathematics and proof-grade catalogue. Findings:
+
+* The methodology sketch was sound: aspect decomposition, meandering
+  state-machine routes, Idris 2 modelling, Elixir fault injection, and
+  a CRG Grade A/B requirement for core infrastructure.
+* There was no evidence discipline and no Mathesis link: Mathesis
+  listed zigzag only as standards-owned policy, and the zigzag
+  document never mentioned Mathesis.
+* Missing: route/seed replay and deterministic reproduction; coverage
+  criteria for aspects, transitions and intersections; negative
+  controls proving the harness can fail; receipts and derived grades;
+  invariant ownership; observation/leakage limits; model–executor
+  correspondence evidence.
+
+The check produced §5 of `ZIGZAG-TESTING.adoc` (standards PR #1812,
+merged 14/12/2026). This section restates that discipline as part of
+the methodology; the normative text remains §5 of the policy document.
+
+=== 6.2 Receipt schema
+
+A zigzag run is a claim, not merely an activity. Following the Mathesis
+receipt doctrine — status derived from home-repository receipts and
+correspondence records, never assigned by assertion — every zigzag
+claim MUST carry a receipt recording at minimum:
+
+. *Revisions*: exact system, model and harness commits; checker/tool
+  versions, digest-pinned where a checker image is used.
+. *Aspect inventory*: aspects modelled, invariant owned by each, owner
+  of each invariant.
+. *Route generation*: generator identity/version, seed, route length
+  bounds, replay artefact.
+. *Coverage*: aspect, transition and intersection coverage against the
+  declared inventory, untested intersections named.
+. *Fault injection*: each point, failure induced, recovery assertion.
+. *Negative controls*: at least one deliberately broken invariant per
+  aspect, shown caught.
+. *Correspondence*: model–executor agreement evidence and known gaps.
+. *Observation boundary*: §6.4.
+. *Unknowns*: untested aspects, unmodelled transitions,
+  non-deterministic routes, invariants asserted only by sampling.
+
+Random walks MUST be seed-reproducible. A failure that cannot be
+replayed from its receipt is recorded as an unknown, not retried until
+green. Shrunk counterexamples SHOULD be committed as regression
+fixtures with their originating seed.
+
+=== 6.3 Derived grade
+
+Any grade claimed from zigzag evidence MUST be derived from the receipt
+by the catalogue owning the grade — for proof claims, the Proof
+Witness Grades catalogued by Mathesis from home-repository receipts.
+The tested repository MUST NOT self-assign the grade. Partial coverage
+with named unknowns is an honest result; an unqualified pass on partial
+evidence is not.
+
+=== 6.4 Observation boundary and OND
+
+Receipts, logs and telemetry are observable traces. Where secrets are
+in scope, the observation boundary MUST be stated in Observational
+Null Disclosure (OND) terms: the observable trace must be constant
+over the secret relative to the declared observation model, and residue
+channels — timing, route length, error shape, receipt size, the mere
+announcement that a secret exists — MUST be named. A zigzag receipt
+that leaks through its residue what its invariants promised to hide is
+an intersection failure of the security and observability aspects, and
+the route suite should contain a route that would catch it.
+
+== 7. Worked application: IDApTIK
+
+IDApTIK (asymmetric infiltration game; Rust core, Burble Elixir relay
+as a removable component) was the first full application, December
+2026, under its Advanced Testing Framework issue #296.
+
+=== 7.1 Aspect inventory and routes
+
+The harness (`crates/idaptik-core/tests/zigzag.rs`, receipt format in
+`docs/verification/zigzag-receipt.adoc`) declares six aspects —
+security, network, simulation, AI, persistence, UI — and runs seeded
+routes crossing their intersections, asserting global invariants after
+each step. The initial suite (PR #304) reported complete ordered-pair
+intersection coverage over the declared inventory, substation fault
+injection, negative controls, and Mathesis-format receipts; local run
+5 passed / 0 failed at introduction.
+
+=== 7.2 Chaos widening
+
+PR #318 widened fault injection beyond the substation: clock jump
+(+45 s), I/O bandwidth collapse, and lift-power loss exercising the
+lift power rule (#289) under chaos, injected via a snapshot seam on
+seeded routes with counters asserted. Local zigzag suite 7 passed /
+0 failed. One initial I/O-divergence assertion failed honestly and was
+replaced with a state-visible control, recorded in the PR body — the
+negative-control discipline of §4.4 operating as intended: where the
+event log may agree between broken and unbroken traces, assert on
+state and say so.
+
+=== 7.3 Adjacent evidence
+
+Seeded mutation-fuzz harnesses (PR #319: 1,000 package-loader mutants,
+4,000 envelope-decode mutants, totality and negative controls) and a
+compatibility receipt (#314: supported contract versions load,
+unsupported refused, Elixir conformance gap stated) sit alongside the
+zigzag suite in the same receipt culture. Aspect declarations (#316)
+record accessibility, usability and privacy state, gaps and next
+actions without claiming unrun gates.
+
+=== 7.4 Honest gaps in the application
+
+* *Executor*: routes run in a Rust harness, not Elixir/BEAM. The
+  Burble relay side — concurrent actors, GenServer crash injection,
+  supervision recovery — is not yet zigzag-tested; cross-repository
+  routes (IDApTIK Rust ↔ Burble Elixir) remain future work.
+* *Correspondence*: Idris 2 models exist for the Oracle echo-state
+  machine (#287, rungs 1–2) and the Rust/Elixir protocol (#286, rung
+  1, Rust fixtures), but model-generated sequences are not yet consumed
+  by the zigzag executor, and Elixir-side conformance is an explicit
+  gap. Correspondence is therefore partial and named as such.
+* *CI status*: the stack merged with Creusot proof checks and
+  fixtures checks failing (maintainer workflow/mode patch outstanding);
+  main cannot be called green, and no zigzag grade is claimed from
+  red-main evidence. Receipts record revisions exactly so this is
+  derivable rather than arguable.
+* *Coverage denominators*: intersection coverage is complete only over
+  the declared six-aspect inventory. Accessibility, usability and
+  privacy are declared aspects in #316 but not yet route aspects;
+  adding them enlarges the denominator and will lower stated coverage
+  until routes cross them. That is the discipline working, not
+  regressing.
+
+== 8. Requirement
+
+To achieve CRG Grade A or B, core infrastructure and high-criticality
+services MUST implement zigzag testing for their critical paths, with
+receipts per §6.2. A service claiming the grade without receipts, or
+with self-assigned status, does not meet the requirement however many
+routes it runs.
+
+== 9. Limits and open questions
+
+* *Sampling, not proof.* Seeded routes sample a state space; they do
+  not exhaust it. Zigzag evidence supports "these intersections, these
+  invariants, these seeds, no failure observed, harness shown able to
+  fail" — never "the composition is correct". Where proof is required,
+  Idris 2/Creusot/Agda proof obligations are separate claims with
+  their own receipts and grades.
+* *Inventory risk.* Coverage is only as honest as the aspect inventory.
+  An omitted aspect is an omitted denominator. Inventory review —
+  adversarially asking "what cross-cutting concern is not named?" — is
+  part of the method, and inventories should be challenged when
+  incidents reveal unnamed aspects.
+* *Oracle strength.* Per-step invariants are only as strong as their
+  statements. Weak invariants ("no crash") over strong routes produce
+  green receipts and false confidence; negative controls bound this
+  risk but do not eliminate it.
+* *Determinism cost.* Seed replay requires controlling time, ordering
+  and concurrency in the harness. Concurrent BEAM routes are the
+  hardest to replay exactly; trace recording may substitute for seed
+  replay there, and receipts must state which was used.
+* *Grade calibration.* How much intersection coverage, how many
+  negative controls, and what correspondence evidence should each
+  derived grade require is a catalogue decision for Mathesis/standards,
+  not settled by this paper. Until calibrated, grades should be stated
+  as evidence summaries, not letters.
+* *Cost.* Route suites with per-step global assertions and fault
+  injection are slower than component tests. Budget route counts
+  against CI time explicitly in the receipt; a suite disabled for
+  slowness is an unknown, not a pass.
+
+== 10. Conclusion
+
+Zigzag testing, with the Mathesis receipt discipline, is a proven
+methodology in the evidence-graded sense: defined aspects with owned
+invariants, seeded meandering routes crossing named intersections,
+per-step global invariants, declared fault injection with recovery
+assertions, negative controls proving the harness can fail, coverage
+against explicit denominators, OND-stated observation boundaries, and
+grades derived from receipts by their owning catalogue. The IDApTIK
+application shows the method operating — including its honest failures
+and gaps — rather than merely described. What it does not do is prove
+correctness, replace proof obligations, or excuse red main. A zigzag
+claim is exactly as strong as its receipt, and this paper's purpose is
+to make that strength checkable.
+
+== Appendix A. Proof scaffold: formal model, lemmas, assumptions
+
+This appendix answers: how complicated is a complete proof scaffold
+around zigzag, and what would it actually prove? Short answer: the
+scaffold itself is small and now exists machine-checked; the hard
+part is never the scaffold lemmas, it is discharging the
+correspondence assumptions against a real executor. Conflating those
+two is exactly the overclaim this paper exists to prevent.
+
+=== A.1 Artefacts and check status
+
+* `zigzag-proof/ZigzagScaffold.agda` — *machine-checked* with Agda
+  2.9.0, no postulates, no standard library, under both:
+  (1) file pragma `{-# OPTIONS --safe --without-K #-}` checked as
+  `agda --safe --without-K ZigzagScaffold.agda` — exit 0, no warnings;
+  (2) full Cubical, checked two ways, both exit 0 with no warnings:
+  a copy with file pragma `{-# OPTIONS --safe --cubical
+  --without-K #-}`, and this file as-is under the global CLI flag
+  `agda --safe --cubical --without-K ZigzagScaffold.agda`. The
+  global flag is safe for the scaffold alone only because it imports
+  nothing — no standard library is pulled into Cubical mode.
+  Applied repo-wide, a global `--cubical` flag would force
+  standard-library modules into Cubical mode, which is known to fail
+  (`Data.Fin.Permutation`, exit 42, MetaManifold check 13/12/2026);
+  in a repository the per-file pragma is the route, and the global
+  flag must not be added to build configuration. (An earlier `gradeA-sound` proof drew
+  `UnsupportedIndexedMatch` under Cubical because it matched on the
+  equality proof, relying on injectivity of the `gradeA`
+  constructor; it was refactored to case on the evidence boolean and
+  distinguish constructors via an explicit `gradeCode : Grade ->
+  Bool`, so neither indexed matching nor constructor injectivity is
+  needed and the lemma computes under transports.) Re-checked
+  14/12/2026.
+  This is the evidence of record for every "proved" claim below.
+* `zigzag-proof/ZigzagScaffold.idr` — Idris 2 port, structurally
+  identical, *unchecked*: no Idris 2 compiler was available in the
+  authoring environment. It must not be cited as checked until CI
+  typechecks it. (Estate preference is Idris 2, §5.1; honesty about
+  which artefact was actually checked outranks preference.)
+
+=== A.2 Formal model
+
+A zigzag system is parameterised by: an aspect inventory `Aspect`,
+`State` and `Event` types, a model step relation
+`Step : State -> Event -> State -> Type`, `Touched : Event -> Aspect
+-> Type` (aspects an event exercises), and `Inv : Aspect -> State ->
+Type` (the invariant each aspect owns). `AllInv s` is every aspect's
+invariant at `s`. A `Route` is an inductive family of model-valid
+step sequences — an unlisted transition is unrepresentable, not
+merely untested. `Checked r` packages the per-step assertion
+discipline: `AllInv` at every intermediate state, not only route end.
+`Crosses r a b` is the intersection relation: some event on `r`
+touches `a` and that or a later event touches `b`; coverage
+denominators range over the declared inventory only, so an undeclared
+aspect has no pair and no coverage claim, by construction. A
+`NegControl a` is a state violating `Inv a`. A `Receipt` record
+carries the nine §6.2 evidence fields as booleans; `deriveGrade` is a
+function from receipt to grade. OND noninterference is constancy of
+`observe : Secret -> Obs` over the secret, relative to the declared
+observation model.
+
+=== A.3 Lemmas proved (checked, no postulates)
+
+. *Assertion-discipline soundness*: `Checked r -> AllInv t` and
+  `Checked r -> AllInv s` — a checked route starts and ends
+  satisfying every aspect invariant, having asserted each
+  intermediate state. This proves the discipline is coherent; it
+  does not prove the executor's states were the model's states.
+. *Grade-derivation soundness*: `deriveGrade r = gradeA` implies the
+  conjunction of all nine evidence fields is true. That is the whole
+  claim: `Grade` still exposes `gradeA` as a public constructor and
+  the nine fields are caller-supplied booleans carrying no evidence
+  witnesses, so the scaffold does not make self-assignment
+  unrepresentable, and it proves neither catalogue ownership of the
+  grade nor the authenticity of any receipt. Catalogue-controlled
+  grading and receipt validation are external obligations (A.4),
+  unless an interface is added that enforces them.
+. *OND residue safety*: if `observe` is noninterfering, any residue
+  channel factoring through `observe` (timing, size, error shape as
+  functions of the declared observation) is likewise constant over
+  the secret. The factorisation per channel remains an assumption
+  (A.4e); the lemma shows what factorisation buys.
+. *Negative-control soundness* is definitional: a control is a
+  violating state, so a harness whose assertion is exactly `Inv a`
+  rejecting it demonstrates the harness can fail. Oracle strength —
+  that the assertion really is `Inv a` and `Inv a` is worth asserting
+  — is assumed, not proved.
+
+=== A.4 Correspondence assumptions (assumed, never proved here)
+
+Each is a receipt field to evidence with named gaps (§7.4), not a
+theorem: (a) executor states/events correspond to model `Step`;
+(b) per-step assertions evaluate `Inv` on real executor state;
+(c) seed replay reproduces the route (time/ordering/concurrency
+controlled, or trace recording substituted and stated);
+(d) fault injection induces the declared failure and no more;
+(e) residue channels factor through the declared observation.
+A scaffold that postulated these would prove everything and mean
+nothing; they are therefore stated, priced, and left open.
+
+=== A.5 Completeness limit
+
+Sampling is not exhaustion, formally: from `Checked r` for finitely
+many sampled routes, `Checked` for all routes does not follow.
+Countermodel shape: adjoin one transition to an invariant-violating
+state that no sampled route takes; every sampled receipt is
+unchanged and the universal claim is false. Zigzag evidence therefore
+supports exactly the sampled claim — these intersections, invariants,
+seeds, no failure observed, harness shown able to fail. Exhaustiveness
+requires separate proof obligations (Idris 2/Creusot/Agda) with their
+own receipts and derived grades; the scaffold's role is to make the
+boundary between sampled evidence and proof a type, not a vibe.
+
+=== A.6 Complexity ladder: what "complete" costs
+
+[cols="1,3,3",options="header"]
+|===
+| Rung | Content | Difficulty / status
+| 0 | Definitions + receipt/grade/OND records | Trivial; done, checked
+| 1 | Soundness, grade, residue lemmas (A.3) | Easy; done, checked, no postulates
+| 2 | Idris 2 port typechecked in CI | Easy once toolchain pinned; currently unchecked, must not be cited as checked
+| 3 | Concrete instantiation: IDApTIK six aspects, real `Step`/`Inv` | Medium: modelling work, invariants must be stated sharply enough to fail (§9 oracle strength)
+| 4 | Correspondence evidence: model-generated routes consumed by executor, trace conformance, Elixir/Burble side | Hard: cross-repository, concurrency/determinism cost (§9); currently partial, gap named in §7.4
+| 5 | Exhaustiveness over a bounded fragment (finite-state model checking / proof) | Hard to infeasible in general; only for deliberately bounded fragments, separate grade
+|===
+
+The scaffold (rungs 0–1) took hours, not weeks, because the
+definitions in §2 were already sharp. Rung 3 is where most real
+systems will spend their effort, and rung 4 is where honest receipts
+earn their keep. Anyone claiming rung 5 from sampled routes is
+selling something.
+
+== References
+
+* `ZIGZAG-TESTING.adoc` — normative policy, including §5 Evidence:
+  Mathesis-Informed Receipts (standards PR #1812, merged 14/12/2026).
+* Mathesis (`hyperpolymath/mathesis`) — receipt doctrine, Proof Witness
+  Grades, OND/observation architecture.
+* `3-practice/testing-and-benchmarking/TESTING-TAXONOMY.adoc` — 18
+  categories, 14 aspects; zigzag sits across chaos, property, contract
+  and reflexive categories.
+* IDApTIK: `crates/idaptik-core/tests/zigzag.rs`,
+  `docs/verification/zigzag-receipt.adoc`, issues #286, #287, #296,
+  #309–#316; PRs #304, #318, #319.
+* Aspect-oriented testing, model-based testing, property-based testing,
+  chaos engineering and mutation testing literature — component
+  traditions named in §3; no priority claimed over them.

@@ -35,8 +35,49 @@ if bash "$CHK" HEAD >/dev/null 2>&1; then bad "new '6a2' token not blocked"; els
 printf 'agent_instructions live here\n' > "$f"
 git add "$f" 2>/dev/null
 if bash "$CHK" HEAD >/dev/null 2>&1; then bad "new 'agent_instructions' not blocked"; else ok "new 'agent_instructions' blocked"; fi
+# weft, the joinery layer renamed to spline
+printf 'the weft layer carries the data\n' > "$f"
+git add "$f" 2>/dev/null
+if bash "$CHK" HEAD >/dev/null 2>&1; then bad "new 'weft' not blocked"; else ok "new 'weft' blocked"; fi
+# a word that only contains it is not the deprecated name
+printf 'a weftless line\n' > "$f"
+git add "$f" 2>/dev/null
+bash "$CHK" HEAD >/dev/null 2>&1 && ok "'weftless' not mistaken for 'weft'" || bad "'weftless' wrongly blocked"
+# a line naming the rename (weft and spline together) describes it, not uses it
+printf 'spline was renamed from weft\n' > "$f"
+git add "$f" 2>/dev/null
+bash "$CHK" HEAD >/dev/null 2>&1 && ok "line describing the weft rename passes" || bad "line describing the weft rename wrongly blocked"
 git reset -q "$f" 2>/dev/null; rm -f "$f"
 
+
+echo "== an exemption covers one token only, and only with evidence of the rename =="
+# blocked NAME LINE / allowed NAME LINE
+probe() { printf '%s\n' "$2" > "$f"; git add "$f" 2>/dev/null; bash "$CHK" HEAD >/dev/null 2>&1; }
+blocked() { if probe "$1" "$2"; then bad "$1: not blocked"; else ok "$1: blocked"; fi; }
+allowed() { if probe "$1" "$2"; then ok "$1: allowed"; else bad "$1: wrongly blocked"; fi; }
+f="wave6_guard_probe.txt"
+# Codex P2 on #1847: an unrelated 'spline' must not switch the other checks off.
+blocked "spline setting using agent_instructions" 'spline_config = ".machine_readable/agent_instructions/config.toml"'
+blocked "bare 'spline' beside weft" 'spline_dir = "weft"'
+blocked "bare 'spline' beside 6a2" 'spline reads .machine_readable/6a2/STATE.a2ml'
+# Non-interference: naming one token's replacement never excuses a different token.
+for pair in "6a2 bot_directives" "6a2 spline" "agent_instructions descriptiles" "agent_instructions spline" "weft descriptiles" "weft bot_directives"; do
+  read -r tok other <<<"$pair"
+  blocked "'$other' does not excuse '$tok'" "moved $tok -> $other"
+done
+# The words that used to exempt a line on their own are not evidence.
+blocked "'canonical' alone" 'canonical_path = ".machine_readable/agent_instructions/"'
+blocked "replacement alone, no rename wording" 'for d in descriptiles 6a2; do load "$d"; done'
+blocked "'deprecated' inside an identifier" 'deprecated_dir = ".machine_readable/6a2/"'
+blocked "one token described, another used" 'weft was renamed to spline; see agent_instructions/'
+# Real descriptions of a rename stay allowed.
+allowed "arrow from old to new" '| .machine_readable/6a2/ | -> .machine_readable/descriptiles/ |'
+allowed "deprecation wording" 'fall back to the deprecated 6a2 dir during the transition'
+allowed "reintroduction wording" 'reintroduce 6a2 or agent_instructions'
+allowed "pointer to the mandate" 'see 0-canon/CANONICAL-NAMES.adoc about weft'
+allowed "both names with migration wording" 'Migrated agent_instructions to bot_directives'
+allowed "formerly" 'the spline layer (formerly weft)'
+git reset -q "$f" 2>/dev/null; rm -f "$f"
 echo "== guard blocks a newly-added deprecated directory =="
 legacy_dir=".machine_readable/6a2"
 mkdir -p "$legacy_dir"

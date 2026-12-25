@@ -1,0 +1,421 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
+= Open-issue triage, 2026-12-25
+:toc: left
+:toclevels: 2
+
+== How this was made
+
+Base: the per-issue verdicts of 2026-11-17 (`docs/triage/2026-11-17/verdicts-standards.jsonl`), re-keyed to the 189 issues open on 2026-12-25 (REST, pull requests skipped).
+The issue-evidence ledger was re-evaluated against today's `main`. The issues newer than that pass were sorted from their titles and opening text.
+
+Limits: most READY, ESTATE and NEEDS RULING rows rest on the 2026-11-17 reading and were NOT re-verified against `main` one by one. Rows that later commits mention say so. No issue was closed, labelled or commented on.
+
+[cols="3,1",options="header"]
+|===
+| Group | Issues
+| Already done | 4
+| Ready | 51
+| Estate | 54
+| Needs ruling | 36
+| Blocked | 17
+| In hand elsewhere | 27
+| Not sorted | 0
+| Total | 189
+|===
+
+== Already done
+
+* #124 Epic: estate proof-debt remediation (2026-05-18 reconciled audit): landed, ledger checks hold today. 462003782f3ebb93ea763e81d0d199ce13ef7d73 (PR #141, SPARK Theatre Gate, closes sub-issue #135)
+* #687 audit(hypatia): classify 61 structural-drift and canonical-home findings: moot, ledger checks hold today. 9d629d11 (#1213) retired the A2ML spec registry and HYP-S009
+* #960 D73-C downstream: 21 launcher descriptors + trigger/ still name the deleted launcher-stand ...: landed, ledger checks hold today. be6c9580 (#952) deleted the retired A2ML launcher standard; the file is present at be6c9580^
+* #1445 Vetted panic-attack pin 410a8f8 cannot report complete coverage on repos with config files ...: landed, ledger row; some checks are scripts not re-run. b2aaeb0c142de45ca1ed6e7b29f548c979737f54 (#1585, moved all lanes under the 2026-11-13 owner approval)
+
+== Ready
+
+Ordered by dependency. The order within a wave is not significant unless the wave lists it.
+
+=== Wave 0: no known dependency
+
+* #408 policy: estate settings standard — merge opts, protection, required-checks = 🔴 Gate set (W ...: Run apply-branch-gates.sh / apply-protection-floor.sh --apply across the estate (owner-gated writes, dry-run and blast-radius list first) and fix affinescript's required context 'Validate Hypatia baseline' case. Neither  ...
+* #889 Repo metadata hygiene: 22 hyperpolymath repos have blank descriptions (5 public): Fill the 5 public descriptions from READMEs (provenance check for linguist/rescript); decide the private 17 as a batch.
+* #918 Mirror callers drifted across >=3 live SHAs (de-duplicate worktrees before counting): Census of callers by slug, convergence onto one reviewed SHA or a ledger of the spread.
+* #1644 labels: `.github/labels.json` is not the label set this repository uses, and its generator ...: Stop `.github/labels.json` disagreeing with the label set in use. Its source and generator are in another repository, so hand edits are not the fix.
+* #1645 autolinks: two registries each claim to be the single source; the live one is A2ML and the ...: Make one autolink registry authoritative. Pull request #1882 does the first step. _(open pull request #1882)_
+
+=== Wave 1: gates and tests that other work relies on
+
+* #958 Debt-exception / Ratchet-exception trailers never survive the squash merge — 0 of 8 in the ...: AC4: no test feeds a PR-body trailer through GITHUB_EVENT_PATH with no trailer in the commit range, and none asserts the reverse (no trailer anywhere -> exit 1).
+* #972 pre-commit hands validators git-QUOTED paths, so non-ASCII filenames are silently skipped  ...: AC2 (missing path is an error) and AC3 (regression test with a non-ASCII staged file that must fail against the pre-fix hook). _(open pull request #1859)_
+* #975 21 baseline acks lapse on 2026-10-22 and 17 point at closed issues: Criterion 3 (fail on a closed tracking_issue), re-point or retire the 12 entries on closed trackers, and stagger the 34-entry 2026-12-22 expiry. _(open pull request #1869 and #1877)_
+* #957 PAT-refresh tripwire: live HYPATIA_SCAN_PAT will arm 6 unackable CSA findings in both gate ...: Implement D133, then retire the CSA baseline acks (a shrink, which the ratchet allows). _(mentioned by commits since 11-17: c1b32fe3; re-check first)_
+* #943 Hypatia workflow_hardening triage: secrets-inherit convention + WH013/WH006 false positive ...: Fix the WH013 false positive upstream in hypatia (a write to a foreign repo through a PAT needs no contents: write), or renew the ack before 2026-12-22.
+* #941 Hypatia RE001: adopt step-security/harden-runner estate-wide, or record WONTFIX (23 instan ...: ADR-009 stages B and C (RE001 accepts the deed declaration in hypatia; owner cutover date), or renew the 11 acks before 2026-12-22.
+* #1610 Self Test: make tests/test_apply_workflow_pins_remote.sh fast (the heavy shard's 40 min li ...: Parallel mutant runs with ordered reporting and MUT_RAN kept; the section-5 slowness explained; heavy shard under 5 minutes, then its limit back to 15. _(mentioned by commits since 11-17: 5b20924a; re-check first)_
+* #1014 governance: the Hypatia scanner pin predates the consumer fixes it scans for — compiled-in ...: AC4 text next to the pin. AC5 job-summary line. AC2 practice (a measured delta for each pin bump).
+* #1036 Scorecard reconciler fails correct repos: gh actions-lock --verify is blind to job-level r ...: Reconcile the reconciler's arm-D rule with the closure policy, so that one rule exists, not two. AC3 in burble and ephapax. AC4 upstream filing.
+* #895 Gate format cannot express partial modules or nested layouts (2 concrete cases): Case A: how a repo that genuinely carries part of governance-tier is both checker-green and oracle-honest.
+* #795 1,073 byte-identical Optimus-Branch.json replicas are a STALE, WEAKER policy than the cano ...: Fix the line-367 (and line-424) pointers; stamp or remove the replica Optimus-Branch.json files in other repositories.
+
+=== Wave 2: canon decisions already made, to write down or release
+
+* #1229 TEMPLATE-APPLICABILITY-POLICY baseline still requires 0-AI-MANIFEST.a2ml while the templat ...: Policy prose lines 104-108 (descriptiles, rsr-profile, .well-known) and the gate rows (#1631), released together in one canon PATCH, spine first.
+* #646 AGENTIC.a2ml instructs agents to 'Never use AGPL' — contradicts Rules 3, 4 and 5: The generator wording in rsr-template-repo, then regeneration; owner approves the wording because it concerns licences.
+* #645 Fix the scaffold that propagates 'License: PMPL-1.0-or-later' (runbook §7a source fix): Owner-run residue clean inside the D265/D270 rollout; no agent edit.
+* #1032 O6 propagation: four contradictions between the ruling and the committed rulesets: Execute D128 in canon. gates-only.json bypass list -> RepositoryRole:5 only. base.json also still lists Integrations 1236702 (claude) and 2538504 (oikosbot) in its bypass list, and still carries required_status_checks; w ...
+* #1059 decide the attestation/orchestration chain: canon → .deed → .k9 → Nickel → environment → s ...: Write the ADR recording D129. _(mentioned by commits since 11-17: 7617989a b6ae8ce7; re-check first)_
+* #1101 Carve-outs via subtree split strip every commit signature (lol, #680) — procedure must cho ...: Criterion 1 text; criterion 2 (carve-out tools warn on required_signatures) lands in whatever tool performs carve-outs.
+* #1266 startup_failure with zero jobs is also actor-level: a CodeRabbit-created PR head starts no ...: Record the discriminator table and the actor comparison, and add the audit distinction. Prevention lands with #1091.
+* #1341 Apply signed four-format routing correction across canonical bot guidance: Apply the routing correction to standards on a signed head, reconciled with current main (the base is stale), then the consumer repos named in the issue. _(open pull request #1882)_
+* #409 promote CI-CRITICALITY tiers (Gate/Check/Advisory/Auto) → standards + rsr-template: A 3-practice statement that gates.json is the tier source of truth (and whether Check/Advisory/Auto are kept as tiers); rsr-template-repo adoption; the retrofit to existing repos rides on apply-branch-gates.sh.
+* #410 standard: MCP settings template = boj-server cartridge config (WS6): Define the per-repo artefact (schema profile of cartridge-v1.json plus one example) in standards; rollout through Scaffoldia retrofit, not reposystem or template scripts.
+* #411 standard: discussion + wiki templates + discussions-toggle policy (WS5/WS8): Canonical DISCUSSION_TEMPLATE set (ideas, q-and-a); wiki seed content; estate seeding through Scaffoldia retrofit.
+* #401 Docs: complete the audience-split education layer (docs/wikis/): Track prose, a glossary in current vocabulary (deed, chora, descriptiles, K9, contractiles; A2ML marked retired), one worked example per track; leave the .a2ml mirror frozen or remove it under the A2ML rules.
+* #463 Complete the per-language testing guides (Zig, BEAM, proofs) + Julia refresh + AffineScrip ...: Three guides; optional Julia refresh; the AffineScript SSOT move belongs in the affinescript repository.
+* #704 examples/web-project-deno.json template ships phantom npm:affinescript@^12.1.0, replicated ...: Delete the five standards copies and the scaffoldia copy; estate copies (gitbot-fleet x2, ≥12 cohort repos, not re-checked here) follow per repo.
+
+=== Wave 3: after wave 1 or 2
+
+* #460 [umbrella] Estate audit & optimization — make the enforcement real (Waves 0–6): Guides for Zig, Elixir+Gleam, Idris2/Agda (#463, canon); first tagged release (canon); promote affinescript-verify modified-file check to blocking (canon); DYADT verifier (#462, needs repo minted); estate scorecard rollo ...
+* #479 [campaign] standards carve-out: evict products/impls, keep the canon (spec + policy + regi ...: Axel implementation out of 2-protocols/axel (destination hyperpolymath/axel-protocol is not anonymously reachable); #493 archive decision; #495 residue; #497 owner-only 007 relicense (D134); a replacement implementation- ...
+* #495 [carve-out 6/9] Data out of spec dirs: grade data → archive, PORT-REGISTRY → verisim-data, ...: PORT-REGISTRY: decide placement (verisimdb-data, groove registry, or keep the rule only); SELF-ASSESSMENT snapshots to archive or keep as rubric self-grades; 007 relicense in place per D134 (owner-only).
+* #692 policy: enforce Rust = Rust + Creusot without proof theatre: A reusable Rust verification gate (pinned Creusot+Why3 and Verus, machine-readable receipts, planted failing contract as positive control, refusal of scaffold-only proof claims) in standards; rollout to IDApTIK, burble,  ...
+* #837 DEED conversion campaign — tracking & acceptance criteria (.a2ml → .deed): Translator in kyX; mapping specs for uncovered families (0.N- directory manifests, launcher descriptors, CLAIMS.a2ml, rsr-profile.a2ml); standards' own 160 .a2ml; estate wave.
+* #890 Optimus-Branch is enforcement:disabled on standards, hypatia and cicd-squabbler — 0 rules  ...: All five acceptance criteria.
+* #950 Mirror fleet: 27% of estate CI failures — destinations unprovisioned, advisory doctrine no ...: Destination probe (refuse-not-guess, named reason); header claim fix; the job-level continue-on-error observation; caller convergence; re-census; owner provisioning per D261.
+* #1006 EstateTagging's workflows rule is vacuous (workflows: []), and no Integration can create a ...: Remove or populate the empty workflows rule on EstateTagging (org write), add an applied-parameters check, and record the forward constraint.
+* #1007 EstatePushing is scoped ~ALL but binds to 6 of 68 repos — push rulesets reach private repo ...: Criterion 1 note; the D132 blob-size (10 MB) and extension gate in governance-reusable (advisory first, ratcheting); criterion 3 per-repo attachment measurement.
+* #1008 rsr-template-repo Base ruleset repaired; 5-8 error-severity alerts remain (threshold seman ...: Run the D171 paired control on a scratch repo (one error+medium alert, nothing else); then either add copilot_code_review to RETIRED and update config/rulesets/README.adoc, or record it as satisfiable; triage the 5-8 err ...
+* #1082 SonarCloud never reports on standards PRs; removed from ruleset 23787415 until it does: Criteria 1-3: diagnose, positive-control check-run, then re-add the context and merge with rule-suite pass.
+* #1085 k9-coordination: actor grants — fence (WHERE) × leash (WHAT), deny-by-default for agent/bo ...: All of it: grammar v1.3 and spec section, compiler, validate-action enforcement, fixtures with a mutant.
+* #1091 D217/D215b: convert unsigned commit producers, then enforce signatures on 61 repos: Convert the three standards producers to createCommitOnBranch (no tool for this exists in standards now), rhodibot at source, CodeRabbit commit-pushing off, then per-repo zero-bypass floors after a clean window. Most of  ...
+* #1107 Provisioning canon: four gaps found by the 8-repo pilot (doctor provenance, toolchain floo ...: Items 1-3 in standards provisioning templates and PROVISIONING-STANDARD; item 4 in launch-scaffolder.
+* #1108 Secret-Scan-Floor (D243/D244): sweep results and open items with acceptance criteria: Sections 1, 2 (per repo), 3, 5, 6/6a, 6c, 6d, 7 and the apps-ack-gate fail-open in section 8 (that hook is not in standards). The estate workflow linter running actionlint on every caller is not verified.
+* #1147 fix(ci): replace the three actions the estate policy rejects at start-up (editorconfig-che ...: Remove webfactory/ssh-agent (6 sites) and dtolnay/rust-toolchain from mirror-reusable.yml, or record that applying the canon allowlist (D39) is the cure. game-server-admin's live allowlist is not checked. _(mentioned by commits since 11-17: 64a9d9e8; re-check first)_
+* #1262 RSR applicability: workspace and named ABI layouts need a canonical decision: Land #1630; rule decision 3; rerun the canonical checker on rpa-elysium.
+* #1340 Post-transfer: 390 files still name hyperpolymath/standards, and two coverage measurement  ...: Rewrite live references outside 9-archive (never an id preimage or the gv-clade-index domain of an existing id); fold code-coverage.yml into rust-ci-reusable.yml via an upload_coverage input; owner enables Code Quality.
+* #1379 Policy: evidence-based PR merge readiness, proof conformity, app review completion, and sh ...: Owner ratification of PRR-1; the checker (in proven-cicd-and-workflows#63); links from session-management adoption guidance and rsr-template-repo.
+* #1385 refactor(actions): replace embedded Python allowlist preflight with Rust checker, preservi ...: All acceptance: the Rust CLI behind the same shell entry and exit contract, a table-driven old-versus-new corpus comparison, a mutant matrix, and Creusot/Pearlite and Verus scope recorded honestly.
+* #1399 Tracking: deed, K9 and contractiles ultraplan (P0–P3) and the work outside standards: P0.1-P0.4, P1.1-P1.3, P1.5-P1.6, P2.1-P2.5, P3 and the listed outside-standards items (rsr-template-repo, contractiles, panoply, hypatia, kyX).
+
+== Needs ruling
+
+The recommended answer is the option marked most elegant.
+
+* #288 [campaign] Estate CodeQL weekly→monthly sweep (cut 3, standards#233 Option B — ~206 repos)
++
+Question: D256 (2026-10-01) moves the estate to CodeQL default setup and retires codeql*.yml; default setup scans weekly and cannot be set to monthly. Does D256 supersede the cut-3 monthly cron campaign (#288, #323, #324)?
++
+Recommended: Yes: D256 wins. Close #288/#323/#324 as superseded; execute D256 via #1031 (retire codeql*.yml, including in rsr-template-repo and standards) and accept weekly default-setup scans.
+* #331 [campaign] Estate boj-build.yml sweep — repair or retire (~30 repos with malformed JSON +  ...
++
+Question: For the ~252 deployed boj-build.yml copies that still post to http://boj-server.local, which disposition?
++
+Recommended: Delete from all 252 (and from standards' own no-op copy); re-add from the fixed iseriser generator when a reachable BoJ endpoint exists
+* #346 governance: hoist bridge-forbidden-phrases check into reusable workflow
++
+Question: With A2ML retired and only two bridge repos, should the bridge-forbidden-phrases check be hoisted into governance-reusable.yml?
++
+Recommended: Hoist, keyed on a deed clause (e.g. a (bridge ...) entry in <repo>_chora.deed naming the bridge doc and its forbidden phrases), opt-in via a caller input.
+* #403 Build the Estate Manifesto & Atlas (front-door, owner-gated)
++
+Question: Is the Atlas (Part II) still wanted, given chora-registry and the per-repo chora deeds?
++
+Recommended: Atlas superseded: manifesto links to chora-registry and the deeds; close #403
+* #404 Estate licence cascade (PMPL -> MPL/CC-BY-SA axis) — per HANDOFF
++
+Question: The PMPL residue rollout (D265/D270) is paused. What should #404 track?
++
+Recommended: Close #404 as superseded by the D265/D270 record and keep one residue list (35 repos) as the single tracker for when the owner resumes
+* #438 Estate recovery: audit + revert unauthorized mass migrations (README .adoc→.md sweep; prot ...
++
+Question: Now that README.adoc is canon again, what should the #438 recovery restore?
++
+Recommended: Restore README.adoc from pre-sweep history in every swept repo except boj-server and hyperpolymath/hyperpolymath, merging any later .md edits; restore the labelled rescript/v-ecosystem trees
+* #446 Proposal: an honest, adoptable readiness/insight badge framework — grade our own work, and ...
++
+Question: BADGE-CRITERIA-SPEC Q1-Q3: badge shape, who may issue 'verified', and the render floor?
++
+Recommended: Apply the draft positions: per-axis badges, estate-audit may issue 'verified' only from receipts of checks that ran in CI at the current SHA, render only when floor >= D
+* #493 [carve-out 4/9] rhodium-standard-repositories/ cleanup: de-vendor satellites/, merge templ ...
++
+Question: Is moving the RSR tree into 9-archive/ the end state for #493, or should the vendored satellite copies leave the canon repo?
++
+Recommended: Remove 9-archive/rhodium-standard-repositories/satellites/ (869 files) and keep a manifest of what was there and where each canonical repo lives; mint or file the three .scm projects first
+* #497 [carve-out 8/9] ⚠️ OWNER-ONLY licence-flag items: 007 audits in public canon; PALIMPSEST.a ...
++
+Question: How should the 007 classification conflict and the Palimpsest material in standards be settled?
++
+Recommended: First reconcile 007's class in one canon place (LICENCE-POLICY Rule 4 AGPL vs CLAUDE.md category 2 ARR vs D246 MPL-2.0), then rule PALIMPSEST.adoc and licenses/PALIMPSEST-* against the Rule 2 register
+* #636 [charter] git-logistics-office — the estate control plane (repo lifecycle: birth, enrollme ...
++
+Question: Should git-logistics-office be built as its own repo, or should repo lifecycle be split across existing systems?
++
+Recommended: No new repo: scaffoldia owns birth and enrollment (retrofit), chora-registry owns census and death (de-registration), HAR carries lifecycle events and plans with provenance, gitbot-fleet/.git-private-farm act
+* #662 wordpress-tools PR #57 deleted 108 source files and added nothing — deletion scored as mig ...
++
+Question: Was the wordpress-tools purge (2966736, 108 source files deleted, no port) a retirement of that functionality, or is a port owed?
++
+Recommended: Ratify retirement: record it in the repo's deed/ROADMAP and remove .git_corrupted/ and the 15 orphaned .res.js (wordpress-tools#66, #67)
+* #663 TypeScript retirement: measured — 308 of 613 .ts files were never exempt, and the largest  ...
++
+Question: What becomes of the TypeScript exemption table, given the 2026-08-27 'retire every exemption' ruling and the 2026-11-13 text that cites the listed exemptions?
++
+Recommended: Replace the .d.ts and bindings rows with a derivation rule: declarations and TS bindings are generated from the Idris2/Zig ABI and never authored (generated in build, or committed under generate == committed); other rows retire on their named unblock conditions
+* #664 43% of estate .affine files are 200-byte Harvard Engine stubs — migration campaigns count  ...
++
+Question: What happens to the existing Harvard Engine stub .affine files whose sources were deleted (~3,138 across 158 repos)?
++
+Recommended: Declare them debt: a hypatia stub rule and a per-repo Debtfile entry, and campaigns count a port only when it compiles and is wired (Rule 1)
+* #670 Dependabot bumps uses: without regenerating actions.lock — every remediated repo is newly  ...
++
+Question: Dependabot now updates actions.lock natively (observed on standards #1345 and #1437). What happens to the standards-side regeneration machinery?
++
+Recommended: Retire dependabot-lock-regen.yml and scripts/regen-dependabot-locks.sh; rely on native Dependabot lock updates plus the existing actions-lock-verify gate; close #670 after a census of recent estate Dependabot PRs shows the lock is updated.
+* #674 Scorecard's PinnedDependencies is wrong for lockfile-enforced repos — 79 alerts on _pathro ...
++
+Question: The 2026-08-27 ruling said 'raise upstream, do not work around'. scorecard-reusable.yml now filters Scorecard pin findings for lock-verified workflows (a Ruby reconciler). Keep it?
++
+Recommended: Ratify the reconciler as the sanctioned interim (it derives 'pinned' from native gh actions-lock verification, not from dismissals), record that and the three upstream links in a canon decision, port it out of Ruby, and retire it when Scorecard reads actions.lock.
+* #706 mise.toml pins banned toolchains estate-wide — python in 543/573 files (249 repos); 59 fil ...
++
+Question: Same as #698: does the language ban extend to toolchain declarations (LANGUAGE-POLICY section 3.1)?
++
+Recommended: Yes, by derivation from the deed's declared languages, with a shrink-only ledger and Scaffoldia retrofit
+* #732 AI-MANIFEST ply: relay items after #731 — two renames, CI wiring, migration, and one owner ...
++
+Question: In the deed era, where does the content of 0.N-AI-MANIFEST.a2ml directory manifests go, and is the ply number kept?
++
+Recommended: Derive ply from the path (from the repo root, or from the nearest unit per D165 (b)) and stop storing it; map each directory manifest's remaining content into (manifest …) clauses of the repo deed keyed by path, under a new mapping spec
+* #915 ~138 files cannot carry a '#' SPDX header; 58 .json need REUSE sidecars
++
+Question: How should files that cannot carry an inline SPDX header (69 tracked .json and ~80 others) be labelled?
++
+Recommended: One owner-authored REUSE.toml annotating them by glob
+* #917 234 .pre-commit-config.yaml files depend on Python, which LANGUAGE-POLICY bans
++
+Question: Same as #698: are .pre-commit-config.yaml files (pre-commit is Python) within the ban?
++
+Recommended: Yes, replaced by the estate's native .githooks set delivered by Scaffoldia, burning down through a shrink-only ledger
+* #921 55 agent-instruction files assert 'TypeScript IS PERMITTED under Bun', contradicting the 2 ...
++
+Question: How should canon state the TypeScript rule, given the approved TypeScript Exemptions table?
++
+Recommended: 'No TypeScript, except the listed exemptions': the hypatia rule's path_allow_prefixes is the single source, the prose table in CLAUDE.md and LANGUAGE-POLICY is generated from it, and a generate==committed check guards it
+* #925 check-ts-allowlist.deno.js cannot be deleted: 11 of the last 12 governance revisions still ...
++
+Question: scripts/check-ts-allowlist.deno.js is dead at HEAD but still fetched by callers pinned before 4f7f02ca, and Deno is no longer banned. What should happen to it?
++
+Recommended: Delete it after the apply-workflow-pins census shows no governance caller pinned to a pre-4f7f02ca revision (bump them via the applier first).
+* #949 Estate health: 87% of default branches are red (388 of 447) — a red branch is no longer a  ...
++
+Question: How should a red default branch be treated across the estate?
++
+Recommended: Make it a recomputed probe with a ratchet: publish the red count weekly (like #803) and require it never to rise, fixing classes at source (mirror, governance reusables) rather than per repo
+* #991 AC4 arming policy: retired-filename blocks, stale-version warns (each CURRENT_VERSION bump ...
++
+Question: How should the launcher-standard stale-version class be armed, given that every CURRENT_VERSION bump makes correct consumers stale with no action of theirs?
++
+Recommended: Derive staleness from a support window: the standard declares the oldest still-supported version, and the gate fails only on citations older than that
+* #1037 48 open Dependabot PRs re-introduce the codeql-action v4.38.1 startup-killer, and the depe ...
++
+Question: #1093 measured codeql-action 4.38.1 and 4.38.2 healthy wherever actions.lock matches, and the template already ships v4.39.3. Should the estate-wide codeql-action hold at v4.38.0 be lifted?
++
+Recommended: Lift the hold: drop the codeql-action exclude/ignore from canon and standards' dependabot.yml, fix the refuted comments, and rely on the squabble-bump fixer plus the lock-sync gate to pair every uses: bump with its lock record
+* #1049 Estate listing: 35 repositories are below the RSR 7-topic minimum
++
+Question: Is a minimum topic count part of the RSR canon?
++
+Recommended: Yes: add a topics rule (minimum N, plus 'topics describe what the repo does', cf. #889) to 0-canon/rsr, and replace this listing with a recomputed probe
+* #1220 Decide the canonical home of rhodium-standard-repositories/actions-allowlist/ — the only r ...
++
+Question: Where should the estate's Actions allowlist live, given two drifted hand-kept copies (rhodium allowed-actions.json for the tree gate, config/settings/actions-allowlist.json for the live settings payload)?
++
+Recommended: One source: config/settings/actions-allowlist.json; generate rhodium-standard-repositories/actions-allowlist/allowed-actions.json from it with a generate == committed check, keep the old URL as a generated copy for a deprecation window, then retire it
+* #1225 Ruling needed: canonical launcher metadata domains/encoding and offline fallback authority ...
++
+Question: Should the canonical launcher deed define platforms, lifecycle phases and the metadata-block encoding, and may launch-scaffolder keep an offline copy of it?
++
+Recommended: Adopt the three clauses in the canonical deed (adoc in the same commit) and keep no vendored copy: launch-scaffolder resolves the canonical file by commit and sha256 from canon.lock at build time and fails closed when offline
+* #1226 Ruling needed: per-app launcher praxis field vocabulary before the 21-descriptor migration
++
+Question: What is the normative vocabulary for per-app <app>.launcher_praxis.deed descriptors, and in particular for the untyped [integration] and [exceptions] tables?
++
+Recommended: A closed, typed vocabulary for every field, including [integration] and [exceptions], published as a standards mapping spec with fixtures; unknown keys block conversion
+* #1265 cargo-audit.yml template: vulnerability issues carry no findings, no acceptance criteria a ...
++
+Question: Where should the cargo-audit issue lifecycle (findings in the body, a marker, close-on-green) live?
++
+Recommended: In standards: an opt-in input on rust-ci-reusable.yml's existing audit job, calling one shared reconciler script; consumers drop their hand-copied cargo-audit.yml
+* #1443 [decision] Signed mint receipt: where does an immutable record of a repo's mint answers li ...
++
+Question: Where does the immutable record of a repo's mint answers live, so that a drift check cannot be satisfied by editing the child's own (mint-answers)?
++
+Recommended: Signed receipt in the child: a detached signature over the JCS-canonical answers clause from the minter's key (Scaffoldia's mint identity), verified against a published public key
+* #1642 [decision] Issue titles follow one grammar, and every label is derived from the title
++
+Question: Should issue titles follow one grammar with every label derived from the title?
++
+Recommended: Yes, after #1643 fixes the tokens.
+* #1643 [decision] The three maintenance axes: one normative definition, closed ordered tokens, an ...
++
+Question: Should the three maintenance axes have one normative definition with closed ordered tokens, renaming `like`?
++
+Recommended: Yes, one definition in canon.
+* #1646 [decision] Perimeters: a machine-readable map and an advisory `perimeter:N` label; `.githu ...
++
+Question: Should perimeters get a machine-readable map and an advisory perimeter:N label?
++
+Recommended: Yes, derive CODEOWNERS from the same map.
+* #1647 [decision] Derived state is filed as issues in 70 repositories; the intake rules bind this ...
++
+Question: Do the issue-intake rules bind all repositories that file derived state, not only this one?
++
+Recommended: Yes, derived state is recomputed and not filed as issues.
+* #1649 OWNER-ONLY: `LICENSES/` and `licenses/` differ only by case and collide on case-insensitiv ...
++
+Question: Which of `LICENSES/` and `licenses/` is kept? (owner-only, no agent edit)
++
+Recommended: Keep the REUSE spelling `LICENSES/`, moved by hand.
+* #1775 SR-011: cloud Claude sessions cannot sign commits — no signing identity reachable
++
+Question: How are cloud-session commits to be signed, given SR-011?
++
+Recommended: Route them through a GitHub-signed commit path (createCommitOnBranch or the web-flow key); do not hand a private key to the container.
+
+== Blocked
+
+* #89 Epic: -iser regeneration-cartridge pattern — wire all 28 -isers into boj-server (unified g ...: blocked by #90, #91 and the sub-items of the epic.
+* #93 Stop committing generated/* — gitignore + regenerate-on-trigger: blocked by #90 (regeneration triggers).
+* #100 Phase E — Production wiring + staging validation + rollout/rollback runbook: blocked by #91.
+* #252 [campaign] ReScript → AffineScript estate migration (UMBRELLA): blocked by #239 tooling and earlier steps (label status:blocked).
+* #272 [campaign #252] STEP 5 — TAIL BATCH: smallest tail-end repos (≤20 files × ~50 repos): blocked by step 4 of campaign #252.
+* #276 [campaign #252] STEP 6 — MID-TIER: 20-100 file repos (~15 repos): blocked by #272.
+* #278 [campaign #252] STEP 7 — LARGE REPOS: 100-500 file repos (~6 repos): blocked by #276.
+* #279 [campaign #252] STEP 8 — MEGAPORT: idaptik (516, was 1235) + panll (726) batched conversio ...: blocked by #278.
+* #658 Deno→Bun: all 30 deno.json locations assessed — 18 blocked on npm packages that do not exi ...: blocked by npm packages that do not exist (no issue).
+* #933 All 12 Rust crates fail cargo fmt --check (pre-existing formatting debt): blocked by #1860.
+* #938 Hypatia content_patterns/npx_in_workflow: npx/npm in CI config (9 instances, stale rule +  ...: blocked by a Hypatia pin bump and the coding-agent.yml decision.
+* #1002 Mirror to Git Forges: 3 of 7 forges failing, three different root causes: blocked by owner-only forge credentials (no issue).
+* #1024 KYAML step 5/6 — migrate estate-authored non-bot YAML: blocked by #1023.
+* #1025 KYAML step 6/6 — workflows, only if step 4 rules them in scope: blocked by #1024.
+* #1347 RSR 3.0.0: retire 5.2.1 spark-ready, add creusot-ready: blocked by the next canon MAJOR (no issue).
+* #1627 Track: cut rsr-template-repo yq tooling over to kyq: blocked by #1341 and a pinned kyq release.
+* #1648 [decision] `standards-map.toml` is already this repository's content scheme: give it and t ...: blocked by the CLADE clause module, A7 M3 (no issue).
+
+== Estate (needs many repositories, or another repository)
+
+* #90 Roll unified-gated-adapter + SSE + regen-trigger into the iseriser scaffold: hyperpolymath/iseriser _(mentioned by commits since 11-17: 8ea92124; re-check first)_
+* #91 http-capability-gateway tier-2 production-wiring (ADR-0004): hyperpolymath/http-capability-gateway _(mentioned by commits since 11-17: e0e4247f; re-check first)_
+* #92 Idris2 as source-of-truth: generate/verify Zig FFI from the ABI: hyperpolymath/iseriser and hyperpolymath/boj-server-cartridges
+* #156 [#92 Class D] abbreviation / acronym-boundary drift across DB + cloud cartridges: hyperpolymath/iseriser and hyperpolymath/boj-server-cartridges
+* #239 [campaign] TypeScript → AffineScript estate migration (UMBRELLA): hyperpolymath/affinescript (campaign tracker beside the stdlib gaps and docs/migrations/js-to-affinescript doctrine) with per-repo port issues; the do ...
+* #281 [campaign #239] Estate seam audit: stale .claude/CLAUDE.md language tables + carve-out can ...: hyperpolymath/panll (carve-out idea: hyperpolymath/hypatia)
+* #309 [campaign] Python residual cleanup — ~45 estate-authored .py files remain (banned): Per-repo issues in the holding repos; carve-out question to the owner only if a host-required extension must survive.
+* #323 [standing] Estate CodeQL cron drift detection + 6-week budget review: hyperpolymath/hypatia (a cicd rule flagging a root codeql*.yml whose schedule is not '0 6 1 * *'), or closed with #288 if D256 supersedes it
+* #324 [campaign] Long-tail non-canonical CodeQL cron sweep (~86 files / 30 repos): the affected estate repositories (one PR each, via the pin/template applier rather than a hand sweep), or closed with #288 if D256 supersedes it
+* #343 audit: dotfile drift across estate (2026-06-02 sample) — .editorconfig / .gitignore / .git ...: estate fan-out (hyperpolymath/gitbot-fleet), or hyperpolymath/scaffoldia retrofit once implemented
+* #348 automation: hypatia ruleset + gitbots should be able to fan-out doc + 6a2 + contractile re ...: hyperpolymath/hypatia (rules) and hyperpolymath/gitbot-fleet (recipe)
+* #462 Implement the DYADT production verifier (hyperpolymath/did-you-actually-do-that): hyperpolymath/did-you-actually-do-that
+* #633 [umbrella] Estate control plane — close the automation loop (the last link was never conne ...: no single home exists; children: hyperpolymath/.git-private-farm (actuator, mirroring), hyperpolymath/chora-registry (census), hyperpolymath/hypatia ( ...
+* #634 [umbrella] Template family rationalisation — variant packs, not variant repos (measured: 6 ...: hyperpolymath/scaffoldia (composer, variant packs, base forms); the template-flag change on rsr-julia-library-template-repo is an org/repo setting. _(mentioned by commits since 11-17: f9511680; re-check first)_
+* #635 [umbrella] Surface the buried projects — DYADT is the worked example, the detector is the  ...: hyperpolymath/hypatia (detector), hyperpolymath/chora-registry (phantom check), DYADT repo once minted
+* #653 40 referenced-but-absent files across 19 repos — triaged (estate sweep): estate fan-out (hyperpolymath/gitbot-fleet), one PR per repo
+* #659 Language policy is duplicated into ~372 per-repo CLAUDE.md files across 131 repos — fixing ...: hyperpolymath/rsr-template-repo (.machine_readable/arrival-pack/arrival-pack.ncl), then per-repo regeneration across the estate
+* #669 Orphaned/phantom action pins still live post-remediation: dtolnay ×35 repos (two orphaned  ...: the affected estate repositories (per-repo lock-only PRs per D326), driven from gitbot-fleet or the applier, not from standards
+* #675 Estate sweep: Fork A 'postulate' damage confined to proven — but the Idris2/Agda keyword m ...: hyperpolymath/civic-connect, hyperpolymath/ideas-to-alphas, hyperpolymath/hypatia
+* #677 Estate: 13 repos have a DAMAGED GIT OBJECT DATABASE (not the corrupt-index problem) — 1 wi ...: owner's workstation (no repo home); a local health-sweep script would need a home such as hyperpolymath/reposystem
+* #678 Estate: 132 repos track files their own .gitignore hides; template-sync sweep (92 repos) l ...: the affected estate repositories (per-repo, case by case), with the installer half in hyperpolymath/rsr-template-repo (#702)
+* #681 adaptive/must: 342 of 415 repos cannot merge a clean PR without --admin (unsatisfiable req ...: GitHub repository and org rulesets for hyperpolymath/* and metadatastician/* (applied by scripts/apply-branch-gates.sh with an admin App credential)
+* #702 install-tools.sh regenerated estate-wide WITHOUT the #678 cure — fake exit-0 gate re-propa ...: hyperpolymath/rsr-template-repo (template source), then estate copies via the template realign path
+* #703 Duplicate checkout trees double-count every estate census — repos/ vs hyper-repos/ overlap ...: owner's workstation (no repo home); identity keying via hyperpolymath/chora-registry
+* #705 proven: postulate cure is NOT on origin/main — 42 .idr files/360 sites still unparseable t ...: hyperpolymath/proven (work already landed there)
+* #707 Phantom upload-artifact pin ea165f8d65b6db9a… (commit never existed, 422) live in 11 repos ...: the affected estate repositories (asdf-tool-plugins, BowtieRisk.jl, Causals.jl, developer-ecosystem, Exnovation.jl, HackenbushGames.jl, maa-framework, ... _(mentioned by commits since 11-17: 076c7239; re-check first)_
+* #727 gh actions-lock fix mode prepends its banner above the SPDX header — blocks the central lo ...: estate repos carrying a pre-fix workflow-linter.yml or a governance pin older than 13cb62ac (via the applier), and upstream github/gh-actions-lock for ...
+* #751 Agent handover surface is lossy: `.claude/checkpoints/` prunes files and `developer/` is n ...: owner's workstation (no repo home)
+* #759 [decision] 72 of 111 rhodibot workflows still run the MUTATING variant on a weekly cron —  ...: hyperpolymath/gitbot-fleet (rhodibot source) and the ~72 consumer repositories
+* #792 Pin-consumption census TSV has TWO extractor defects — 145 of 1,434 rows carry a non-SHA i ...: the owner's local developer workspace (not a repository); recommend a human close as moot, superseded by apply-workflow-pins-remote.sh
+* #803 lockfile drift: 29 repo(s) as of 2026-12-22: the listed estate repositories (lock-only regeneration PRs per D326); the tracker issue itself stays as the bot's output
+* #916 setup-deno pins are inconsistent and some look fabricated: one SHA labelled four different ...: the estate repositories carrying setup-deno pins (per-repo PRs, or a pin-comment rule in hyperpolymath/hypatia once the standards check exists)
+* #924 rsr-template-repo has 62 unpinned workflow refs, including two @main and one feature branc ...: hyperpolymath/rsr-template-repo
+* #968 actions.lock step-level desync: 39 repos with silently dead CI (startup_failure): The 39 affected repositories, through the gitbot-fleet lock-sync automation or the cicd-squabbler 'squabble bump' fixer (DEPENDABOT-POLICY §3); one ca ...
+* #969 actions.lock omits job-level reusable refs in 159 repos (no runtime impact; tracks upstrea ...: Upstream gh actions-lock extension repository (issue #129); the regeneration sweep belongs to the gitbot-fleet lock-sync bot
+* #987 Phantom blob-pin: 18 refs across 7 repos pin standards reusable workflows at non-commit SH ...: The 7 caller repositories and hyperpolymath/rsr-julia-library-template-repo; an outside-in pin sweep in gitbot-fleet (or the weekly settings-drift swe ...
+* #994 Cross-cutting governance reds surfaced by the actions.lock cure — 9 classes across 17 PRs  ...: estate fan-out (hyperpolymath/gitbot-fleet) with #1070's per-repo children; the check-name decision stays in standards
+* #1004 Estate census: 124 of 456 repos carry retired or unsatisfiable ruleset rules (report only): live estate ruleset state (owner/admin token, via standards' appliers run against each repository)
+* #1010 ci: retire the dead A2ML validation gate (13 repos — the renamed-action population): The 13 caller repositories listed in the scope-correction comment, by per-repo PRs (gitbot-fleet campaign)
+* #1031 CodeQL default setup and a committed advanced workflow cannot coexist — 3 metadatastician  ...: metadatastician/first-post, metadatastician/harvard-dehallucinator, metadatastician/metadatastician-governance (workflow parity, then the code-scannin ...
+* #1035 27 Scorecard callers omit actions:read and will startup_failure on their next standards pi ...: The 27 Scorecard caller repositories (gitbot-fleet campaign); hyperpolymath/modshells for the separate diagnosis
+* #1055 Orphan refs: automated agents leave unrelated-history branches that no gate can see (8 are ...: hyperpolymath/hypatia (AC1) and hyperpolymath/gitbot-fleet (AC3); AC2 stays as a canon policy item
+* #1056 slavia #100 closure: class determinations for #994, startup-death mechanics + Dependabot r ...: #994 and #968 (same repo), then close
+* #1069 cargo-audit producer opens vulnerability trackers but never closes them (umbrella for 9 li ...: The 9 listed repositories (betlang, conflow, eclexia, filesoup, hybrid-automation-router, neurophone, project-wharf, proof-of-work, zerostep); the pro ...
+* #1070 Umbrella: 14 per-repo triages of pre-existing red checks surfaced by the actions.lock cure: campaign record in the campaign home (estate fan-out)
+* #1071 Umbrella: machine-readable currency deferred follow-ups — one estate-common list for 4 rep ...: the four child issues (hyperpolymath/developer-ecosystem#117, hyperpolymath/ephapax#289, metadatastician/burble#116, metadatastician/gossamer#77)
+* #1086 Launcher census: 20 launchers still put their PID file under ${XDG_RUNTIME_DIR:-${TMPDIR:- ...: The 19 launcher repositories (launch-scaffolder realign for the 14 minted; one-line PRs for the 6 hand-written); hyperpolymath/launch-scaffolder for t ...
+* #1093 codeql-action: ~53 repos startup-dead from 4.38.2 bumps without the lock record; 4.38.1 wa ...: Estate repositories with codeql.yml (census and repair through the gitbot-fleet lock-sync bot); hyperpolymath/cicd-squabbler for the sender-side guard
+* #1109 Estate: needs me: hyperpolymath/cicd-squabbler (or the campaign home chosen by the owner)
+* #1261 Estate rollout: CI foundations from rpa-elysium #145 (432-repository audit): estate fan-out (hyperpolymath/gitbot-fleet), merged with #633 child 3
+* #1384 Implement evidence-backed, non-disruptive estate hardening (SELinux, firewall, ASVS, capab ...: An estate hardening tracker outside standards (hosts and .git-private-farm, rsr-robustifier, hypatia, cicd-squabbler, http-capability-gateway)
+* #1641 [campaign] Forge-surface unification: title grammar, derived labels, perimeters, autolinks ...: Umbrella over #1642-#1649.
+* #1788 Switch the 48 downstream copies of check-ijson-jcs.sh to `ijson-jcs gate`: 48 downstream copies of the JSON gate. _(mentioned by commits since 11-17: c46166e8; re-check first)_
+* #1844 🧭📖 [campaign] Review choreography / validated agreements (UMBRELLA): Campaign umbrella across repositories.
+
+== In hand elsewhere
+
+#888, #894, #896, #904, #906, #907, #913, #922, #934, #967, #976, #993, #999, #1018, #1033, #1068, #1089, #1140, #1141, #1451, #1631, #1754, #1755, #1756, #1757, #1758, #1759
+
+== Action lines for READY issues
+
+Written from the verdict text and issue summaries. File paths, changes and checks were not verified or run; "not checked" means unknown.
+
+* #408: files: scripts/apply-branch-gates.sh, scripts/apply-protection-floor.sh. Change: dry-run and list the blast radius; --apply is owner-only. Check: dry-run output attached to the issue.
+* #889: files: no file (repository settings). Change: draft the 5 public descriptions from READMEs; writing them is owner-approved. Check: gh api repos/OWNER/REPO --jq .description is not empty.
+* #918: files: files not checked. Change: census mirror callers by pinned SHA and record the spread. Check: census lists one SHA per caller.
+* #1644: files: .github/labels.json (generated elsewhere). Change: fix at the generator, not by hand; not actionable in this repo alone. Check: not checked.
+* #1645: files: config/autolinks/base.json, .machine_readable/autolinks.a2ml. Change: after #1882, rule RUSTSEC-/PROV- scope; re-point the external sweep before deleting the a2ml. Check: not checked.
+* #958: files: scripts/check-debt-ratchet.sh, scripts/check-exemption-ratchet.sh, scripts/tests/. Change: add tests: trailer only in the PR body passes; no trailer anywhere exits 1. Check: new tests run and pass.
+* #972: files: .githooks/pre-commit. Change: see #1859 first; add the missing-path error and non-ASCII regression test if it lacks them. Check: test fails on the pre-fix hook, passes after.
+* #975: files: .hypatia-baseline.json, scripts/check-baseline-expiry.sh. Change: after #1869/#1877, fail on a closed tracking_issue and stagger expiry. Check: fixture with a closed issue exits non-zero.
+* #957: files: .hypatia-baseline.json; other files not checked. Change: implement D133, then remove the CSA acks. Check: bash scripts/check-baseline-expiry.sh, Validate Hypatia Baseline.
+* #943: files: hypatia repository (WH013). Change: fix the false positive upstream, or re-ack with a live tracker. Check: Validate Hypatia Baseline.
+* #941: files: hypatia repository; ADR-009. Change: stages B and C, or renew the 11 acks. Check: Validate Hypatia Baseline.
+* #1610: files: tests/test_apply_workflow_pins_remote.sh. Change: run mutants in parallel with ordered output; keep MUT_RAN. Check: same pass set, under 5 minutes.
+* #1014: files: .github/workflows/governance-reusable.yml. Change: add the AC4 comment at the scanner pin and the AC5 job-summary line. Check: summary line appears in a run.
+* #1036: files: scripts/check-actions-lock-gate.sh and the reconciler in tools/scorecard-lock-reconcile/. Change: make reconciler arm D and the closure policy state one rule. Check: cargo test in tools/scorecard-lock-reconcile.
+* #895: files: .machine_readable/template-capability-gates.toml, scripts/check-rsr-profile.sh. Change: express partial modules; canon change, needs version bump. Check: bash scripts/check-canon-lockstep.sh.
+* #795: files: files not checked. Change: fix the two stale pointers named in the issue. Check: grep shows no old pointer.
+* #1229: files: 0-canon/TEMPLATE-APPLICABILITY-POLICY.adoc, canon.lock. Change: add deed and www/ alternatives to the baseline prose; template adopts first, with #1631. Check: bash scripts/check-canon-lockstep.sh.
+* #646: files: rsr-template-repo .machine_readable/arrival-pack/arrival-pack.ncl. Change: replace the blanket AGPL deny; owner approves wording. Check: regenerated CLAUDE.md has no blanket AGPL deny.
+* #645: files: owner-run. Change: licence residue clean; no agent edit. Check: owner only.
+* #1032: files: config/rulesets/gates-only.json, config/rulesets/base.json. Change: bypass list to RepositoryRole 5 only, per D128. Check: jq '.bypass_actors' on both files.
+* #1059: files: docs/decisions/ (new ADR). Change: record ruling D129. Check: file exists and names D129.
+* #1101: files: files not checked. Change: write criterion 1 text on carve-outs and signatures. Check: not checked.
+* #1266: files: docs/ (page not checked). Change: record the startup_failure discriminator table and actor comparison. Check: not checked.
+* #1341: files: 3-practice/DATA-FORMAT-ROUTING.adoc; consumer repos. Change: after #1882, apply routing wording in consumers named in the issue. Check: deed_lint.js passes; instruction drift check.
+* #409: files: 3-practice/ (new statement), config/rulesets/gates.json. Change: state gates.json is the tier source of truth. Check: bash scripts/check-gate-tiers.sh.
+* #410: files: schema location not checked. Change: add artefact schema profile and one example. Check: example validates against the schema.
+* #411: files: .github/DISCUSSION_TEMPLATE/. Change: add ideas and q-and-a forms. Check: files parse with yq.
+* #401: files: docs/wikis/. Change: add track prose, glossary and one worked example each; mark A2ML retired. Check: links resolve.
+* #463: files: 3-practice language guides (path not checked). Change: write Zig, BEAM and proof testing guides. Check: bash scripts/check-language-guide.sh.
+* #704: files: files naming npm:affinescript@. Change: delete the five standards copies and the scaffoldia copy. Check: git grep 'npm:affinescript' is empty.
+* #460: files: umbrella. Change: no direct change; finish its children (#463 first). Check: children closed.
+* #479: files: umbrella. Change: no direct change; finish #493 #495 #497. Check: children closed.
+* #495: files: rsr grade snapshots (paths not checked). Change: owner decides placement, then move data out of spec dirs. Check: not checked.
+* #692: files: .github/workflows/ (new reusable). Change: Creusot+Why3 and Verus gate with receipts and a planted failing contract. Check: planted contract fails the run.
+* #837: files: kyX; 1-formats/deed/mappings/. Change: add mapping specs for uncovered families. Check: bash scripts/a2ml-retire-check.sh.
+* #890: files: repository rulesets (owner writes). Change: meet the five acceptance criteria. Check: gh api repos/OWNER/REPO/rulesets shows active.
+* #950: files: mirror workflows (.github/workflows/mirror-reusable.yml). Change: add a destination probe that refuses with a named reason; fix the header claim. Check: missing destination gives the named error.
+* #1006: files: org ruleset (owner write). Change: remove or fill the empty workflows rule; add applied-parameters check. Check: gh api shows non-empty or absent rule.
+* #1007: files: .github/workflows/governance-reusable.yml. Change: add advisory 10 MB blob and extension gate. Check: fixture with a large blob is reported.
+* #1008: files: scratch repo and config/rulesets/. Change: run the D171 paired control. Check: result recorded on the issue.
+* #1082: files: ruleset 23787415, SonarCloud setup. Change: diagnose, prove a check-run, then re-add the context. Check: check-run appears on a PR.
+* #1085: files: 2-protocols/k9-coordination/. Change: grammar v1.3, compiler, enforcement, fixtures with a mutant. Check: validator tests, mutant fails.
+* #1091: files: three commit-producing workflows (not checked). Change: switch to createCommitOnBranch. Check: commit verification.reason is valid.
+* #1107: files: provisioning templates, PROVISIONING-STANDARD (paths not checked). Change: add items 1-3. Check: not checked.
+* #1108: files: several; see the issue sections. Change: take one section at a time. Check: not checked.
+* #1147: files: .github/workflows/mirror-reusable.yml. Change: remove webfactory/ssh-agent and dtolnay/rust-toolchain, or record D39. Check: bash scripts/check-allowed-actions.sh.
+* #1262: files: scripts/check-rsr-profile.sh. Change: #1630 is on main per b2425b32; rule decision 3, rerun on rpa-elysium. Check: checker passes there.
+* #1340: files: .github/workflows/code-coverage.yml, .github/workflows/rust-ci-reusable.yml. Change: add upload_coverage input and fold the two paths; old-owner strings are deliberate aliases. Check: one coverage job uploads Cobertura.
+* #1379: files: 3-practice/ and session-management guidance. Change: owner ratifies PRR-1 first, then add links. Check: not checked.
+* #1385: files: scripts/check-allowed-actions.sh, tools/ (new Rust crate). Change: replace inline Python with a Rust CLI, same exit contract; plan Creusot and Verus. Check: old-versus-new corpus gives identical results.
+* #1399: files: docs/ULTRAPLAN-DEED-K9-CONTRACTILES-2026-10-19.adoc. Change: take one open P-step at a time. Check: the step's own check.

@@ -5,7 +5,7 @@ Keeps the DEED gate and the DEED grammar from drifting apart.
 `1-formats/deed/spec/abnf/deed.abnf` is normative (D308).
 `1-formats/deed/tools/deed_lint.js` is the gate that CI runs.
 
-`differential.js` compiles `deed.abnf` with the `(egress …)`, `(anchor …)` and
+`differential.js` compiles `deed.abnf` with the `(egress …)`, `(ci-gate …)`, `(anchor …)` and
 `(contractiles …)` clause profiles and the edict form (`clauses/egress.abnf`,
 `clauses/anchor.abnf`, `clauses/contractiles.abnf`, `clauses/edict.abnf`) and the shared
 rules of `clauses/common.abnf`, using
@@ -30,19 +30,31 @@ the gate the same inputs:
   no clause uses the date and affirmation rules yet;
 * every committed deed and valid fixture, mutated by a seeded generator at the
   grammar's boundaries (separators, line-ends, comments, quoting, brackets,
-  `#` forms, control and non-ASCII characters).
+  `#` forms, control and non-ASCII characters);
+* deeds generated from the compiled grammar, so each is a deed by construction
+  and need not look like one anybody wrote (`--generated N`);
+* one short deed that holds every kind of value, with every ASCII character put
+  in at every place;
+* every letter of every `%s"…"` literal of `deed.abnf`, and of each legal
+  exact file name, with its case flipped: both must refuse. A new literal with
+  no such test fails the run;
+* the cases of `VALIDATOR_ONLY`, the rules only the gate enforces: the grammar
+  must accept each case and the gate must refuse it for that rule. An invalid
+  fixture that the grammar accepts must be filed there.
 
 It fails when the gate accepts what the grammar rejects. It also fails when the
-gate rejects what the grammar accepts, unless the gate's reason is one of its
-documented semantic checks: exactly one STRING `:schema-version`, a non-empty
-SPDX payload, the ADR-008 profile-C shape of a `#u8` body, and no bare
-`true`/`false`/`yes`/`no` where a boolean is meant.
+gate rejects what the grammar accepts, unless the gate's reason is a rule in
+`VALIDATOR_ONLY`. It prints how many inputs of each kind it compared, and how
+many refusals each of those rules explains.
+
+Limit: both sides are given text, not bytes. A file that is not valid UTF-8 is
+decoded before either sees it, so this harness cannot compare them on one.
 
 [source,bash]
 ----
 cd tools/deed-abnf-differential
 bun install --frozen-lockfile
-bun differential.js                                  # CI's run: 4000 variants, seed 20261104
+bun differential.js                                  # CI's run: 4000 variants, 2000 generated deeds, seed 20261104
 bun differential.js --seed 7 --cases 6000 --edits 5  # explore further
 ----
 

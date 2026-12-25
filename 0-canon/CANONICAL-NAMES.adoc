@@ -56,7 +56,7 @@ DEPRECATED NAMES — DO NOT REINTRODUCE (estate mandate 2026-06-30):
 | "AI to Machine Language", "AI-to-Machine Language", "A2 Markup Language"
 | The estate's attested markup language. The letters *read* as "A-to-M-L",
   which is exactly why models mis-expand it — override that reflex; the
-  expansion is *Attested Markup Language*.
+  expansion is *Attested Markup Language*. NOW DEPRECATED ESTATE WIDE
 
 | **BoJ**
 | Bundle of Joy
@@ -104,7 +104,7 @@ DEPRECATED NAMES — DO NOT REINTRODUCE (estate mandate 2026-06-30):
 == Deprecated names — do not reintroduce (MANDATE, 2026-06-30)
 
 // Enforced-by: scripts/check-canonical-names.sh
-// The guard checks reintroduction of 6a2 and agent_instructions only.
+// The guard checks reintroduction of 6a2, agent_instructions and weft.
 
 Distinct from the mis-expansion register above: these are estate names that
 have been *renamed*. The old form is **deprecated** and must not be
