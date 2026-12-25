@@ -401,8 +401,8 @@ says nothing about whether an approved release is safe.
 
 No workflow calls it yet and it posts no status: that needs a verifier
 credential separate from the applier's, a ruleset requiring its check from that
-app only, and owner review required on the approved list. All are owner
-settings.
+app only; both are owner settings. `.github/CODEOWNERS` names the owner for
+the approved list.
 
 == Related
 
