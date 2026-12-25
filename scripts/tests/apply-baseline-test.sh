@@ -611,6 +611,58 @@ printf '[]\n[]\n' > "$WORK/two-baselines.json"
 assert_class_gate "a second baseline document is invalid input" \
   "$WORK/plain-medium.json" "$WORK/two-baselines.json" info 2
 
+# ── Scope: frozen history is reported, never graded (ruling 2026-12-25) ──
+# Real shapes from standards' own archive, plus the near misses that must
+# stay graded: a sibling directory, a nested directory of the same name, the
+# repository root, and a finding with no file.
+cat > "$WORK/scope.json" <<'EOF'
+[{"severity":"medium","rule_module":"content_patterns","type":"npx_in_workflow","file":"9-archive/rsr/Justfile"},
+ {"severity":"high","rule_module":"content_patterns","type":"eval_in_shell","file":"./9-archive/rsr/demo.sh"},
+ {"severity":"medium","rule_module":"content_patterns","type":"npx_in_workflow","file":"9-archive-new/Justfile"},
+ {"severity":"medium","rule_module":"content_patterns","type":"npx_in_workflow","file":"src/9-archive/Justfile"},
+ {"severity":"high","rule_module":"honest_completion","type":"no_tests","file":"."},
+ {"severity":"high","rule_module":"honest_completion","type":"no_file"}]
+EOF
+cat > "$WORK/scope-only.json" <<'EOF'
+[{"severity":"critical","rule_module":"content_patterns","type":"eval_in_shell","file":"9-archive/rsr/demo.sh"}]
+EOF
+cat > "$WORK/scope-baseline.json" <<'EOF'
+[{"severity":"critical","rule_module":"content_patterns","type":"eval_in_shell","file":"9-archive/rsr/demo.sh"}]
+EOF
+scope_counts() {
+  local label="$1" excludes="$2" findings="$3" baseline="$4" expected="$5" got
+  got=$(BASELINE_SCOPE_EXCLUDES="$excludes" bash "$APPLY" "$findings" "$baseline" advisory 2>/dev/null \
+    | jq -r '"\(.findings_suppressed | length),\(.findings_kept | length),\(.findings_out_of_scope | length)"')
+  if [ "$got" = "$expected" ]; then echo "PASS: $label  (suppressed,kept,out_of_scope=$got)"; pass=$((pass + 1))
+  else echo "FAIL: $label  expected=$expected got=$got"; fail=$((fail + 1)); fi
+}
+scope_gate() {
+  local label="$1" excludes="$2" findings="$3" expected_exit="$4" rc
+  set +e
+  BASELINE_SCOPE_EXCLUDES="$excludes" BLOCKING_THRESHOLD=info \
+    bash "$APPLY" "$findings" "$WORK/empty.json" blocking > "$WORK/scope.out" 2> "$WORK/scope.err"
+  rc=$?
+  set -e
+  if [ "$rc" -eq "$expected_exit" ]; then echo "PASS: $label  (exit=$rc)"; pass=$((pass + 1))
+  else echo "FAIL: $label  expected exit=$expected_exit got=$rc"; fail=$((fail + 1)); fi
+}
+scope_counts "no scope list grades everything" "" "$WORK/scope.json" "$WORK/empty.json" "0,6,0"
+scope_counts "a scope prefix sets aside only files under it" "9-archive/" "$WORK/scope.json" "$WORK/empty.json" "0,4,2"
+scope_counts "a second prefix changes nothing it does not cover" "9-archive/,docs/old/" "$WORK/scope.json" "$WORK/empty.json" "0,4,2"
+scope_counts "an out-of-scope finding is never matched against the baseline" "9-archive/" "$WORK/scope-only.json" "$WORK/scope-baseline.json" "0,0,1"
+scope_counts "the same entry still matches when no scope is declared" "" "$WORK/scope-only.json" "$WORK/scope-baseline.json" "1,0,0"
+scope_gate "an out-of-scope critical does not fail the gate" "9-archive/" "$WORK/scope-only.json" 0
+scope_gate "the same critical fails the gate with no scope" "" "$WORK/scope-only.json" 1
+scope_gate "in-scope findings still fail the gate beside out-of-scope ones" "9-archive/" "$WORK/scope.json" 1
+if grep -q '9-archive/rsr' "$WORK/scope.err"; then
+  echo "FAIL: an out-of-scope finding was annotated as a gate failure"; fail=$((fail + 1))
+else echo "PASS: no out-of-scope finding is annotated as a gate failure"; pass=$((pass + 1)); fi
+# A list that could set the whole tree aside, or that is not what it seems,
+# is invalid input and never "nothing excluded" or "everything excluded".
+for bad in "9-archive" "." "./" "/" "../" "*/" "9-archive/**" "9-archive/," ",9-archive/" ".github/" "a/../b/" "a//b/" " 9-archive/"; do
+  scope_gate "scope list '$bad' is invalid input" "$bad" "$WORK/scope-only.json" 2
+done
+
 assert_invalid_option "invalid mode" bypass high
 assert_invalid_option "invalid threshold" blocking nonsense
 
