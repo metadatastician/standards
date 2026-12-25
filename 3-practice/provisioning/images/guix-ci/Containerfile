@@ -76,7 +76,8 @@ ENV GUIX_PROFILE=/var/guix/profiles/per-user/root/current-guix \
     LC_ALL=C.UTF-8 \
     PATH=/var/guix/profiles/per-user/root/current-guix/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 # Only the two official substitute servers are authorised.
-RUN guix archive --authorize < /usr/local/share/guix-ci/substitute-keys/ci.guix.gnu.org.pub \
+RUN getent services https && getent protocols tcp \
+ && guix archive --authorize < /usr/local/share/guix-ci/substitute-keys/ci.guix.gnu.org.pub \
  && guix archive --authorize < /usr/local/share/guix-ci/substitute-keys/bordeaux.guix.gnu.org.pub \
  && guix --version
 CMD ["bash"]

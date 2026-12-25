@@ -90,7 +90,7 @@ This policy governs cryptography only. The JavaScript runtime stays as
 
 | Forbidden for new security uses
 | *RSA* (any role), *MD5*, *SHA-1*, *SHA-2-256*
-| An existing use of one of these is a register row or a departure. SHA-256 digests mandated by standards specifications written before these rulings (for example `:inputs-sha256` in `PROOF-POLICY.adoc` and `policy_hash_sha256` in the AXEL policy) sit on the temporary row `existing-spec-sha256-digests`.
+| An existing use of one of these is a register row or a departure. SHA-256 digests mandated by standards specifications written before these rulings (for example `:inputs-sha256` in `PROOF-POLICY.adoc`; the full list is link:../docs/CRYPTO-SHA256-INVENTORY.adoc[the SHA-256 inventory]) sit on the temporary row `existing-spec-sha256-digests`.
 |===
 
 [[classes]]

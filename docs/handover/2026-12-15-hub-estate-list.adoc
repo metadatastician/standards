@@ -16,7 +16,8 @@ raised, no ruling yet; *open* = known gap, nobody assigned.
 Agent sessions open PRs as `hyperpolymath`, and GitHub does not count an author's own
 approval. Any repo whose ruleset requires an approving review therefore stalls every
 agent PR until a second account approves. Found on standards #1820: ruleset 29063488
-("Standards main review and secret scanning", no bypass actors) needs 1 approval, with
+("Standards main review and secret scanning", no bypass actors when observed; an admin bypass
+was added later, see Rulesets and settings) needs 1 approval, with
 require_last_push_approval, dismiss_stale_reviews_on_push, thread resolution and
 require_extra_approval_for_unattributed_changes (commits authored `+Claude <noreply@anthropic.com>+`
 may count as unattributed, so possibly 2 approvals).
@@ -71,6 +72,11 @@ e1027b3a-88f2-85db-b891-1a4fb3a79657).
 (rsr-template-repo).
 (standards thread: on 2026-12-15 `git ls-remote --heads` against hyperpolymath/rsr-template-repo listed neither branch, so they appear to be deleted already.)
 * Codex account out of credits: security reviews are not running.
+* standards ruleset 29063488: admin bypass added 2026-12-23, owner-confirmed intentional
+2026-12-25; the board.sh census (#1880) reports `+admin_bypass = yes+`, which is expected, not drift.
+(standards thread: recorded from the hub's relay of the owner's ruling. The ruleset, read
+2026-12-25, has bypass actor `+RepositoryRole 5+`, mode `+always+`, over its pull-request rule and
+the three required secret scans. #1880 was still open when this was written.)
 
 == Template and minted-repo drift — open
 

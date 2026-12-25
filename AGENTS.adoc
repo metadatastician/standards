@@ -22,7 +22,7 @@ A2ML is retired (D99, D269c, D312, D313). Never create, restore or extend a
 `+.a2ml+` file. Repo metadata goes in `+<repo>_chora.deed+` clauses (grammar
 `+1-formats/deed/spec/abnf/deed.abnf+`), contracts in `+*.k9.ncl+`, and agent
 coordination in `+coordination.k9+` (grammar
-`+2-protocols/k9-coordination/spec/abnf/coordination-k9-grammar_v1.2.abnf+`).
+`+2-protocols/k9-coordination/spec/abnf/coordination-k9.abnf+`).
 `+1-formats/deed/mappings/+` says where former A2ML content goes.
 
 == Fork governance (read before opening a pull request)
