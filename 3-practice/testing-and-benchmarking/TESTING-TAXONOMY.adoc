@@ -472,6 +472,31 @@ Cross-platform builds, container compatibility, architecture independence.
 TypeLL specialises these for database queries. typed-wasm extends to L11-L12.
 Kategoria L10 is the current hard wall (QTT cannot express cubical univalence).
 
+[NOTE]
+.L10 and L3 may be closer than this list suggests (noted 2026-12-25)
+====
+Aberlé, https://arxiv.org/abs/2612.38271v1[_Coherence from Cayley_]
+(23 December 2026), defines infinitely coherent structures in homotopy type
+theory by adding one axiom: Lord's Parametricity Axiom, a principle of the L3
+kind. It says that a function from all small types to one small type is
+constant. So an L3 idea is used to reach an L10 result, and the levels above
+may not be a strict ladder.
+
+This does not remove the L10 wall. The paper assumes univalence as an axiom; it
+does not obtain it in QTT. Three limits apply:
+
+* The axiom contradicts excluded middle, even in its weak form, so it cannot be
+  combined with classical logic about the same universe of types.
+* In Agda the axiom has to be postulated, which `--safe` rejects. Using it here
+  would need its own reviewed proof profile (link:../PROOF-POLICY.adoc[Proof
+  Policy], section 2.1) and an entry as a necessary axiom.
+* The paper is a preprint and has not been peer reviewed. Its Agda proof has
+  not been re-run here.
+
+No level, check or requirement changes because of this note. Look at it again
+once the paper has been reviewed.
+====
+
 == Part IV: Benchmark Taxonomy
 
 === Benchmark Categories
