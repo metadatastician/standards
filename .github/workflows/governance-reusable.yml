@@ -33,6 +33,20 @@ on:
         type: boolean
         required: false
         default: false
+      scope-excludes:
+        description: >-
+          Comma-separated directory prefixes, each ending in "/", whose
+          Hypatia findings the baseline job reports but never grades: frozen
+          history that cannot be edited without falsifying the record. Default
+          9-archive/, the same default as hypatia-scan-reusable.yml's input of
+          this name and the tree the CodeQL config already ignores. An
+          acknowledgement of such a finding could only ever be renewed, so it
+          needs none. Set to an empty string to grade everything. A caller
+          whose own scripts/apply-baseline.sh predates this input grades
+          everything too.
+        type: string
+        required: false
+        default: "9-archive/"
       conformance-mode:
         description: >-
           How the DEED and K9 conformance lanes (the jobs deed-conformance and
@@ -975,6 +989,9 @@ jobs:
           # acknowledged by .hypatia-baseline.json (not just >= high). Set to
           # 'high' to only block on high/critical.
           BLOCKING_THRESHOLD: info
+          # Read by apply-baseline.sh: findings under these prefixes are
+          # reported, never graded (see the scope-excludes input).
+          BASELINE_SCOPE_EXCLUDES: ${{ inputs.scope-excludes }}
         run: |
           echo "Scanning repository: ${{ github.repository }} (checking baseline)"
           # Move the baseline filter OUT of the scanned tree, then delete the

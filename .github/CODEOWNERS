@@ -19,3 +19,8 @@ STANDING-RULES.adoc @hyperpolymath
 # This file itself, so no PR can remove the lines above without the owner's
 # review (owner ruling of 2026-12-07, from the Codex finding on #1747).
 /.github/CODEOWNERS @hyperpolymath
+
+# Approved action releases: scripts/verify-pin-diff.sh trusts each entry
+# completely, so adding one needs the owner's review (owner ruling of
+# 2026-12-25, metadatastician-governance#91).
+/config/settings/approved-releases.yml @hyperpolymath
