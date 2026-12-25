@@ -2,8 +2,10 @@
 # Build and publish the estate Guix CI image (3-practice/provisioning/images/guix-ci)
 # to ghcr.io/metadatastician/guix-ci, with a build-provenance attestation.
 #
-# Publishing is a deliberate act: workflow_dispatch only. The job prints the
-# image digest; recording it is a separate reviewed change to the canon deed
+# Publishes when the image sources change on main, so a merged fix cannot sit
+# unpublished; workflow_dispatch stays for rebuilds. Publishing changes nothing
+# that runs: consumers use a pinned digest. The job prints the new digest;
+# recording it is a separate reviewed change to the canon deed
 # (:guix-ci-image-digest) and to the `container:` literal in each consuming
 # workflow, which scripts/check-guix-ci-image-pin.sh keeps in agreement.
 # The attestation is audit evidence. A `container:` job pulls its image before
@@ -11,6 +13,10 @@
 name: Guix CI image
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "3-practice/provisioning/images/guix-ci/**"
   workflow_dispatch:
 
 permissions:
@@ -26,6 +32,8 @@ env:
 jobs:
   build:
     name: Build, smoke-test, publish, attest
+    # Only main publishes; a dispatch from any other branch is skipped.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # Least privilege: write access exists on this job only.

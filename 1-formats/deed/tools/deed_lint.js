@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // The DEED conformance validator, plain JavaScript (bun, zero dependencies).
 // It began as a port of deed_lint.py, which was deleted on 2026-11-13.
-const DOC = String.raw`deed-lint — conformance validator for the DEED grammar (deed.abnf v2.0.0).
+const DOC = String.raw`deed-lint — conformance validator for the DEED grammar (deed.abnf v2.0.1).
 
 Stdlib-only. Implements the normative grammar faithfully:
   * header = 1* spdx-line                 (";;" SP "SPDX-" …)
@@ -32,6 +32,15 @@ Usage: deed_lint.js FILE...     exit 0 iff all files conform
        deed_lint.js --self-test
        deed_lint.js --egress FILE...           (egress …) clause profile (ADR-009)
        deed_lint.js --egress-fixtures DIR      DIR/valid pass the profile, DIR/invalid fail it
+       deed_lint.js --ci-gate FILE...          (ci-gate …) clause profile of a <repo>_chora.deed (owner ruling 2026-12-01);
+                                              an absent clause is an error in this mode
+       deed_lint.js --ci-gate-fixtures DIR     DIR/valid pass the profile, DIR/invalid fail it (both required)
+       deed_lint.js --ci-gate-profile DEED OWNER/REPO
+                                              print the suite profile JSON (schema_version 2, RFC 8785, one "\n")
+                                              derived from the deed's (ci-gate …) clause
+       deed_lint.js --ci-gate-drift DEED PROFILE.json OWNER/REPO
+                                              exit 0 only if the profile is valid, names OWNER/REPO and holds exactly
+                                              the clause's {workflow, job} set; 1 on drift or any failure, 2 on usage
        deed_lint.js --proof-scope FILE...      (proof-scope …) clause profile (PROOF-POLICY §3)
        deed_lint.js --proof-scope-fixtures DIR DIR/valid pass the profile, DIR/invalid fail it
        deed_lint.js --anchor [--template] FILE...
@@ -128,6 +137,32 @@ function pyRepr(s) {
     else out += ch;
   }
   return out + q;
+}
+
+/**
+ * A deed's text. A deed is UTF-8 (deed.abnf UTF8-2 to UTF8-4), so any other
+ * byte is refused at its line; decoding loosely would turn it into U+FFFD and
+ * accept the file. A BOM is kept, for the header rule to refuse.
+ */
+function readDeed(file) {
+  const bytes = readFileSync(file);
+  const decode = (b) => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(b);
+  try {
+    return decode(bytes);
+  } catch (e) {
+    if (!(e instanceof TypeError)) throw e;
+  }
+  // LF is never part of a longer UTF-8 sequence, so each line decodes alone.
+  for (let line = 1, at = 0; ; line++) {
+    const end = bytes.indexOf(0x0a, at);
+    try {
+      decode(bytes.subarray(at, end < 0 ? bytes.length : end));
+    } catch {
+      throw new LintError("the file is not valid UTF-8", line);
+    }
+    if (end < 0) throw new LintError("the file is not valid UTF-8", line); // unreachable: some line failed
+    at = end + 1;
+  }
 }
 
 /** A single conformance failure with a 1-based line number. */
@@ -1561,7 +1596,7 @@ function egressFixtures(d) {
       let got = true;
       let err = "";
       try {
-        checkEgress(readFileSync(f, "utf8"), f);
+        checkEgress(readDeed(f), f);
       } catch (e) {
         if (!(e instanceof LintError)) throw e;
         got = false;
@@ -1579,7 +1614,7 @@ function egressFiles(files) {
   let bad = 0;
   for (const f of files) {
     try {
-      const jobs = checkEgress(readFileSync(f, "utf8"), f);
+      const jobs = checkEgress(readDeed(f), f);
       console.log(`OK   ${f} (${jobs.length} egress job${jobs.length === 1 ? "" : "s"})`);
     } catch (e) {
       if (!(e instanceof LintError)) throw e;
@@ -1686,7 +1721,7 @@ function proofScopeFixtures(d) {
       let got = true;
       let err = "";
       try {
-        checkProofScope(readFileSync(f, "utf8"), f);
+        checkProofScope(readDeed(f), f);
       } catch (e) {
         if (!(e instanceof LintError)) throw e;
         got = false;
@@ -1708,7 +1743,7 @@ function proofScopeFiles(files) {
   let bad = 0;
   for (const f of files) {
     try {
-      const r = checkProofScope(readFileSync(f, "utf8"), f);
+      const r = checkProofScope(readDeed(f), f);
       const n = r === null ? 0 : r.corpora.length;
       console.log(`OK   ${f} (${r === null ? "no (proof-scope …) clause" : `${n} corpus path${n === 1 ? "" : "s"}`})`);
     } catch (e) {
@@ -1718,6 +1753,463 @@ function proofScopeFiles(files) {
     }
   }
   return bad ? 1 : 0;
+}
+
+// ─── (ci-gate …) clause profile ────────────────────────────────────────
+// spec/abnf/clauses/ci-gate.abnf v1.0.0 (prose: spec/CI-GATE-CLAUSE-SPEC.adoc;
+// owner ruling 2026-12-01, "Mint emits both"). The required-check list of the
+// estate CI gate lives in the suite profile profiles/ci-gate/<owner>/<repo>.json
+// (hyperpolymath/proven-cicd-and-workflows) and in this clause; this is the one
+// parser, emitter and comparator every other place calls. The profile rules
+// below reimplement the suite's profiles/ci-gate/validate.jq (schema_version 2)
+// without jq; jq sorts strings by Unicode code point, so every ordering here is
+// by code point, not by UTF-16 code unit.
+
+/** A ci-gate violation (clause, profile, or drift input). */
+export class CiGateError extends LintError {
+  constructor(msg) {
+    super(msg, null);
+    this.name = "CiGateError";
+  }
+
+  toString() {
+    return this.msg;
+  }
+}
+
+/** Status contexts a check may never be called: the gate's own and the A3 estate-gate name. */
+export const CI_GATE_FORBIDDEN_JOBS = ["CI/gate", "estate-gate"];
+export const CI_GATE_SCHEMA_VERSION = 2;
+
+const CG_REPOSITORY = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.-]+$/;
+const CG_WORKFLOW = /^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$/;
+const CG_EDGE_SPACE = /^\p{White_Space}|\p{White_Space}$/u;
+
+/** Compare two strings by Unicode code point (jq order), not by UTF-16 code unit. */
+export function codepointCompare(a, b) {
+  const x = Array.from(a);
+  const y = Array.from(b);
+  const n = Math.min(x.length, y.length);
+  for (let i = 0; i < n; i++) {
+    const d = x[i].codePointAt(0) - y[i].codePointAt(0);
+    if (d !== 0) return d < 0 ? -1 : 1;
+  }
+  return x.length === y.length ? 0 : x.length < y.length ? -1 : 1;
+}
+
+/** Order of a profile's checks: by workflow, then job, in code point order. */
+function checkCompare(a, b) {
+  return codepointCompare(a.workflow, b.workflow) || codepointCompare(a.job, b.job);
+}
+
+/** The reason a string is not "clean" (a control character), or null. */
+function cgDirty(s) {
+  for (const ch of s) {
+    const c = ch.codePointAt(0);
+    if (c < 0x20 || c === 0x7f) return "contains a control character";
+  }
+  return null;
+}
+
+/** The reason `s` is not a valid repository (OWNER/REPO), or null. */
+export function ciGateRepositoryFault(s) {
+  if (typeof s !== "string") return "is not a string";
+  const dirty = cgDirty(s);
+  if (dirty) return dirty;
+  if (!CG_REPOSITORY.test(s)) return "is not OWNER/REPO";
+  const name = s.split("/")[1];
+  if (name === "." || name === "..") return 'has the repository name "." or ".."';
+  return null;
+}
+
+/** The reason `s` is not a valid check-run display name, or null. */
+export function ciGateJobFault(s) {
+  if (typeof s !== "string") return "is not a string";
+  const dirty = cgDirty(s);
+  if (dirty) return dirty;
+  if (s.length === 0) return "is empty";
+  if (CG_EDGE_SPACE.test(s)) return "has leading or trailing white space";
+  if (CI_GATE_FORBIDDEN_JOBS.includes(s)) return "is a gate context, which no check may be called";
+  return null;
+}
+
+/** The reason `s` is not a valid workflow path, or null. */
+export function ciGateWorkflowFault(s) {
+  if (typeof s !== "string") return "is not a string";
+  const dirty = cgDirty(s);
+  if (dirty) return dirty;
+  if (!CG_WORKFLOW.test(s)) return "is not .github/workflows/<file>.yml or .yaml";
+  return null;
+}
+
+/** Is a (ci-gate …) clause anywhere in `list` (clauses nested inside clauses, recursively)? */
+function containsCiGate(list) {
+  return list.some((it) => it[0] === "clause" && (it[1] === "ci-gate" || containsCiGate(it[2])));
+}
+
+/**
+ * Check the (ci-gate …) clause of deed source text. Returns the declared checks
+ * as [{job, workflow}, …] in the deed's own order, or null when the deed has no
+ * (ci-gate …) clause; throws LintError on a grammar or profile violation.
+ */
+export function checkCiGate(text, filename = null) {
+  const [head, items] = validate(text, filename);
+  const clauses = items.filter((it) => it[0] === "clause" && it[1] === "ci-gate");
+  // The clause is honoured only at the top level, so one written anywhere
+  // deeper would silently declare nothing. Refuse it instead.
+  if (containsCiGate(items.filter((it) => it[0] === "clause" && it[1] !== "ci-gate"))) {
+    throw new CiGateError("(ci-gate …) may appear only at the top level of a repo deed, not inside another clause");
+  }
+  if (clauses.length === 0) return null;
+  if (head !== "repo-deed") throw new CiGateError(`(ci-gate …) belongs in a repo-deed, not a ${head}`);
+  if (clauses.length > 1) throw new CiGateError("a repo deed carries at most one (ci-gate …) clause");
+  const body = clauses[0][2];
+  if (containsCiGate(body)) throw new CiGateError("(ci-gate …) may not contain another (ci-gate …)");
+  if (body.length === 0) throw new CiGateError("(ci-gate …) must hold at least one (check …)");
+
+  const checks = [];
+  for (const it of body) {
+    if (it[0] !== "clause" || it[1] !== "check") {
+      throw new CiGateError(`(ci-gate …) takes (check …) only, not ${it[0] === "field" ? ":" : "("}${it[1]}`);
+    }
+    const seen = new Map();
+    for (const f of it[2]) {
+      if (f[0] !== "field") throw new CiGateError(`(check …) takes fields only, not a nested (${f[1]} …)`);
+      if (f[1] !== "job" && f[1] !== "workflow") throw new CiGateError(`(check …) has no field :${f[1]}`);
+      if (seen.has(f[1])) throw new CiGateError(`(check …) repeats :${f[1]}`);
+      if (f[2][0] !== "string") throw new CiGateError(`:${f[1]} must be a string`);
+      seen.set(f[1], f[2][1]);
+    }
+    for (const k of ["job", "workflow"]) if (!seen.has(k)) throw new CiGateError(`(check …) is missing :${k}`);
+    const job = seen.get("job");
+    const workflow = seen.get("workflow");
+    const jf = ciGateJobFault(job);
+    if (jf) throw new CiGateError(`:job ${JSON.stringify(job)} ${jf}`);
+    const wf = ciGateWorkflowFault(workflow);
+    if (wf) throw new CiGateError(`:workflow ${JSON.stringify(workflow)} ${wf}`);
+    checks.push({ job, workflow });
+  }
+  const keys = checks.map((c) => JSON.stringify([c.workflow, c.job]));
+  if (new Set(keys).size !== keys.length) throw new CiGateError("(ci-gate …) lists the same (workflow, job) pair twice");
+  return checks;
+}
+
+/** Like checkCiGate, but an absent clause is an error. */
+function requireCiGate(text, filename) {
+  const checks = checkCiGate(text, filename);
+  if (checks === null) throw new CiGateError("no (ci-gate …) clause");
+  return checks;
+}
+
+/**
+ * The profile JSON derived from a deed's clause, in RFC 8785 form followed by
+ * one "\n". For these documents JCS is sorted ASCII keys, no white space,
+ * JSON.stringify string escaping and non-ASCII emitted raw.
+ */
+export function ciGateProfile(checks, repository) {
+  const fault = ciGateRepositoryFault(repository);
+  if (fault) throw new CiGateError(`repository ${JSON.stringify(repository)} ${fault}`);
+  const sorted = [...checks].sort(checkCompare);
+  const entries = sorted.map((c) => `{"job":${JSON.stringify(c.job)},"workflow":${JSON.stringify(c.workflow)}}`);
+  return `{"checks":[${entries.join(",")}],"repository":${JSON.stringify(repository)},"schema_version":${CI_GATE_SCHEMA_VERSION}}\n`;
+}
+
+/**
+ * Strict JSON parse: exactly one document, no trailing content, and a duplicate
+ * member name anywhere is an error (JSON.parse keeps the last value). Objects
+ * come back as Map so that "__proto__" is an ordinary key.
+ */
+export function parseStrictJson(text) {
+  let i = 0;
+  const bad = (m) => {
+    throw new CiGateError(`invalid JSON: ${m} at offset ${i}`);
+  };
+  const ws = () => {
+    while (i < text.length && (text[i] === " " || text[i] === "\t" || text[i] === "\n" || text[i] === "\r")) i++;
+  };
+  const str = () => {
+    i++; // opening quote
+    let out = "";
+    for (;;) {
+      if (i >= text.length) bad("unterminated string");
+      const c = text[i];
+      if (c === '"') {
+        i++;
+        break;
+      }
+      if (c.charCodeAt(0) < 0x20) bad("raw control character in string");
+      if (c !== "\\") {
+        out += c;
+        i++;
+        continue;
+      }
+      const e = text[i + 1];
+      const simple = { '"': '"', "\\": "\\", "/": "/", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
+      if (e in simple) {
+        out += simple[e];
+        i += 2;
+      } else if (e === "u" && /^[0-9a-fA-F]{4}$/.test(text.slice(i + 2, i + 6))) {
+        out += String.fromCharCode(parseInt(text.slice(i + 2, i + 6), 16));
+        i += 6;
+      } else bad("bad escape");
+    }
+    if (!out.isWellFormed()) bad("string holds an unpaired surrogate");
+    return out;
+  };
+  const value = (depth) => {
+    if (depth > 64) bad("nested too deeply");
+    ws();
+    const c = text[i];
+    if (c === "{") {
+      i++;
+      const m = new Map();
+      ws();
+      if (text[i] === "}") {
+        i++;
+        return m;
+      }
+      for (;;) {
+        ws();
+        if (text[i] !== '"') bad("expected a member name");
+        const k = str();
+        if (m.has(k)) throw new CiGateError(`duplicate JSON member ${JSON.stringify(k)}`);
+        ws();
+        if (text[i] !== ":") bad("expected ':'");
+        i++;
+        m.set(k, value(depth + 1));
+        ws();
+        if (text[i] === ",") i++;
+        else if (text[i] === "}") {
+          i++;
+          return m;
+        } else bad("expected ',' or '}'");
+      }
+    }
+    if (c === "[") {
+      i++;
+      const a = [];
+      ws();
+      if (text[i] === "]") {
+        i++;
+        return a;
+      }
+      for (;;) {
+        a.push(value(depth + 1));
+        ws();
+        if (text[i] === ",") i++;
+        else if (text[i] === "]") {
+          i++;
+          return a;
+        } else bad("expected ',' or ']'");
+      }
+    }
+    if (c === '"') return str();
+    for (const [lit, v] of [["true", true], ["false", false], ["null", null]]) {
+      if (text.startsWith(lit, i)) {
+        i += lit.length;
+        return v;
+      }
+    }
+    const m = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i));
+    if (!m) bad("unexpected character");
+    i += m[0].length;
+    return Number(m[0]);
+  };
+  const v = value(0);
+  ws();
+  if (i < text.length) bad("content after the document");
+  return v;
+}
+
+/**
+ * Structural validation of a parsed profile, as validate.jq (schema_version 2).
+ * `expected` is the repository the gate runs for. Returns {reasons, checks}:
+ * the reasons a profile is invalid (empty when valid) and its well-formed
+ * entries, which a caller can still diff when the profile is invalid.
+ */
+export function validateCiGateProfile(doc, expected) {
+  const reasons = [];
+  const checks = [];
+  if (!(doc instanceof Map)) {
+    return { reasons: ["profile is not a JSON object"], checks };
+  }
+  const keys = [...doc.keys()].filter((k) => k !== "differential").sort();
+  if (keys.join(",") !== "checks,repository,schema_version") {
+    reasons.push(`members must be exactly checks, repository, schema_version (and optionally differential), got ${[...doc.keys()].join(", ") || "none"}`);
+  }
+  if (doc.has("differential") && typeof doc.get("differential") !== "boolean") reasons.push("differential must be a boolean");
+  if (doc.get("schema_version") !== CI_GATE_SCHEMA_VERSION) reasons.push(`schema_version must be ${CI_GATE_SCHEMA_VERSION}`);
+  const repo = doc.get("repository");
+  const rf = ciGateRepositoryFault(repo);
+  if (rf) reasons.push(`repository ${JSON.stringify(repo)} ${rf}`);
+  else if (repo !== expected) reasons.push(`repository mismatch: profile names ${JSON.stringify(repo)}, expected ${JSON.stringify(expected)}`);
+  const arr = doc.get("checks");
+  if (!Array.isArray(arr) || arr.length === 0) {
+    reasons.push("checks must be a non-empty array");
+    return { reasons, checks };
+  }
+  arr.forEach((e, n) => {
+    if (!(e instanceof Map) || [...e.keys()].sort().join(",") !== "job,workflow") {
+      reasons.push(`checks[${n}] must be an object with exactly job and workflow`);
+      return;
+    }
+    const job = e.get("job");
+    const workflow = e.get("workflow");
+    const jf = ciGateJobFault(job);
+    if (jf) reasons.push(`checks[${n}].job ${JSON.stringify(job)} ${jf}`);
+    const wf = ciGateWorkflowFault(workflow);
+    if (wf) reasons.push(`checks[${n}].workflow ${JSON.stringify(workflow)} ${wf}`);
+    if (typeof job === "string" && typeof workflow === "string") checks.push({ job, workflow });
+  });
+  if (checks.length === arr.length) {
+    const pairs = checks.map((c) => JSON.stringify([c.workflow, c.job]));
+    if (new Set(pairs).size !== pairs.length) reasons.push("checks lists the same (workflow, job) pair twice");
+    else if (checks.some((c, n) => n > 0 && checkCompare(checks[n - 1], c) > 0)) {
+      reasons.push("checks are not sorted by (workflow, job) in Unicode code point order");
+    }
+  }
+  return { reasons, checks };
+}
+
+/**
+ * Compare a deed's clause with a profile file's text. Returns {ok, lines}:
+ * `lines` is every difference and reason, for printing. Fails closed: a
+ * missing clause, an unparseable or invalid profile, a repository mismatch and
+ * any element in one set only are all not ok.
+ */
+export function ciGateDrift(deedText, deedName, profileText, repository) {
+  const lines = [];
+  let deedChecks = null;
+  try {
+    deedChecks = requireCiGate(deedText, deedName);
+  } catch (e) {
+    if (!(e instanceof LintError)) throw e;
+    lines.push(`deed: ${e instanceof CiGateError ? e.message : e.toString()}`);
+  }
+  let profile = { reasons: [], checks: [] };
+  let parsed = false;
+  try {
+    profile = validateCiGateProfile(parseStrictJson(profileText), repository);
+    parsed = true;
+  } catch (e) {
+    if (!(e instanceof CiGateError)) throw e;
+    lines.push(`profile: ${e.message}`);
+  }
+  for (const r of profile.reasons) lines.push(`profile: ${r}`);
+  if (deedChecks !== null && parsed) {
+    const key = (c) => JSON.stringify([c.workflow, c.job]);
+    const inDeed = new Map(deedChecks.map((c) => [key(c), c]));
+    const inProfile = new Map(profile.checks.map((c) => [key(c), c]));
+    const only = (a, b, label) =>
+      [...a.entries()].filter(([k]) => !b.has(k)).map(([, c]) => c).sort(checkCompare)
+        .forEach((c) => lines.push(`only in ${label}: ${c.workflow} :: ${c.job}`));
+    only(inDeed, inProfile, "deed");
+    only(inProfile, inDeed, "profile");
+  }
+  return { ok: lines.length === 0, lines };
+}
+
+/** valid/ must pass the ci-gate profile (clause present); invalid/ must fail it. Returns exit code. */
+function ciGateFixtures(d) {
+  let bad = 0;
+  for (const [sub, expect] of [["valid", true], ["invalid", false]]) {
+    let names = [];
+    try {
+      names = readdirSync(join(d, sub)).filter((n) => n.endsWith(".deed")).sort();
+    } catch {
+      // missing directory: nothing to check
+    }
+    if (names.length === 0) {
+      console.log(`FAIL ${join(d, sub)}: no .deed fixtures (both valid/ and invalid/ are required)`);
+      bad += 1;
+    }
+    for (const n of names) {
+      const f = join(d, sub, n);
+      let got = true;
+      let err = "";
+      try {
+        requireCiGate(readFileSync(f, "utf8"), f);
+      } catch (e) {
+        if (!(e instanceof LintError)) throw e;
+        got = false;
+        err = e instanceof CiGateError ? e.message : e.toString();
+      }
+      if (got !== expect) bad += 1;
+      console.log(`${got === expect ? "PASS " : "FAIL "}${f}` + (got === expect ? "" : `  (unexpected: ${err || "valid"})`));
+    }
+  }
+  return bad ? 1 : 0;
+}
+
+/** --ci-gate FILE...: profile-check each file (an absent clause is an error here); returns exit code. */
+function ciGateFiles(files) {
+  let bad = 0;
+  for (const f of files) {
+    try {
+      const checks = requireCiGate(readFileSync(f, "utf8"), f);
+      console.log(`OK   ${f} (${checks.length} ci-gate check${checks.length === 1 ? "" : "s"})`);
+    } catch (e) {
+      if (!(e instanceof LintError) && e?.code !== "ENOENT") throw e;
+      bad += 1;
+      console.log(`FAIL ${f}: ${e instanceof CiGateError ? e.message : e instanceof LintError ? e.toString() : e.message}`);
+    }
+  }
+  return bad ? 1 : 0;
+}
+
+/** --ci-gate-profile DEED OWNER/REPO: print the derived profile; 0, 1 (deed fails) or 2 (usage). */
+function ciGateProfileCli(args) {
+  if (args.length !== 2 || args.some((a) => a.startsWith("-"))) {
+    console.error("usage: deed_lint.js --ci-gate-profile DEED OWNER/REPO");
+    return 2;
+  }
+  const [file, repository] = args;
+  const rf = ciGateRepositoryFault(repository);
+  if (rf) {
+    console.error(`usage: repository ${JSON.stringify(repository)} ${rf}`);
+    return 2;
+  }
+  try {
+    const checks = requireCiGate(readFileSync(file, "utf8"), file);
+    process.stdout.write(ciGateProfile(checks, repository));
+    return 0;
+  } catch (e) {
+    if (!(e instanceof LintError) && e?.code !== "ENOENT") throw e;
+    console.error(`FAIL ${file}: ${e instanceof CiGateError ? e.message : e instanceof LintError ? e.toString() : e.message}`);
+    return 1;
+  }
+}
+
+/** --ci-gate-drift DEED PROFILE.json OWNER/REPO: 0 only when equal; 1 on drift or any failure; 2 on usage. */
+function ciGateDriftCli(args) {
+  if (args.length !== 3 || args.some((a) => a.startsWith("-"))) {
+    console.error("usage: deed_lint.js --ci-gate-drift DEED PROFILE.json OWNER/REPO");
+    return 2;
+  }
+  const [deedFile, profileFile, repository] = args;
+  const rf = ciGateRepositoryFault(repository);
+  if (rf) {
+    console.error(`usage: repository ${JSON.stringify(repository)} ${rf}`);
+    return 2;
+  }
+  const read = (f, what) => {
+    try {
+      return readFileSync(f, "utf8");
+    } catch (e) {
+      console.log(`${what}: cannot read ${f}: ${e.code ?? e.message}`);
+      return null;
+    }
+  };
+  const deedText = read(deedFile, "deed");
+  const profileText = read(profileFile, "profile");
+  if (deedText === null || profileText === null) {
+    console.log("CI-GATE DRIFT: FAILED (input unreadable)");
+    return 1;
+  }
+  const { ok, lines } = ciGateDrift(deedText, deedFile, profileText, repository);
+  for (const l of lines) console.log(l);
+  console.log(ok ? `CI-GATE DRIFT: NONE (${repository})` : "CI-GATE DRIFT: FAILED");
+  return ok ? 0 : 1;
 }
 
 // ─── (anchor …) clause profile ─────────────────────────────────────────
@@ -2104,7 +2596,7 @@ function contractilesFiles(files, opts = {}) {
   for (const f of files) {
     let text;
     try {
-      text = readFileSync(f, "utf8");
+      text = readDeed(f);
     } catch (e) {
       bad += 1;
       console.log(`FAIL ${f}: cannot read the file (${e.code || e.message})`);
@@ -2498,7 +2990,7 @@ export function rootChora(dir, { needName = false } = {}) {
   if (choras.length === 0) return undefined;
   if (choras.length > 1) throw new VerbDescriptileError(`${dir} holds ${choras.length} chora deeds; YD08 needs exactly one`);
   const f = join(dir, choras[0]);
-  const [, items] = validate(readFileSync(f, "utf8"), f);
+  const [, items] = validate(readDeed(f), f);
   const us = items.filter((it) => it[0] === "field" && it[1] === "repo-uuid");
   if (us.length > 1) throw new VerbDescriptileError(`${choras[0]} carries :repo-uuid ${us.length} times; YD08 needs exactly one`);
   const u = us[0];
@@ -2526,7 +3018,7 @@ export function rootChora(dir, { needName = false } = {}) {
  * against another repo's rules.
  */
 export function edictRuleIdsAt(p, repoUuid) {
-  const r = checkEdict(readFileSync(p, "utf8"), p);
+  const r = checkEdict(readDeed(p), p);
   if (repoUuid !== undefined && r.ofChora !== repoUuid) {
     throw new VerbDescriptileError(`${basename(p)} has :of-chora ${r.ofChora}, not this repo's chora id ${repoUuid} (YD08)`);
   }
@@ -2538,7 +3030,7 @@ function verbDescriptileFiles(files, root) {
   let bad = 0;
   for (const f of files) {
     try {
-      const text = readFileSync(f, "utf8");
+      const text = readDeed(f);
       const verb = verbOfDescriptile(f);
       let repoUuid;
       if (root) {
@@ -2595,7 +3087,7 @@ function verbDescriptileFixtures(d) {
       try {
         const repoUuid = choraRepoUuid(dir);
         const ruleIds = existsSync(edict) ? edictRuleIdsAt(edict, repoUuid) : undefined;
-        if (checkVerbDescriptile(readFileSync(f, "utf8"), f, { ruleIds, repoUuid, today: FIXTURE_TODAY }) === null) throw new VerbDescriptileError("not a verb descriptile");
+        if (checkVerbDescriptile(readDeed(f), f, { ruleIds, repoUuid, today: FIXTURE_TODAY }) === null) throw new VerbDescriptileError("not a verb descriptile");
       } catch (e) {
         if (!(e instanceof LintError)) throw e;
         got = false;
@@ -2764,7 +3256,7 @@ function rsrScorecardFiles(files) {
   let bad = 0;
   for (const f of files) {
     try {
-      const r = checkRsrScorecard(readFileSync(f, "utf8"), f);
+      const r = checkRsrScorecard(readDeed(f), f);
       console.log(`OK   ${f} (${r === null ? "not an RSR scorecard" : `${r.repo}: tier ${r.tier}, score ${r.score}, ${r.criteria.length} criteria${r.provisional ? ", provisional" : ""}`})`);
     } catch (e) {
       if (!(e instanceof LintError) && e.code === undefined) throw e;
@@ -2936,7 +3428,7 @@ function rsrProfileFiles(files) {
   let bad = 0;
   for (const f of files) {
     try {
-      const r = checkRsrProfile(readFileSync(f, "utf8"), f);
+      const r = checkRsrProfile(readDeed(f), f);
       console.log(`OK   ${f} (${r === null ? "no (rsr-profile …)" : `role ${r.role ?? "unset"}${r.preset ? `, preset ${r.preset}` : ""}, ${r.capabilities.length} capabilities${r.layout.length ? `, ${r.layout.length} layout binding(s)` : ""}`})`);
     } catch (e) {
       if (!(e instanceof LintError) && e.code === undefined) throw e;
@@ -3022,7 +3514,7 @@ function choraLanguageFiles(files) {
   let bad = 0;
   for (const f of files) {
     try {
-      const r = checkChoraLanguage(readFileSync(f, "utf8"), f);
+      const r = checkChoraLanguage(readDeed(f), f);
       console.log(`OK   ${f} (${r === null ? "no (language …) or :thesis" : `${r.language ? "(language …)" : "no (language …)"}, ${r.thesis !== null ? ":thesis" : "no :thesis"}`})`);
     } catch (e) {
       if (!(e instanceof LintError) && e.code === undefined) throw e;
@@ -3241,7 +3733,7 @@ function choraCladeFiles(files, opts) {
   let bad = 0;
   for (const f of files) {
     try {
-      const r = checkChoraClade(readFileSync(f, "utf8"), f, opts);
+      const r = checkChoraClade(readDeed(f), f, opts);
       for (const w of (r && r.warnings) || []) console.log(`WARN ${f}: ${w}`);
       console.log(`OK   ${f} (${r === null ? "no (clade …)" : r.form === "flat" ? "flat form" : `${r.placements.length} placement(s)`})`);
     } catch (e) {
@@ -3374,7 +3866,7 @@ function ecosystemFiles(files, root, strict) {
   let bad = 0;
   for (const f of files) {
     try {
-      const text = readFileSync(f, "utf8");
+      const text = readDeed(f);
       let chora;
       if (root) {
         chora = rootChora(root, { needName: true });
@@ -3422,7 +3914,7 @@ function ecosystemFixtures(d) {
       let err = "";
       try {
         const chora = rootChora(dir, { needName: true });
-        const r = checkEcosystem(readFileSync(f, "utf8"), f, {
+        const r = checkEcosystem(readDeed(f), f, {
           repoUuid: chora && chora.uuid, choraName: chora && chora.name, strict: existsSync(join(dir, "STRICT")), today: FIXTURE_TODAY,
         });
         if (r === null) throw new EcosystemError("not ECOSYSTEM.deed");
@@ -3578,7 +4070,7 @@ function descriptileFiles(files, root, strict, { name, Err, check, summary }) {
   let bad = 0;
   for (const f of files) {
     try {
-      const text = readFileSync(f, "utf8");
+      const text = readDeed(f);
       let chora;
       if (root) {
         chora = rootChora(root);
@@ -3627,7 +4119,7 @@ function descriptileFixtures(d, { name, Err, check }) {
       let err = "";
       try {
         const chora = rootChora(dir);
-        const r = check(readFileSync(f, "utf8"), f, {
+        const r = check(readDeed(f), f, {
           repoUuid: chora && chora.uuid, choraClauses: chora && chora.clauses, strict: existsSync(join(dir, "STRICT")), today: FIXTURE_TODAY,
         });
         if (r === null) throw new Err(`not ${name}`);
@@ -4111,7 +4603,7 @@ function edictFiles(files) {
   for (const f of files) {
     let text;
     try {
-      text = readFileSync(f, "utf8");
+      text = readDeed(f);
     } catch (e) {
       bad += 1;
       console.log(`FAIL ${f}: cannot read the file (${e.code || e.message})`);
@@ -4159,7 +4651,7 @@ function edictFixtures(d) {
       let got = true;
       let err = "";
       try {
-        checkEdict(readFileSync(f, "utf8"), f);
+        checkEdict(readDeed(f), f);
       } catch (e) {
         if (!(e instanceof LintError)) throw e;
         got = false;
@@ -4197,7 +4689,7 @@ function profileFixtures(d, check) {
       let got = true;
       let err = "";
       try {
-        check(readFileSync(f, "utf8"), f, { template: n.startsWith("template-") });
+        check(readDeed(f), f, { template: n.startsWith("template-") });
       } catch (e) {
         if (!(e instanceof LintError)) throw e;
         got = false;
@@ -4216,7 +4708,7 @@ function anchorFiles(files, opts = {}) {
   for (const f of files) {
     let text;
     try {
-      text = readFileSync(f, "utf8");
+      text = readDeed(f);
     } catch (e) {
       // One unreadable path is that file's failure, not the end of the batch.
       bad += 1;
@@ -4274,7 +4766,7 @@ function fixtures(d) {
       const f = join(d, sub, n);
       let got, err;
       try {
-        [got, err] = tryValidate(readFileSync(f, "utf8"), f);
+        [got, err] = tryValidate(readDeed(f), f);
       } catch (e) {
         got = false;
         err = String(e.message);
@@ -4349,7 +4841,7 @@ function readChora(root) {
   const choras = readdirSync(root).filter((n) => n.endsWith("_chora.deed") && n !== "estate_chora.deed");
   if (choras.length !== 1) throw new Error(`expected one <repo>_chora.deed at ${root}, found ${choras.length}`);
   const file = join(root, choras[0]);
-  const text = readFileSync(file, "utf8");
+  const text = readDeed(file);
   const [, items] = validate(text, file);
   const b = items.find((it) => it[0] === "field" && it[1] === "beholding-chora");
   if (!b) throw new Error(`${choras[0]} has no :beholding-chora`);
@@ -4401,7 +4893,7 @@ export function generateContractileRegistry(root, owner, prior = null, priorFile
   const current = [];
   for (const verb of Object.keys(CONTRACTILE_VERBS)) {
     const p = join(root, contractilePaths(verb).declaration);
-    const r = checkEdict(readFileSync(p, "utf8"), p);
+    const r = checkEdict(readDeed(p), p);
     for (const rule of r.rules) {
       const id = `contractile/${verb}/${rule.id}`;
       if (retired.has(id)) throw new Error(`${id} was retired; a retired id is never reused (A5 3.2)`);
@@ -4442,9 +4934,10 @@ function registryMain(argv) {
     return 2;
   }
   const out = o.out || join(o.root, REGISTRY_OUT);
-  const prior = existsSync(out) ? readFileSync(out, "utf8") : null;
+  let prior;
   let text;
   try {
+    prior = existsSync(out) ? readDeed(out) : null;
     text = generateContractileRegistry(o.root, o.owner, prior, out);
     validate(text, out);
   } catch (e) {
@@ -4492,7 +4985,7 @@ function main(argv) {
     }
     const file = argv[1];
     try {
-      console.log(JSON.stringify(readProofReceipt(readFileSync(file, "utf8"), file)));
+      console.log(JSON.stringify(readProofReceipt(readDeed(file), file)));
       return 0;
     } catch (e) {
       console.error("FAIL " + file + ": " + (e instanceof LintError ? e.toString() : e.message));
@@ -4506,7 +4999,7 @@ function main(argv) {
     }
     const file = argv[1];
     try {
-      console.log(JSON.stringify(readMustfileChecks(readFileSync(file, "utf8"), file)));
+      console.log(JSON.stringify(readMustfileChecks(readDeed(file), file)));
       return 0;
     } catch (e) {
       console.error("FAIL " + file + ": " + (e instanceof LintError ? e.toString() : e.message));
@@ -4527,7 +5020,7 @@ function main(argv) {
     }
     const file = rest[1];
     try {
-      const [head, items] = validate(readFileSync(file, "utf8"), file, { lineLength: !noLen });
+      const [head, items] = validate(readDeed(file), file, { lineLength: !noLen });
       console.log(JSON.stringify({ head, items }));
       return 0;
     } catch (e) {
@@ -4536,6 +5029,26 @@ function main(argv) {
     }
   }
   if (argv.includes("--self-test")) return selfTest();
+  if (argv.includes("--ci-gate-fixtures")) {
+    const d = argv[argv.indexOf("--ci-gate-fixtures") + 1];
+    if (d === undefined) {
+      console.log("--ci-gate-fixtures requires a DIR argument");
+      return 2;
+    }
+    const rc = ciGateFixtures(d);
+    console.log("CI-GATE FIXTURES " + (rc === 0 ? "OK" : "FAILED"));
+    return rc;
+  }
+  if (argv.includes("--ci-gate-profile")) return ciGateProfileCli(argv.slice(argv.indexOf("--ci-gate-profile") + 1));
+  if (argv.includes("--ci-gate-drift")) return ciGateDriftCli(argv.slice(argv.indexOf("--ci-gate-drift") + 1));
+  if (argv.includes("--ci-gate")) {
+    const files = argv.filter((a) => !a.startsWith("-"));
+    if (files.length === 0) {
+      console.log(DOC);
+      return 2;
+    }
+    return ciGateFiles(files);
+  }
   if (argv.includes("--egress-fixtures")) {
     const d = argv[argv.indexOf("--egress-fixtures") + 1];
     if (d === undefined) {
@@ -4575,7 +5088,7 @@ function main(argv) {
     }
     let registry;
     try {
-      registry = readCladeRegistry(readFileSync(join(d, "registry_praxis.deed"), "utf8"), join(d, "registry_praxis.deed"));
+      registry = readCladeRegistry(readDeed(join(d, "registry_praxis.deed")), join(d, "registry_praxis.deed"));
     } catch (e) {
       console.log(`ERROR ${join(d, "registry_praxis.deed")}: ${e instanceof LintError ? e.toString() : e.code || e.message}`);
       return 2;
@@ -4601,7 +5114,7 @@ function main(argv) {
     let registry;
     if (seed !== undefined) {
       try {
-        registry = readCladeRegistry(readFileSync(seed, "utf8"), seed);
+        registry = readCladeRegistry(readDeed(seed), seed);
       } catch (e) {
         console.log(`ERROR ${seed}: ${e instanceof LintError ? e.toString() : e.code || e.message}`);
         return 2;
@@ -4906,7 +5419,7 @@ function main(argv) {
   let bad = 0;
   for (const f of files) {
     try {
-      validate(readFileSync(f, "utf8"), f);
+      validate(readDeed(f), f);
       console.log(`OK   ${f}`);
     } catch (e) {
       bad += 1;

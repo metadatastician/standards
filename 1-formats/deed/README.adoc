@@ -29,7 +29,7 @@ throughout and is *not* part of the v0.1 conformance surface.
 parsing. The EBNF in <<concrete-syntax>> is informative.
 +
 NOTE (standards#837): owner ruling 2026-09-19 brought the grammar files
-together — `deed.abnf` (now v2.0.0) is the sole normative grammar. The v0.1.0
+together — `deed.abnf` (now v2.0.1) is the sole normative grammar. The v0.1.0
 DRAFT archive lives at `archive/deed.abnf_v0.1.0-draft` under its true
 version (it was previously misnamed `deed.abnf_v1.0`).
 
@@ -1042,7 +1042,7 @@ locally. Either the estate chora gains it, or `extends-vocabulary` lands.
 
 == References
 
-* link:spec/abnf/deed.abnf[DEED ABNF (v2.0.0, normative)] ·
+* link:spec/abnf/deed.abnf[DEED ABNF (v2.0.1, normative)] ·
   link:spec/abnf/archive/deed.abnf_v0.1.0-draft[v0.1.0 DRAFT archive]
 * link:https://www.rfc-editor.org/rfc/rfc7405[RFC 7405] (case-sensitive ABNF strings)
 * link:https://www.rfc-editor.org/rfc/rfc4122[RFC 4122] §4.3 (UUID v5)

@@ -13,6 +13,7 @@
 #     - removed entirely (matched by baseline, no severity_override)
 #     - kept with downgraded `severity` (matched, severity_override set)
 #     - kept unchanged with `baseline_status: "new"`
+#     - set aside with `baseline_status: "out_of_scope"` (see Scope below)
 #   Plus a top-level summary written to $GITHUB_STEP_SUMMARY if set.
 #
 # The advisory class (owner ruling 2026-11-17, hypatia#1204): a finding the
@@ -23,12 +24,24 @@
 # defect: only the JSON boolean `true` is the class, and it waives nothing
 # at `high`, `critical` or an unknown severity.
 #
+# Scope (owner ruling 2026-12-25): BASELINE_SCOPE_EXCLUDES is a comma-
+# separated list of directory prefixes, each ending in "/", e.g. "9-archive/".
+# A finding whose `file` lies under one is reported in
+# `findings_out_of_scope` and in the summary, and is never matched against
+# the baseline and never counted by the gate. It is the same statement the
+# scan makes with `scope-excludes` and CodeQL with `paths-ignore`: frozen
+# history cannot be edited without falsifying the record, so an
+# acknowledgement of it could only ever be renewed. Unset or empty grades
+# everything. A finding with no `file`, or with the repository root ".", is
+# always graded. A list that is not plain directory prefixes is invalid
+# input (exit 2): a prefix such as "" or "." would set the whole tree aside.
+#
 # Exit codes:
 #   0 = all unfiltered findings have severity below blocking threshold
 #       or are of the advisory class (or advisory mode)
 #   1 = one or more unfiltered findings >= high in blocking mode
-#   2 = invalid input (missing files, malformed JSON, or a baseline that
-#       violates the schema — see below)
+#   2 = invalid input (missing files, malformed JSON, a baseline that
+#       violates the schema — see below — or a malformed scope list)
 #
 # Dependencies: bash, jq.
 #
@@ -56,6 +69,21 @@ case "$BLOCKING_THRESHOLD" in
   *) echo "error: invalid blocking threshold: $BLOCKING_THRESHOLD" >&2; exit 2 ;;
 esac
 TODAY="$(date -u +%Y-%m-%d)"
+
+# Scope prefixes (see header). Validated before anything is read, so a bad
+# list can never be taken for "nothing is out of scope" or "everything is".
+SCOPE_JSON='[]'
+if [[ -n "${BASELINE_SCOPE_EXCLUDES:-}" ]]; then
+  SCOPE_JSON="$(jq -cn --arg s "$BASELINE_SCOPE_EXCLUDES" '$s | split(",")')"
+  SCOPE_BAD="$(jq -r '.[] | select(
+      (test("\\A[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*/\\z") | not)
+    ) | tojson' <<<"$SCOPE_JSON")"
+  if [[ -n "$SCOPE_BAD" ]]; then
+    echo "error: BASELINE_SCOPE_EXCLUDES must be comma-separated directory prefixes, each ending in \"/\", with no empty, dot-leading or wildcard part; rejected:" >&2
+    echo "$SCOPE_BAD" >&2
+    exit 2
+  fi
+fi
 
 if [[ -z "$FINDINGS_FILE" || -z "$BASELINE_FILE" ]]; then
   echo "usage: apply-baseline.sh <findings.json> <.hypatia-baseline.json> [advisory|blocking]" >&2
@@ -221,8 +249,16 @@ trap 'rm -f "$ACTIVE_FILE"' EXIT
 printf '%s\n' "$ACTIVE_BASELINE" > "$ACTIVE_FILE"
 ANNOTATED="$(jq -n \
   --slurpfile findings_doc "$FINDINGS_FILE" \
-  --slurpfile baseline_doc "$ACTIVE_FILE" '
+  --slurpfile baseline_doc "$ACTIVE_FILE" \
+  --argjson scope "$SCOPE_JSON" '
   $findings_doc[0] as $findings | $baseline_doc[0] as $baseline |
+  # Out of scope: a string `file` under a declared prefix. A leading "./" is
+  # ignored, as the scan does. No file, or a file that is not a string, is in
+  # scope: it cannot be shown to be frozen history.
+  def out_of_scope:
+    (.file? // null) as $f
+    | ($f | type) == "string"
+      and (($f | sub("\\A\\./"; "")) as $p | any($scope[]; . as $x | $p | startswith($x)));
   # Tokenise the two supported wildcards; every other character is literal.
   # No sentinel substitution: a real filename may contain DOUBLESTAR.
   def glob_regex:
@@ -289,8 +325,10 @@ ANNOTATED="$(jq -n \
   $findings
   | map(
       . as $f
-      | match_entry(.) as $m
-      | if $m == null then
+      | (if out_of_scope then null else match_entry(.) end) as $m
+      | if out_of_scope then
+          . + {baseline_status: "out_of_scope"}
+        elif $m == null then
           . + {baseline_status: "new"}
         else
           . + {
@@ -310,7 +348,8 @@ ANNOTATED="$(jq -n \
 
 # Split into kept (will be evaluated by the gate) and suppressed (silently
 # acknowledged, surfaced only in summary).
-KEPT="$(jq '[.[] | select(.baseline_status != "acknowledged")]' <<<"$ANNOTATED")"
+KEPT="$(jq '[.[] | select(.baseline_status != "acknowledged" and .baseline_status != "out_of_scope")]' <<<"$ANNOTATED")"
+OUT_OF_SCOPE_COUNT="$(jq '[.[] | select(.baseline_status == "out_of_scope")] | length' <<<"$ANNOTATED")"
 SUPPRESSED="$(jq '[.[] | select(.baseline_status == "acknowledged")]' <<<"$ANNOTATED")"
 
 # Severity rank for blocking decision.
@@ -363,6 +402,7 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     echo "| Total findings | $TOTAL_COUNT |"
     echo "| Acknowledged by baseline | $SUPPRESSED_COUNT |"
     echo "| Remaining (kept for gate) | $KEPT_COUNT |"
+    echo "| Out of scope (reported, never gating) | $OUT_OF_SCOPE_COUNT |"
     echo "| Advisory class (reported, never gating) | $ADVISORY_COUNT |"
     echo "| Expired baseline entries | $EXPIRED_COUNT |"
     echo
@@ -377,9 +417,14 @@ fi
 # Always emit the annotated findings so downstream steps can use them.
 # Derived from $ANNOTATED on stdin, not passed as arguments (see above).
 jq '{
-  findings_kept: [.[] | select(.baseline_status != "acknowledged")],
-  findings_suppressed: [.[] | select(.baseline_status == "acknowledged")]
+  findings_kept: [.[] | select(.baseline_status != "acknowledged" and .baseline_status != "out_of_scope")],
+  findings_suppressed: [.[] | select(.baseline_status == "acknowledged")],
+  findings_out_of_scope: [.[] | select(.baseline_status == "out_of_scope")]
 }' <<<"$ANNOTATED"
+
+if (( OUT_OF_SCOPE_COUNT > 0 )); then
+  echo "note: $OUT_OF_SCOPE_COUNT finding(s) under $BASELINE_SCOPE_EXCLUDES are out of scope: reported in findings_out_of_scope, not graded." >&2
+fi
 
 # Gate decision.
 if [[ "$MODE" == "advisory" ]]; then

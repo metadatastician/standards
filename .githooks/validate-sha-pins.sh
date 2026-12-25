@@ -28,7 +28,9 @@
 # repositories' workflows reproduced here as templates. Re-pinning it here fixes no
 # live runner and desynchronises the mirror, so its unpinned refs are measured and
 # tolerated in .machine_readable/Debtfile.a2ml (vendored-mirror-unpinned-actions)
-# rather than skipped silently. The scope matches .githooks/validate-actions-lock.sh,
+# rather than skipped silently. They are excused from pinning only: a ref that is
+# invalid syntax (`../`, `/`, `$/`) is an error there too, because the seeds are
+# copied into live repositories (#913). The scope matches .githooks/validate-actions-lock.sh,
 # the sibling hook this repo also runs in CI (.github/workflows/actions-lock-gate.yml).
 set -euo pipefail
 command -v yq >/dev/null 2>&1 || { echo "[validate-sha-pins] ERROR: yq not found -- required to read workflows (YAML-POLICY Y-1)" >&2; exit 1; }
@@ -43,9 +45,10 @@ is_vendored() { case "$1" in *"${VENDORED_MARK}"*) return 0 ;; *) return 1 ;; es
 
 # Prints one `<line>:uses: <ref>` record per ref in <file> that is neither a
 # full-SHA pin, a local path, nor a docker:// image (or one record naming a
-# parse failure). Empty output means the file is clean. Local paths (`./`,
-# `../`) are this repo's own composite actions and `docker://` refs are container
-# images, not actions -- neither is modelled by actions.lock, which keys actions only.
+# parse failure). Empty output means the file is clean. Local paths (`./`, from the
+# repository root; `../` is not valid syntax) are this repo's own composite actions
+# and `docker://` refs are container images, not actions -- neither is modelled by
+# actions.lock, which keys actions only.
 UNPINNED_FILTER() {
   # ONE pipeline, and the first selector matches any NON-BLANK ref.
   #
@@ -93,20 +96,27 @@ UNPINNED_FILTER() {
   printf '%s\n' "$refs" \
     | sed -E 's/^([0-9]+):/\1:uses: /' \
     | { /usr/bin/grep -E '^[0-9]+:uses: [^[:space:]]' || true; } \
-    | { /usr/bin/grep -vE '^[0-9]+:uses: [./]' || true; } \
+    | { /usr/bin/grep -vE '^[0-9]+:uses: \./' || true; } \
     | { /usr/bin/grep -vE '^[0-9]+:uses: docker://' || true; } \
-    | { /usr/bin/grep -vE '^[0-9]+:uses: [^[:space:]@]+@[0-9a-f]{40}$' || true; }
+    | { /usr/bin/grep -vE '^[0-9]+:uses: [A-Za-z0-9][^[:space:]@]*@[0-9a-f]{40}$' || true; }
 }
 
 # Reports every unpinned or invalid `uses:` ref in <file> to stderr and adds
-# one to ERRORS per ref.
+# one to ERRORS per ref. With `vendored` as $2, a ref that is merely unpinned is
+# let through; one that GitHub cannot parse is not.
 validate_file() {
-  local file="$1" rec lineno body
+  local file="$1" mode="${2:-}" rec lineno body
   while IFS= read -r rec; do
     [ -n "$rec" ] || continue
     lineno="${rec%%:*}"
     body="${rec#*:}"
     body="${body#"${body%%[![:space:]]*}"}"
+    if [ "$mode" = vendored ]; then
+      case "$body" in
+        'uses: ../'*|'uses: /'*|'uses: $/'*|*'<unparseable YAML'*) ;;
+        *) continue ;;
+      esac
+    fi
     echo "[validate-sha-pins] ERROR: $file:$lineno: ${body}" >&2
     case "$body" in
       *'<unparseable YAML'*)
@@ -120,6 +130,11 @@ validate_file() {
         echo "    invalid ref: a '\$/'-leading ref is not valid uses: syntax and kills the" >&2
         echo "    workflow at startup. This is the gh actions-lock rewrite-mode corruption;" >&2
         echo "    a local action is written 'uses: ./.github/actions/<name>'." >&2
+        ;;
+      'uses: ../'*|'uses: /'*)
+        echo "    invalid ref: a local action is written from the repository root," >&2
+        echo "    'uses: ./.github/actions/<name>'. GitHub refuses this form at startup:" >&2
+        echo "    no job runs and there is no log." >&2
         ;;
       *)
         echo "    unpinned ref: canon rule 10 wants owner/repo@<40-hex> plus a '# <version>' comment," >&2
@@ -135,8 +150,8 @@ if [ -n "$STAGED_FILES" ]; then
     [ -n "$file" ] || continue
     case "$file" in *.yml|*.yaml) ;; *) continue ;; esac
     case "$file" in *".github/workflows/"*|*".github/actions/"*) ;; *) continue ;; esac
-    is_vendored "$file" && { SKIPPED=$((SKIPPED + 1)); continue; }
     [ -f "$file" ] || continue
+    if is_vendored "$file"; then SKIPPED=$((SKIPPED + 1)); validate_file "$file" vendored; continue; fi
     SCANNED=$((SCANNED + 1))
     validate_file "$file"
   done <<< "$STAGED_FILES"
@@ -155,15 +170,15 @@ else
     exit 1
   fi
   for f in "${ALL[@]}"; do
-    if is_vendored "$f"; then SKIPPED=$((SKIPPED + 1)); continue; fi
+    if is_vendored "$f"; then SKIPPED=$((SKIPPED + 1)); validate_file "$f" vendored; continue; fi
     SCANNED=$((SCANNED + 1))
     validate_file "$f"
   done
 fi
 
-echo "[validate-sha-pins] ${SCANNED} workflow file(s) scanned, ${SKIPPED} vendored mirror file(s) excluded, ${ERRORS} unpinned ref(s)"
+echo "[validate-sha-pins] ${SCANNED} workflow file(s) scanned, ${SKIPPED} vendored mirror file(s) checked for syntax only, ${ERRORS} unpinned or invalid ref(s)"
 if [ "$ERRORS" -gt 0 ]; then
-  echo "[validate-sha-pins] FAIL: $ERRORS unpinned action ref(s)" >&2
+  echo "[validate-sha-pins] FAIL: $ERRORS unpinned or invalid action ref(s)" >&2
   exit 1
 fi
 echo "[validate-sha-pins] OK: every third-party uses: ref in scope is pinned to a full SHA"
