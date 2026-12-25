@@ -13,7 +13,8 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")/../.." && pwd)"
 SCRIPT="$HERE/scripts/check-script-exec-mode.sh"
 YQ="${YQ:-yq}"
-if ! "$YQ" --version 2>/dev/null | grep -q mikefarah; then
+yqv="$("$YQ" --version 2>/dev/null || true)"
+if [[ "$yqv" != *mikefarah* ]]; then
   echo "check-script-exec-mode-test: needs the Go yq (mikefarah/yq v4) as \$YQ or on PATH" >&2
   exit 2
 fi

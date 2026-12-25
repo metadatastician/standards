@@ -35,7 +35,8 @@ die() { printf 'check-script-exec-mode: %s\n' "$1" >&2; exit 2; }
 
 git -C "$REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "$REPO is not a git work tree"
 # The Python yq wrapper shares the name and reads the same filter differently.
-"$YQ" --version 2>/dev/null | grep -q 'mikefarah' || die "needs the Go yq (mikefarah/yq v4) as \$YQ or on PATH"
+yqv="$("$YQ" --version 2>/dev/null || true)"
+[[ "$yqv" == *mikefarah* ]] || die "needs the Go yq (mikefarah/yq v4) as \$YQ or on PATH"
 
 shopt -s nullglob
 cd "$REPO"
