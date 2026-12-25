@@ -33,6 +33,20 @@ on:
         type: boolean
         required: false
         default: false
+      scope-excludes:
+        description: >-
+          Comma-separated directory prefixes, each ending in "/", whose
+          Hypatia findings the baseline job reports but never grades: frozen
+          history that cannot be edited without falsifying the record. Default
+          9-archive/, the same default as hypatia-scan-reusable.yml's input of
+          this name and the tree the CodeQL config already ignores. An
+          acknowledgement of such a finding could only ever be renewed, so it
+          needs none. Set to an empty string to grade everything. A caller
+          whose own scripts/apply-baseline.sh predates this input grades
+          everything too.
+        type: string
+        required: false
+        default: "9-archive/"
       conformance-mode:
         description: >-
           How the DEED and K9 conformance lanes (the jobs deed-conformance and
@@ -621,11 +635,11 @@ jobs:
       - name: Validate every committed K9 file (L0–L2, strict)
         continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
         run: bash "$LANE" validate
-      - name: Validate coordination.k9 files against the v1.2 ABNF (own grid category)
+      - name: Validate coordination.k9 files against coordination-k9.abnf (own grid category)
         continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
         # A file the K9 validator routes to the coordination dialect is
         # checked by 2-protocols/k9-coordination/tools/validate at this
-        # workflow's commit (apg-js on coordination-k9-grammar_v1.2.abnf, plus
+        # workflow's commit (apg-js on coordination-k9.abnf, plus
         # the schema and line-length rules). The step never fails the job: the
         # grid grades it. If the validator cannot run, no record is written
         # and the routed file stays indeterminate (orange), never green.
@@ -982,6 +996,9 @@ jobs:
           # acknowledged by .hypatia-baseline.json (not just >= high). Set to
           # 'high' to only block on high/critical.
           BLOCKING_THRESHOLD: info
+          # Read by apply-baseline.sh: findings under these prefixes are
+          # reported, never graded (see the scope-excludes input).
+          BASELINE_SCOPE_EXCLUDES: ${{ inputs.scope-excludes }}
         run: |
           echo "Scanning repository: ${{ github.repository }} (checking baseline)"
           # Move the baseline filter OUT of the scanned tree, then delete the

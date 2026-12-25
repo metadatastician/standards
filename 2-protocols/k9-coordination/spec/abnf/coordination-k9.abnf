@@ -3,8 +3,18 @@
 ; SPDX-License-Identifier: MPL-2.0
 ;
 ; K9 Coordination File Grammar, v1.3.0
-; Normative for parsing coordination.k9 files
+; Normative for parsing coordination.k9 files. Where the prose and this
+; grammar disagree about syntax, this grammar wins (COORDINATION-K9-SPEC;
+; the same rule as D308 for deed.abnf).
 ; Prose specification: ../COORDINATION-K9-SPEC.adoc
+;
+; NOTICE (deed layout, owner ruling 2026-12-24): THIS is the sole normative
+; coordination grammar, under a name that carries no version; the version
+; is the one on the title line above, and the CHANGELOG below records every
+; step. Earlier versions live in archive/ under their true versions
+; (archive/coordination-k9.abnf_v1.1.1, archive/coordination-k9.abnf_v1.2.0).
+; Until this ruling the file carried its version in its name; its text is
+; otherwise unchanged.
 ;
 ; K9 is YAML-like but NOT standard YAML. It is a domain-specific
 ; coordination language with strict schema validation.
