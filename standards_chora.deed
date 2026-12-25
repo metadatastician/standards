@@ -241,7 +241,7 @@
       :job "mirror-github"
       :secrets ("BACKUP_MIRROR_TOKEN")
       :endpoints ()
-      :enforcement none
+      :enforcement harden-runner-audit
       :reason "Mirrors to a backup GitHub organisation with gh and an HTTPS push to github.com; reaches only GitHub.")
     (job
       :workflow ".github/workflows/tailscale-connect-reusable.yml"
