@@ -16,7 +16,7 @@ The registry was a generated A2ML file, and A2ML is retired (owner rulings
 D99, D269c, D312 and D313). Descriptive metadata now lives in deed clauses
 (grammar: link:1-formats/deed/spec/abnf/deed.abnf[`deed.abnf`]), k9 contracts
 and the k9 coordination protocol (grammar:
-link:2-protocols/k9-coordination/spec/abnf/coordination-k9-grammar_v1.2.abnf[`coordination-k9-grammar_v1.2.abnf`]).
+link:2-protocols/k9-coordination/spec/abnf/coordination-k9.abnf[`coordination-k9.abnf`]).
 A generator that kept writing A2ML, and a required check that failed whenever
 that output drifted, kept a retired format alive. They went together.
 
