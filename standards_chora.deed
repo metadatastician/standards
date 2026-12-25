@@ -262,7 +262,7 @@
       :job "actions-policy-live"
       :secrets ("HYPATIA_SCAN_PAT")
       :endpoints ()
-      :enforcement none
+      :enforcement harden-runner-audit
       :reason "Reads the live Actions policy through the GitHub API with gh; reaches only GitHub.")
     (job
       :workflow ".github/workflows/sonarqube-reusable.yml"

@@ -774,6 +774,13 @@ jobs:
     permissions:
       contents: read
     steps:
+      # This job holds a real secret, so it is hardened first (Hypatia RE001 /
+      # ruling D131). Audit mode records outbound traffic and blocks none.
+      - name: Harden runner (egress audit)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
       # `job.workflow_sha` names the standards commit for this job's helper
       # checkouts and is documented as unavailable on GitHub Enterprise Server,
       # where it resolves EMPTY — and `ref: ''` is not a failure, it is a silent
