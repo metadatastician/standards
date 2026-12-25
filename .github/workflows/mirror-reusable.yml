@@ -171,6 +171,13 @@ jobs:
     env:
       GITLAB_KEY: ${{ secrets.GITLAB_SSH_KEY }}
     steps:
+      # This job holds a real secret, so it is hardened first (Hypatia RE001 /
+      # ruling D131). Audit mode records outbound traffic and blocks none.
+      - name: Harden runner (egress audit)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -253,6 +260,13 @@ jobs:
     env:
       BITBUCKET_KEY: ${{ secrets.BITBUCKET_SSH_KEY }}
     steps:
+      # This job holds a real secret, so it is hardened first (Hypatia RE001 /
+      # ruling D131). Audit mode records outbound traffic and blocks none.
+      - name: Harden runner (egress audit)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -329,6 +343,13 @@ jobs:
     env:
       CODEBERG_KEY: ${{ secrets.CODEBERG_SSH_KEY }}
     steps:
+      # This job holds a real secret, so it is hardened first (Hypatia RE001 /
+      # ruling D131). Audit mode records outbound traffic and blocks none.
+      - name: Harden runner (egress audit)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -405,6 +426,13 @@ jobs:
     env:
       SOURCEHUT_KEY: ${{ secrets.SOURCEHUT_SSH_KEY }}
     steps:
+      # This job holds a real secret, so it is hardened first (Hypatia RE001 /
+      # ruling D131). Audit mode records outbound traffic and blocks none.
+      - name: Harden runner (egress audit)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -481,6 +509,13 @@ jobs:
     env:
       DISROOT_KEY: ${{ secrets.DISROOT_SSH_KEY }}
     steps:
+      # This job holds a real secret, so it is hardened first (Hypatia RE001 /
+      # ruling D131). Audit mode records outbound traffic and blocks none.
+      - name: Harden runner (egress audit)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -560,6 +595,13 @@ jobs:
       GITEA_KEY: ${{ secrets.GITEA_SSH_KEY }}
       GITEA_MIRROR_HOST: ${{ vars.GITEA_HOST }}
     steps:
+      # This job holds a real secret, so it is hardened first (Hypatia RE001 /
+      # ruling D131). Audit mode records outbound traffic and blocks none.
+      - name: Harden runner (egress audit)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -636,6 +678,13 @@ jobs:
     # to a forge confirmed private by vars.RADICLE_MIRROR_PRIVATE_CONFIRMED.
     if: ${{ !cancelled() && vars.RADICLE_MIRROR_ENABLED == 'true' && (needs.visibility-guard.outputs.public == 'true' || vars.RADICLE_MIRROR_PRIVATE_CONFIRMED == 'true') }}
     steps:
+      # This job holds a real secret, so it is hardened first (Hypatia RE001 /
+      # ruling D131). Audit mode records outbound traffic and blocks none.
+      - name: Harden runner (egress audit)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -697,6 +746,13 @@ jobs:
       R2_SECRET_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       R2_RECIPIENT: ${{ secrets.R2_AGE_RECIPIENT || vars.R2_AGE_RECIPIENT }}
     steps:
+      # This job holds a real secret, so it is hardened first (Hypatia RE001 /
+      # ruling D131). Audit mode records outbound traffic and blocks none.
+      - name: Harden runner (egress audit)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0

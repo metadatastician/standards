@@ -53,8 +53,13 @@ rows=$(awk -F'\t' '$1~/^#/||$1=="repo"{next}{print $1}' "$TSV" | wc -l)
 dups=$(awk -F'\t' '$1~/^#/||$1=="repo"{next}{print $1}' "$TSV" | sort | uniq -d | wc -l)
 [ "$dups" -eq 0 ] && ok "no duplicate repo rows (rename trap not present)" || bad "$dups duplicated repo rows"
 
-unk=$(grep -c 'UNKNOWN' "$TSV" 2>/dev/null || true); unk=${unk:-0}
-[ "$unk" -eq 0 ] && ok "zero cells read UNKNOWN" || bad "$unk rows contain UNKNOWN"
+# A BARE cell is the failure (the rule is "no cell is ever a bare UNKNOWN"). A required-checks class
+# that could not be read reads UNKNOWN[<status codes>] -- the reason travels in the cell, so the
+# match is the whole cell, not the substring.
+unk=$(awk -F'\t' '$1~/^#/{next}{for(i=1;i<=NF;i++) if($i=="UNKNOWN") n++} END{print n+0}' "$TSV" 2>/dev/null || echo 0)
+[ "$unk" -eq 0 ] && ok "zero cells are a bare UNKNOWN" || bad "$unk cells are a bare UNKNOWN"
+unkr=$(awk -F'\t' '$1~/^#/||$1=="repo"{next} $16 ~ /^UNKNOWN\[/{n++} END{print n+0}' "$TSV")
+echo "     info: $unkr repos have required-checks class UNKNOWN[reason] (access or rate refusals; each carries its reason)"
 
 sect "2. RED-THEN-GREEN fixture — positive control before any negative claim"
 FIX=$(mktemp -d); FOUT=$(mktemp -d)
@@ -67,7 +72,10 @@ if [ -z "$VP" ]; then bad "could not select a fixture victim"; else
   printf '%s\t.github/workflows/ZZ-PLANTED-CONTROL.yml\tNOJOBS\tplanted by verify-board.sh\n' "$VP" \
     >> "$FIX/2026-09-15-origin-head-workflow-soundness.tsv"
   printf '%s\t0\t99\n' "$VP" >> "$FIX/2026-09-15-origin-head-reusable-pin-state.tsv"
-  if REPORTS="$FIX" OUTDIR="$FOUT" "$HERE/board.sh" >/dev/null 2>&1; then
+  # The planted-control run is about soundness, not rulesets: reuse an empty required-checks census
+  # (every repo then reads UNKNOWN[no-row]) instead of issuing live GETs for the whole estate.
+  printf 'repo\tclass\trequired_contexts\tci_gate\tmerge_queue\tadmin_bypass\tdetail\n' > "$FIX/rc-empty.tsv"
+  if REPORTS="$FIX" OUTDIR="$FOUT" RC_MODE=skip RC_TSV="$FIX/rc-empty.tsv" "$HERE/board.sh" >/dev/null 2>&1; then
     if grep -q 'ZZ-PLANTED-CONTROL.yml' "$FOUT/.machine_readable/estate-residue-ledger.tsv"; then
       ok "planted UNSOUND file was detected and ledgered (repo $VC)"
     else bad "planted UNSOUND file was NOT detected — the board's soundness column is blind"; fi

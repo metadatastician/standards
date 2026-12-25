@@ -33,6 +33,17 @@ jobs:
     env:
       FARM_DISPATCH_TOKEN: ${{ secrets.FARM_DISPATCH_TOKEN }}
     steps:
+      # This job holds a real secret, so it is hardened first (Hypatia RE001 /
+      # ruling D131). It runs on push and release, so it blocks rather than
+      # audits (RE002). The dispatch below calls only the GitHub REST API.
+      - name: Harden runner (egress block)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+
       # Gate the cross-repo repository_dispatch on FARM_DISPATCH_TOKEN
       # being configured. Without the PAT, peter-evans/repository-dispatch
       # falls back to GITHUB_TOKEN — which cannot dispatch cross-repo and
