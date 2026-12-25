@@ -81,7 +81,9 @@ RSR template carries a copy of this document under `docs/standards/`.
   floor; Level 3 for anything handling authentication, secrets, payment or
   health data. The OWASP Top 10 and the API Security Top 10 are the threat
   checklists in `[THREAT_MODEL]`. Web content follows the OWASP secure
-  headers project (<<web>>).
+  headers project (<<web>>). The level is a declared target, not a gate
+  (<<verification>>). Requests follow
+  link:HTTP-METHOD-POLICY.adoc[HTTP-METHOD-POLICY.adoc].
 * *SELinux-hardened images.* Images run under SELinux enforcing with a
   labelled type; containers start with `--security-opt label=type:<type>`
   (or the equivalent quadlet key), `no-new-privileges`, all capabilities
@@ -452,12 +454,12 @@ algorithm names.
 | `net.ports.lockdown_unused` | true | <<network>>
 | `net.bind.local_tools` | loopback | <<network>>
 | `net.ipv6.preferred` | true | <<network>>
-| `host.owasp.asvs_level` | 2 \| 3 | <<host>>
+| `host.owasp.asvs_level` | 2 \| 3 (declared, no probe) | <<host>>
 | `host.selinux.enforcing` | true | <<host>>
 | `host.dhcp` | none \| kea \| dnsmasq | <<host>>
 | `host.appserver` | none \| tomcat \| ... | <<host>>
 | `web.https_only`, `web.hsts.preload` | true | <<web>>
-| `web.headers.profile` | owasp-strict | <<web>>
+| `web.headers.profile` | owasp-strict (declared; only HSTS and CSP are probed) | <<web>>
 | `web.headers.ledger` | ratchet | <<header-ratchet>>
 | `web.platform` | static \| wordpress \| plesk \| tomcat \| nextcloud \| custom | <<header-ratchet>>
 | `perms.state` | serve \| develop \| configure \| uninstall | <<perms-deadman>>
@@ -544,6 +546,9 @@ as `build/just/contractile-defaults.just`:
 | `mise.toml` present, no prerelease pins | yes | `mise-present`, `mise-no-prerelease`
 | Policy copies present in `docs/standards/` | yes | `standards-docs-present`
 | Live DNS answers, TLS handshake, ECH, edge settings, PTR resolution | no; authority-watch | `status: declared`
+| OWASP ASVS level reached (`host.owasp.asvs_level`) | no; needs an assessment | `status: declared`
+| Response headers other than HSTS and CSP (`web.headers.profile`) | no | `status: declared`
+| No forbidden outbound-request shape (link:HTTP-METHOD-POLICY.adoc[]) | yes | none yet; `scripts/check-outbound-requests.sh` in standards
 | DHCP, Tomcat hardening applied on a host | no | `status: declared`
 | i18n hook into `lol` | no (repo pending) | `status: declared`
 |===

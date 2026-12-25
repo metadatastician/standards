@@ -4,7 +4,7 @@
 :toc: preamble
 
 `validate.js` checks `coordination.k9` files against the normative grammar,
-`../../spec/abnf/coordination-k9-grammar_v1.3.abnf`, and against the schema
+`../../spec/abnf/coordination-k9.abnf` (v1.3.0), and against the schema
 rules the grammar cannot express. It closes standards#1221: until it existed,
 nothing checked a `coordination.k9` file, and a generic YAML parser does not
 conform.

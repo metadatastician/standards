@@ -33,7 +33,7 @@
 [map]
 repo        = "metadatastician/standards"
 version     = "1.0.0"
-entry_count = 137
+entry_count = 138
 generated   = false   # hand-curated; the district index.adoc files ARE generated
 checked_by  = "scripts/check-standards-map.sh"
 
@@ -721,6 +721,19 @@ canon_slot  = ""
 canonical_doc = "3-practice/PROOF-STATUS.adoc"
 gate        = "canon-self-conformance"
 note        = "SPDX/licence policy is owner-only, flag-never-edit"
+
+[[entry]]
+from        = "3-practice/HTTP-METHOD-POLICY.adoc"
+target      = "3-practice/HTTP-METHOD-POLICY.adoc"
+district    = "3-practice"
+kind        = "policy"
+files       = 1
+lifecycle   = "versioned"
+canonical   = true
+canon_slot  = ""
+canonical_doc = "3-practice/HTTP-METHOD-POLICY.adoc"
+gate        = "scripts/tests/check-outbound-requests-test.sh"
+note        = "D223; standards#1089"
 
 [[entry]]
 from        = "3-practice/REMOTE-URL-POLICY.adoc"

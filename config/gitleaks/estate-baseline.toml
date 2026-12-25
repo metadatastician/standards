@@ -128,12 +128,10 @@ description = "Estate baseline: dependency metadata, anchored placeholder shapes
 # those belong in the owning repository's own `.gitleaks.toml`, beside the code.
 
 paths = [
-  # This file, at its canonical path and under the name it is staged as in a
-  # consumer workspace. While it lived at a repo root as `.gitleaks.toml`
-  # gitleaks excluded it automatically as its own config; at any other path it
-  # is an ordinary file, and its documented placeholder shapes trip
+  # This file, at its canonical path. While it lived at a repo root as
+  # `.gitleaks.toml` gitleaks excluded it automatically as its own config; at
+  # any other path it is an ordinary file, and its documented placeholder shapes trip
   # generic-api-key. Measured by scanning before and after the move.
-  '''(^|/)\.gitleaks-estate\.toml$''',
   '''(^|/)config/gitleaks/estate-baseline\.toml$''',
   # The estate baseline ITSELF, staged into the workspace root by
   # secret-scanner-reusable.yml so that a repo-local `.gitleaks.toml` can
@@ -144,7 +142,10 @@ paths = [
   # construction, so `generic-api-key` fires on the config and EVERY repo using
   # it goes red. Measured, not theoretical — same failure class as the
   # self-detonating template block that tripped the mint e2e guard.
-  '''(^|/)\.gitleaks-estate\.toml$''',
+  #
+  # Anchored to the root, where the workflow writes it and nowhere else. As
+  # `(^|/)` it also hid a real credential in any src/.gitleaks-estate.toml (#888).
+  '''^\.gitleaks-estate\.toml$''',
 
   # Vendored package-manager bundles. Yarn's "zero-install" workflow commits a
   # published, checksum-pinned release binary; the high-entropy runs inside it

@@ -45,9 +45,23 @@ done
 mkdir -p "$(dirname "$ADOC")" "$(dirname "$JSON")"
 GEN_UTC="${GEN_UTC:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
 
+# Required checks on the default branch: a LIVE, READ-ONLY census (GET only), measured
+# on every generation, one row per board repo. RC_MODE=skip reuses RC_TSV as given.
+# FAIL CLOSED: a repo the census cannot read is UNKNOWN[<status>], never a guessed class.
+# Needs read access to every repo: run it with an estate-wide `gh` login, or most rows read UNKNOWN[repo=403].
+RC_TSV="${RC_TSV:-$OUTDIR/.machine_readable/estate-required-checks.tsv}"
+RC_JSONL="${RC_JSONL:-$OUTDIR/.machine_readable/estate-required-checks.jsonl}"
+if [ "${RC_MODE:-collect}" != "skip" ]; then
+  RCLIST_F="$(mktemp)"
+  { grep -hv '^#' "$POSTURE"; grep -hv '^#' "$POSTSUP"; } | cut -f1 | grep -v '^owner/repo$' | sort -u > "$RCLIST_F"
+  "$HERE/census-required-checks.sh" "$RCLIST_F" "$RC_JSONL" "$RC_TSV" || die "required-checks census failed to run"
+  rm -f "$RCLIST_F"
+fi
+[ -e "$RC_TSV" ] || die "missing required-checks census: $RC_TSV"
+
 awk -F'\t' -f "$HERE/board.awk" \
   -v GEN="$GEN_UTC" \
   -v OUT_TSV="$TSV" -v OUT_JSON="$JSON" -v OUT_ADOC="$ADOC" -v OUT_LEDGER="$LEDGER" \
   -v F_JOIN="$JOIN" -v F_POST="$POSTURE" -v F_SUP="$POSTSUP" -v F_SOUND="$SOUND" \
-  -v F_PINS="$PINS" -v F_UNPIN="$UNPIN" -v F_SOLE="$SOLE" -v F_SIG="$SIG" \
-  "$JOIN" "$POSTURE" "$POSTSUP" "$SOUND" "$PINS" "$UNPIN" "$SOLE" "$SIG"
+  -v F_PINS="$PINS" -v F_UNPIN="$UNPIN" -v F_SOLE="$SOLE" -v F_SIG="$SIG" -v F_RULES="$RC_TSV" \
+  "$JOIN" "$POSTURE" "$POSTSUP" "$SOUND" "$PINS" "$UNPIN" "$SOLE" "$SIG" "$RC_TSV"
