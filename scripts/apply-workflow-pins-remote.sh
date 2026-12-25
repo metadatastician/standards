@@ -190,6 +190,16 @@
 #                         HOOK below). Without it, --fix lands no such repository.
 #     --hook-result <dir> with --fix --hook-defer --to <target.sha>: phase 3, land
 #                         the deferred repositories after judging the hook result.
+#     --ci-gate           dry run: what re-pinning ci-gate.yml would change in each
+#                         repository with a gate profile. Writes nothing.
+#     --fix-ci-gate       open those pull requests as drafts. Never labels,
+#                         marks ready or merges.
+#     --suite <dir>       with either: a full local clone of
+#                         hyperpolymath/proven-cicd-and-workflows (required)
+#     --suite-sha <sha>   the commit to pin (default: 682c767, proven-cicd#264);
+#                         it must contain 6544e30, where the guard joined CI/gate
+#     --skip <a/b,c/d>    repositories to leave out
+#                         (--only and --limit apply too, and --owners when given)
 #     --self-test         run the pure-function controls and exit
 #
 # PROVEN CONTENT (--proven-sha):
@@ -302,6 +312,16 @@ PROVEN_TEMPLATES=""
 . "$(dirname "${BASH_SOURCE[0]}")/lib/post-pin-bump-hook.sh"
 HOOK_DEFER_DIR=""
 HOOK_RESULT_DIR=""
+# The CI-gate re-pin (--ci-gate, --fix-ci-gate): see the library for its rows
+# and refusals.
+# shellcheck source-path=SCRIPTDIR source=lib/ci-gate-repin.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/ci-gate-repin.sh"
+CG_MODE=0
+CG_FIX=0
+CG_SUITE=""
+CG_SHA=""
+CG_SKIP=""
+CG_OWNERS_GIVEN=0
 # What land_pr adds beyond the re-pointed workflow files (phase 3 only): paths
 # relative to the repository, read from LAND_EXTRA_ROOT; text for the PR body;
 # a label for the PR.
@@ -2440,7 +2460,7 @@ main() {
       --fix) DO_FIX=1 ;;
       --repair-illegal) REPAIR_ILLEGAL=1 ;;
       --to) TARGET_SHA="$2"; shift ;;
-      --owners) OWNERS="$2"; shift ;;
+      --owners) OWNERS="$2"; CG_OWNERS_GIVEN=1; shift ;;
       --only) ONLY_REPO="$2"; shift ;;
       --out) OUT_FILE="$2"; shift ;;
       --limit) LIMIT="$2"; shift ;;
@@ -2452,10 +2472,27 @@ main() {
       --hook-result) HOOK_RESULT_DIR="$2"; shift ;;
       --self-test) self_test; exit $? ;;
       -h|--help) sed -n '2,/^set -uo pipefail$/p' "$0" | sed '$d'; exit 0 ;;
+      --ci-gate) CG_MODE=1 ;;
+      --fix-ci-gate) CG_MODE=1; CG_FIX=1 ;;
+      --suite) CG_SUITE="$2"; shift ;;
+      --suite-sha) CG_SHA="$2"; shift ;;
+      --skip) CG_SKIP="$2"; shift ;;
       *) log "unknown option: $1"; exit 2 ;;
     esac
     shift
   done
+
+  # The CI-gate re-pin is its own mode too: it moves a proven-cicd pin and
+  # never a standards pin, so it shares no pull request with the pin modes.
+  if [ "$CG_MODE" -eq 1 ]; then
+    if [ "$DO_FIX" -eq 1 ] || [ "$DO_FIX_CONTENT" -eq 1 ] || [ "$ENSURE_SQUABBLER" -eq 1 ] \
+       || [ "$REPAIR_ILLEGAL" -eq 1 ] || [ -n "$PROVEN_SHA" ]; then
+      log "--ci-gate and --fix-ci-gate cannot be combined with the pin or content modes."; exit 2
+    fi
+    gh_ok || { log "FATAL: gh is not authenticated. Probe with 'gh api user' by EXIT CODE."; exit 1; }
+    cg_main "$CG_FIX"; exit $?
+  fi
+  if [ -n "$CG_SUITE$CG_SHA$CG_SKIP" ]; then log "--suite, --suite-sha and --skip need --ci-gate or --fix-ci-gate."; exit 2; fi
 
   # --fix-content is its own write mode: it touches stamped copies only, and
   # never a pin, a lock or a squabbler caller. Mixing it with the pin modes

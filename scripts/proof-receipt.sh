@@ -88,6 +88,19 @@
 #                           same for --write and --check: a receipt written
 #                           with it does not match a check without it.  With
 #                           0 the output is what it was before the option.
+#   RECEIPT_REQUIRE_CURRENT optional, 0 (the default) or 1.  A receipt that
+#                           was derived stale is honest and counts toward no
+#                           grade, so --check accepts a receipt that records
+#                           it.  With 1, --check refuses while any receipt is
+#                           stale: the home gate then holds every leg to a
+#                           run of the tree as it is, and a change to a proof
+#                           cannot merge before its leg has run again.
+#   RECEIPT_PROOF_DEBT      optional: the home proof-debt index, when it is
+#                           not docs/proof-debt.md or docs/proof-debt.adoc
+#                           (TRUSTED-BASE-REDUCTION-POLICY allows a section
+#                           of the proof-status file).  A current run that
+#                           reports an axiom of disposition c is refused
+#                           unless the index is tracked and names the axiom.
 # The checker-image list (PROOF-POLICY §8.2) is
 # $RECEIPT_STD/3-practice/proof-checker-images.json, which the home script
 # fetches and pins by SHA-256 with the other standards files.  No variable
@@ -162,6 +175,18 @@
 #                           A current run checks every claim with its leg,
 #                           and is refused here.  Default: every run covers
 #                           every claim with its leg.
+#   receipt_axiom_scope     the claims an axiom of a current run was
+#                           reported for, when the checker reports axioms
+#                           per theorem (as `#print axioms` and `Print
+#                           Assumptions` do), one axiom a line:
+#                           prover | axiom name | claim ids
+#                           (space-separated).  That axiom is then listed on
+#                           the current receipt of those claims only, and
+#                           only their legs take it into their token and
+#                           their grade.  An axiom of the row with no line
+#                           here is listed under every claim with that leg,
+#                           so leaving a line out can add an axiom to a
+#                           claim but never hide one.  Default: none.
 #   receipt_extra_legs      legs outside dependent type theory (§8.3), one a
 #                           line: claim id | prover | route | §2.2 state |
 #                           reason.  The prover is a lowercase name other than
@@ -243,6 +268,11 @@ _receipt_digest() {
   local prover="$1" paths p
   paths="$(_receipt_inputs "$prover")"
   [[ -n "$paths" ]] || receipt_die "the $prover leg has no inputs"
+  # §8.5.1, owner ruling: a Lean lake-manifest.json is a pinned input.  A
+  # repository with a Lean leg commits it, and the receipt cites it by hash.
+  if [[ "$prover" == lean ]] && ! grep -qE '(^|/)lake-manifest\.json$' <<< "$paths"; then
+    receipt_die "the lean leg's input set holds no lake-manifest.json: PROOF-POLICY §8.5.1 makes it a pinned input, so commit it and list it in receipt_inputs"
+  fi
   while IFS= read -r p; do
     git ls-files --error-unmatch -- "$p" >/dev/null 2>&1 || receipt_die "$p is not tracked by git"
     # A pathspec also matches a directory with tracked files; an input is a file.
@@ -606,6 +636,76 @@ _receipt_in_scope() {
   ids="$(awk -F'|' -v p="$prover" -v r="$run" '$1==p && $2==r{print $3}' "$_receipt_scope_file")"
   [[ -z "$ids" || " $ids " == *" $_receipt_claim "* ]]
 }
+# ── Axiom scopes ──────────────────────────────────────────────────────────────
+# A run row holds every axiom the run reported.  `#print axioms` and `Print
+# Assumptions` report per theorem, so a home script may say which claims each
+# axiom was reported for (receipt_axiom_scope).  $_receipt_axiom_scope_file
+# holds "prover|axiom|claim ids" rows, checked.
+_receipt_axiom_scope_file=
+_receipt_load_axiom_scope() {
+  local row prover name ids id
+  _receipt_axiom_scope_file="$(mktemp)"; _receipt_tmpfiles+=("$_receipt_axiom_scope_file" "$_receipt_axiom_scope_file.raw")
+  : > "$_receipt_axiom_scope_file.raw"
+  declare -F receipt_axiom_scope >/dev/null && _receipt_hook "$_receipt_axiom_scope_file.raw" receipt_axiom_scope
+  grep . "$_receipt_axiom_scope_file.raw" > "$_receipt_axiom_scope_file" || true
+  while IFS= read -r row; do
+    [[ "$(tr -cd '|' <<< "$row" | wc -c)" == 2 ]] || receipt_die "an axiom scope needs 3 fields (prover | axiom | claim ids): $row"
+    IFS='|' read -r prover name ids <<< "$row"
+    _receipt_is_prover "$prover" || receipt_die "an axiom scope names an unknown prover: $row"
+    _receipt_has_current "$prover" || receipt_die "an axiom scope narrows a current run, and the $prover leg has none: $row"
+    [[ ",$(_receipt_current_field "$prover" 10)" == *",$name:"* ]] \
+      || receipt_die "an axiom scope names $name, which the current $prover run did not report: $row"
+    [[ -n "${ids// /}" ]] || receipt_die "an axiom scope names no claim; an axiom that no claim rests on is not in the row: $row"
+    for id in $ids; do
+      awk -F'|' -v i="$id" '$1==i && $3=="theorem"{f=1} END{exit !f}' "$_receipt_claims_file" \
+        || receipt_die "an axiom scope names $id, which is no theorem claim of receipt_claims: $row"
+    done
+  done < "$_receipt_axiom_scope_file"
+  [[ "$(cut -d'|' -f1,2 "$_receipt_axiom_scope_file" | sort | uniq -d | wc -l)" == 0 ]] || receipt_die 'an axiom has two axiom scopes'
+}
+# The axioms of the current run of prover $1 that the claim being emitted
+# rests on: the row's list, less each axiom whose scope leaves this claim out.
+# Outside a claim, and with no scope, it is the row's list.
+_receipt_claim_axioms() {
+  local list x ids out=''
+  local -a a
+  list="$(_receipt_current_field "$1" 10)"
+  if [[ -z "$list" || -z "$_receipt_claim" || ! -s "$_receipt_axiom_scope_file" ]]; then printf '%s' "$list"; return 0; fi
+  IFS=',' read -ra a <<< "$list"
+  for x in "${a[@]}"; do
+    ids="$(awk -F'|' -v p="$1" -v n="${x%:*}" '$1==p && $2==n{print $3}' "$_receipt_axiom_scope_file")"
+    if [[ -z "$ids" || " $ids " == *" $_receipt_claim "* ]]; then out+="${out:+,}$x"; fi
+  done
+  printf '%s' "$out"
+}
+# TRUSTED-BASE-REDUCTION-POLICY: a necessary axiom (disposition c) is
+# enumerated in the home proof-debt index with its justification.  A current
+# run that reports one is refused unless the index is tracked and names it.
+_receipt_check_proof_debt() {
+  local p x f idx=''
+  local -a a
+  for p in "${_receipt_provers[@]}"; do
+    _receipt_has_current "$p" || continue
+    IFS=',' read -ra a <<< "$(_receipt_current_field "$p" 10)"
+    for x in "${a[@]}"; do
+      [[ "$x" == *:c ]] || continue
+      if [[ -z "$idx" ]]; then
+        if [[ -n "${RECEIPT_PROOF_DEBT:-}" ]]; then
+          git ls-files --error-unmatch -- "$RECEIPT_PROOF_DEBT" >/dev/null 2>&1 \
+            || receipt_die "RECEIPT_PROOF_DEBT names $RECEIPT_PROOF_DEBT, which is not tracked by git"
+          idx="$RECEIPT_PROOF_DEBT"
+        else
+          for f in docs/proof-debt.md docs/proof-debt.adoc; do
+            if git ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then idx="$f"; break; fi
+          done
+        fi
+        [[ -n "$idx" ]] || receipt_die "the current $p run reported ${x%:*} as a necessary axiom (c), and the repository has no proof-debt index: TRUSTED-BASE-REDUCTION-POLICY wants it in docs/proof-debt.md with its justification (or name the index in RECEIPT_PROOF_DEBT)"
+      fi
+      grep -qwF -- "${x%:*}" "$idx" \
+        || receipt_die "the current $p run reported ${x%:*} as a necessary axiom (c), and the proof-debt index $idx does not name it"
+    done
+  done
+}
 # PROOF-POLICY §2.1: the Agda invocation is at least the estate default.
 _receipt_canonical() {
   local w
@@ -615,7 +715,7 @@ _receipt_canonical() {
 }
 # A leg's witness counts only if every axiom its current receipt reports has
 # disposition c (§8.4).
-_receipt_axioms_ok() { local x; x=",$(_receipt_current_field "$1" 10),"; [[ "$x" != *':b,'* && "$x" != *':debt,'* ]]; }
+_receipt_axioms_ok() { local x; x=",$(_receipt_claim_axioms "$1"),"; [[ "$x" != *':b,'* && "$x" != *':debt,'* ]]; }
 # §8.3, as the reader derives it: a claim is foundation-diverse when one of its
 # legs outside dependent type theory is kernel-checked (its token is proven or
 # proven-with-postulates, which here means RECONCILED), every axiom its current
@@ -691,7 +791,7 @@ _receipt_kernel_checked() { [[ "$1" == RECONCILED || "$1" == COQ-CHECKED || "$1"
 _receipt_leg_token() {
   local state="$1" prover="$2"
   if ! _receipt_kernel_checked "$state"; then printf 'open'
-  elif _receipt_has_current "$prover" && [[ -n "$(_receipt_current_field "$prover" 10)" ]]; then printf 'proven-with-postulates'
+  elif _receipt_has_current "$prover" && [[ -n "$(_receipt_claim_axioms "$prover")" ]]; then printf 'proven-with-postulates'
   else printf 'proven'; fi
 }
 # A leg's receipts, then $2 (the closing parentheses) on the last line.  The
@@ -793,7 +893,7 @@ _receipt_emit_receipts() {
         printf '               :state current\n'
         _receipt_emit_manifest "$prover"
         _receipt_emit_imports "$prover"
-        _receipt_emit_axioms "$axioms"
+        _receipt_emit_axioms "$(_receipt_claim_axioms "$prover")"
       elif [[ "${RECEIPT_KEEP_LINEAGE_DETAIL:-0}" == 1 ]]; then
         # What the run read stays on the receipt: the digest and axioms of its
         # ledger row, and the manifest when it can be shown to hash to it.
@@ -867,14 +967,15 @@ _receipt_emit() {
   _receipt_emit_echoes
   while IFS='|' read -r id token kind coq coq_state lean lean_state coq_reason lean_reason; do
     [[ "$kind" == theorem ]] || continue
-    # §5: the typed Agda token must agree with what the Agda run reported.
-    if [[ "$token" == proven ]] && _receipt_has_current agda && [[ -n "$(_receipt_current_field agda 10)" ]]; then
+    _receipt_claim="$id"
+    # §5: the typed Agda token must agree with what the Agda run reported for
+    # this claim.
+    if [[ "$token" == proven ]] && _receipt_has_current agda && [[ -n "$(_receipt_claim_axioms agda)" ]]; then
       receipt_die "claim $id: the current Agda run reported axioms, so its token is proven-with-postulates, not proven"
     fi
-    if [[ "$token" == proven-with-postulates ]] && _receipt_has_current agda && [[ -z "$(_receipt_current_field agda 10)" ]]; then
+    if [[ "$token" == proven-with-postulates ]] && _receipt_has_current agda && [[ -z "$(_receipt_claim_axioms agda)" ]]; then
       receipt_die "claim $id: its token proven-with-postulates names axioms, but the current Agda run reported none"
     fi
-    _receipt_claim="$id"
     printf '  (claim :id "%s" :pwg %s :foundation-diverse %s\n' "$id" "$(_receipt_pwg_of "$token" "$coq" "$coq_state" "$lean" "$lean_state")" "$(_receipt_diverse_of "$id")"
     # A claim with no Agda proof yet (its token is not proven or
     # proven-with-postulates) is AGDA-PENDING and carries no Agda receipt: the
@@ -963,6 +1064,8 @@ _receipt_prepare() {
   # derived superseded run may carry one.
   _receipt_derive_states
   _receipt_load_scope
+  _receipt_load_axiom_scope
+  _receipt_check_proof_debt
   # §8.2: the checker-image list, read once here in the parent shell (the
   # grades are derived in subshells, which would lose a lazily read copy).
   _receipt_load_checker_images
@@ -1383,6 +1486,12 @@ _receipt_main() {
       _receipt_fallback_commit="$(sed -n 's/^  :source-commit "\([0-9a-f]*\)"$/\1/p' "$RECEIPT_OUT")"
       _receipt_prepare
       _receipt_note_stale
+      case "${RECEIPT_REQUIRE_CURRENT:-0}" in
+        0) ;;
+        1) (( ${#_receipt_stale_notes[@]} == 0 )) \
+             || receipt_die "RECEIPT_REQUIRE_CURRENT is set and ${#_receipt_stale_notes[@]} receipt(s) are stale: run each stale leg on this tree and record the run" ;;
+        *) receipt_die "RECEIPT_REQUIRE_CURRENT is 0 or 1, not '${RECEIPT_REQUIRE_CURRENT}'" ;;
+      esac
       _receipt_check_currency
       tmp="$(mktemp)"; _receipt_tmpfiles+=("$tmp")
       _receipt_emit > "$tmp"

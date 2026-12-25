@@ -1023,6 +1023,24 @@ digest (the commit is not here, or the input set has moved) is written
 without the manifest, and the generator says so. None of it counts toward a
 grade (§8.4). The setting must be the same for `--write` and `--check`.
 
+A run row lists every axiom its run reported. `#print axioms` and
+`Print Assumptions` report per theorem, so a home script may define
+`receipt_axiom_scope`, which names the claims each axiom of a current run was
+reported for. The generator then lists that axiom on the current receipt of
+those claims only, and only their legs take it into their token and their
+grade. An axiom with no scope is listed under every claim with that leg, so
+leaving a scope out can add an axiom to a claim but never hide one.
+
+The generator also refuses three things on a home repository's behalf. A Lean
+input set must hold `lake-manifest.json`, the pinned input above. A current
+run that reports an axiom of disposition `c` needs the home proof-debt index
+of TRUSTED-BASE-REDUCTION-POLICY to be tracked and to name the axiom; the
+index is `docs/proof-debt.md` or `docs/proof-debt.adoc`, or the file
+`RECEIPT_PROOF_DEBT` names. And a home script may set
+`RECEIPT_REQUIRE_CURRENT=1`: `--check` then refuses while any receipt is
+stale. Without it a receipt that records a stale leg passes, because the
+record is honest and the leg counts toward no grade.
+
 `scripts/tests/proof-receipt-test.sh` tests the generator, including
 an `(import …)` of a pinned sibling. Using it is a convenience, not a rule:
 the reader decides what a receipt is.

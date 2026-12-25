@@ -239,6 +239,9 @@ mod tests {
         let c = [false, false, false, true, false, false, false];
         // The opener at 2 is inside the first pragma; 5 is never closed.
         assert_eq!(pragma_spans(&o, &c), (vec![(0, 3)], Some(5)));
-        assert_eq!(pragma_spans(&[false, true], &[true, false]), (vec![], Some(1)));
+        assert_eq!(
+            pragma_spans(&[false, true], &[true, false]),
+            (vec![], Some(1))
+        );
     }
 }

@@ -1,0 +1,3 @@
+;; SPDX-License-Identifier: MPL-2.0
+; dispatch fixture: estate_chora.deed dispatches to estate-deed, before the <stem>_chora.deed pattern
+(estate-deed :schema-version "1.0.0")

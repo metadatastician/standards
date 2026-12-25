@@ -44,6 +44,11 @@ printf 'import T.A\n' >"$R/legs/lean/T.lean"
 printf 'name = "t"\n' >"$R/legs/lean/lakefile.toml"
 mkdir -p "$R/legs/isabelle"; printf 'theory T imports Main begin lemma t: True by simp end\n' >"$R/legs/isabelle/T.thy"
 printf 'leanprover/lean4:v4.24.0\n' >"$R/legs/lean/lean-toolchain"
+# §8.5.1: a Lean lake-manifest.json is a pinned input, committed with the leg.
+printf '{"packages":[],"version":"1.1.0"}\n' >"$R/legs/lean/lake-manifest.json"
+# The proof-debt index of TRUSTED-BASE-REDUCTION-POLICY names each necessary
+# axiom (disposition c) a run may report.
+mkdir -p "$R/docs"; printf '## (c) Necessary axiom\n\nClassical: excluded middle, needed by T.\npropext: needed by T.\nfunext: needed by T.\nX: a name the tests use.\n' >"$R/docs/proof-debt.md"
 printf '%s\n' "$SC" >"$R/scripts/sibling.pin"
 printf '| T-1 | proven\n| T-2 | tested-only\n' >"$R/STATUS.adoc"
 printf '| T-1 | RECONCILED | RECONCILED\n' >"$R/legs/README.adoc"
@@ -60,10 +65,13 @@ RECEIPT_REPOSITORY="\${HOME_REPOSITORY:-o/home}"
 RECEIPT_DEFAULT_BRANCH="\${DEFAULT_BRANCH:-main}"
 RECEIPT_CANONICAL_NAME=t-proof-receipt
 [ -z "\${BEHOLDING:-}" ] || RECEIPT_BEHOLDING_CHORA="\$BEHOLDING"
+[ -z "\${REQUIRE_CURRENT:-}" ] || RECEIPT_REQUIRE_CURRENT="\$REQUIRE_CURRENT"
+[ -z "\${PROOF_DEBT:-}" ] || RECEIPT_PROOF_DEBT="\$PROOF_DEBT"
 RECEIPT_SCRIPT=scripts/grade-receipt.sh
 SIB="$SIB"
 receipt_claims() { printf '%s\n' 'T-1|proven|theorem|re-proved|RECONCILED|re-proved|RECONCILED||' 'T-2|tested-only|demonstration|n/a|n/a|n/a|n/a||'; [ -z "\${SECOND:-}" ] || printf '%s\n' 'T-3|proven|theorem|re-proved|RECONCILED|re-proved|RECONCILED||'; [ -z "\${PENDING:-}" ] || printf 'T-4|%s\n' "\$PENDING"; }
 receipt_run_scope() { [ -z "\${SCOPE:-}" ] || printf '%s\n' "\$SCOPE"; }
+receipt_axiom_scope() { [ -z "\${AXSCOPE:-}" ] || printf '%s\n' "\$AXSCOPE"; }
 receipt_runs() { if [ -n "\${PARTIAL_FAIL:-}" ]; then cat runs.rows; return 3; fi; [ -z "\${FAIL_RUNS:-}" ] || return 4; cat "\${RUNS_FILE:-runs.rows}"; }
 receipt_echoes() { if [ -n "\${ECHO_ROW:-}" ]; then printf "%s\\n" "\$ECHO_ROW"; fi; }
 receipt_header() { printf ';; SPDX-License-Identifier: CC-BY-SA-4.0\n;; test receipt (a comment may say :pwg PWG-1 without moving the control)\n'; }
@@ -532,6 +540,76 @@ RUNS_FILE="$WORK/scope.rows" SECOND=1 SCOPE='rocq|https://ci.example/run/1' expe
 RUNS_FILE="$WORK/scope.rows" SECOND=1 SCOPE="$SC1"$'\n'"$SC1" expect "two scopes of one run are refused" 1 "a run has two run scopes" --check
 RUNS_FILE="$WORK/scope.rows" SECOND=1 SCOPE='coq|https://ci.example/run/1|T-1' expect "a scope naming an unknown prover is refused" 1 "a run scope names an unknown prover" --check
 RUNS_FILE="$WORK/scope.rows" SECOND=1 expect "dropping the scope makes the receipt stale for --check" 1 "does not match the tree and the ledgers" --check
+
+# Axiom scope (receipt_axiom_scope): #print axioms and Print Assumptions report
+# per theorem, so an axiom of a run is listed under the claims it was reported
+# for.  The Lean run 9 reports propext; T-3 rests on it and T-1 does not.
+cp "$R/verification/receipts/t_praxis.deed" "$WORK/keep_praxis.deed"
+awk -F'|' 'BEGIN{OFS="|"} $1=="lean" && $2 ~ /run\/9$/{$10="propext:c"} {print}' "$WORK/scope.rows" >"$WORK/ax.rows"
+RUNS_FILE="$WORK/ax.rows" SECOND=1 expect "a Lean axiom with no scope writes" 0 "WROTE" --write
+_q=$(leg_of T-1 lean || :); grep -q '(axiom :name "propext" :disposition c)' <<<"$_q" \
+  && ok "without a scope the axiom is listed under every claim with that leg" || bad "the unscoped axiom is missing under T-1"
+RUNS_FILE="$WORK/ax.rows" SECOND=1 AXSCOPE='lean|propext|T-3' expect "an axiom scoped to T-3 writes, and the reader accepts it" 0 "WROTE" --write
+_q=$(leg_of T-3 lean || :); grep -q '(axiom :name "propext" :disposition c)' <<<"$_q" \
+  && ok "the axiom is listed under the claim it was reported for" || bad "the scoped axiom is missing under T-3"
+grep -q ':token proven-with-postulates' <<<"$_q" && ok "that leg's token is proven-with-postulates" || bad "T-3's Lean leg is not proven-with-postulates"
+_q=$(leg_of T-1 lean || :); grep -q '(axiom ' <<<"$_q" \
+  && bad "the axiom is listed under a claim it was not reported for" || ok "and not under a claim it was not reported for"
+grep -q '(axioms))' <<<"$_q" && ok "that claim's current receipt says the checker reported none" || bad "T-1's Lean receipt lost its (axioms)"
+grep -q ':token proven :state' <<<"$_q" && ok "and its leg stays proven" || bad "T-1's Lean leg lost its proven token"
+RUNS_FILE="$WORK/ax.rows" SECOND=1 AXSCOPE='lean|propext|T-3' expect "--check passes on a receipt with an axiom scope" 0 "PASS: negative control" --check
+RUNS_FILE="$WORK/ax.rows" SECOND=1 expect "dropping the axiom scope fails --check" 1 "does not match the tree and the ledgers" --check
+# The grade follows the scope: an axiom that is debt stops the leg counting
+# for the claims that rest on it, and for no other claim.
+awk -F'|' 'BEGIN{OFS="|"} $1=="lean" && $2 ~ /run\/9$/{$10="propext:debt"} {print}' "$WORK/scope.rows" >"$WORK/axdebt.rows"
+out=$(cd "$R" && RUNS_FILE="$WORK/axdebt.rows" SECOND=1 bash scripts/grade-receipt.sh --write 2>&1) || bad "a debt axiom with no scope does not write"
+grep -q 'T-1  PWG-2i ' <<<"$out" && grep -q 'T-3  PWG-2i ' <<<"$out" \
+  && ok "a debt axiom with no scope stops the Lean leg counting for every claim" || bad "unscoped debt: $(grep 'PWG' <<<"$out" | tr '\n' ' ')"
+out=$(cd "$R" && RUNS_FILE="$WORK/axdebt.rows" SECOND=1 AXSCOPE='lean|propext|T-3' bash scripts/grade-receipt.sh --write 2>&1) || bad "a scoped debt axiom does not write"
+grep -q 'T-3  PWG-2i ' <<<"$out" && ! grep -q 'T-1  PWG-2i ' <<<"$out" && grep -qE 'T-1  PWG-(1|2ii) ' <<<"$out" \
+  && ok "scoped to T-3, it stops the leg counting for T-3 only" || bad "scoped debt: $(grep 'PWG' <<<"$out" | tr '\n' ' ')"
+# Each refusal, for its own reason.
+RUNS_FILE="$WORK/ax.rows" SECOND=1 AXSCOPE='lean|Quot.sound|T-3' expect "a scope for an axiom the run did not report is refused" 1 "which the current lean run did not report" --write
+RUNS_FILE="$WORK/ax.rows" SECOND=1 AXSCOPE='lean|propext|T-9' expect "an axiom scope naming an unknown claim is refused" 1 "T-9, which is no theorem claim" --write
+RUNS_FILE="$WORK/ax.rows" SECOND=1 AXSCOPE='lean|propext| ' expect "an axiom scope naming no claim is refused" 1 "an axiom scope names no claim" --write
+RUNS_FILE="$WORK/ax.rows" SECOND=1 AXSCOPE='lean|propext' expect "an axiom scope with two fields is refused" 1 "an axiom scope needs 3 fields" --write
+RUNS_FILE="$WORK/ax.rows" SECOND=1 AXSCOPE='coq|propext|T-1' expect "an axiom scope naming an unknown prover is refused" 1 "an axiom scope names an unknown prover" --write
+RUNS_FILE="$WORK/ax.rows" SECOND=1 AXSCOPE='lean|propext|T-3'$'\n''lean|propext|T-1' expect "two scopes of one axiom are refused" 1 "an axiom has two axiom scopes" --write
+awk -F'|' 'BEGIN{OFS="|"} $1=="lean" && $2 ~ /run\/9$/{$8="superseded"; $9="by hand"} {print}' "$WORK/ax.rows" >"$WORK/axold.rows"
+RUNS_FILE="$WORK/axold.rows" SECOND=1 AXSCOPE='lean|propext|T-3' expect "an axiom scope on a leg with no current run is refused" 1 "and the lean leg has none" --write
+
+# The proof-debt index (TRUSTED-BASE-REDUCTION-POLICY): a necessary axiom
+# (disposition c) is refused unless the index is tracked and names it.
+awk -F'|' 'BEGIN{OFS="|"} $1=="lean" && $2 ~ /run\/9$/{$10="Choice:c"} {print}' "$WORK/scope.rows" >"$WORK/axnew.rows"
+RUNS_FILE="$WORK/axnew.rows" SECOND=1 expect "a necessary axiom the index does not name is refused" 1 "the proof-debt index docs/proof-debt.md does not name it" --write
+awk -F'|' 'BEGIN{OFS="|"} $1=="lean" && $2 ~ /run\/9$/{$10="Choice:debt"} {print}' "$WORK/scope.rows" >"$WORK/axnewdebt.rows"
+RUNS_FILE="$WORK/axnewdebt.rows" SECOND=1 expect "an axiom recorded as debt needs no entry as a necessary axiom" 0 "WROTE" --write
+RUNS_FILE="$WORK/ax.rows" SECOND=1 PROOF_DEBT=docs/none.md expect "an index the variable names must be tracked" 1 "docs/none.md, which is not tracked by git" --write
+RUNS_FILE="$WORK/ax.rows" SECOND=1 PROOF_DEBT=STATUS.adoc expect "the index the variable names is the one read" 1 "the proof-debt index STATUS.adoc does not name it" --write
+git -C "$R" mv docs/proof-debt.md docs/elsewhere.md
+RUNS_FILE="$WORK/ax.rows" SECOND=1 expect "a necessary axiom with no index is refused" 1 "the repository has no proof-debt index" --write
+RUNS_FILE="$WORK/ax.rows" SECOND=1 PROOF_DEBT=docs/elsewhere.md expect "and written once the variable names the index" 0 "WROTE" --write
+git -C "$R" mv docs/elsewhere.md docs/proof-debt.md
+
+# \u00A78.5.1: a Lean lake-manifest.json is a pinned input.
+out=$(cd "$R" && bash scripts/grade-receipt.sh --inputs lean)
+grep -qx 'legs/lean/lake-manifest.json' <<<"$out" && ok "the Lean input set holds the lake manifest" || bad "the Lean input set: $out"
+git -C "$R" mv legs/lean/lake-manifest.json legs/lean/manifest.json
+expect "a Lean input set without lake-manifest.json is refused" 1 "holds no lake-manifest.json" --digest lean
+git -C "$R" mv legs/lean/manifest.json legs/lean/lake-manifest.json
+expect "and accepted with it" 0 - --digest lean
+
+# RECEIPT_REQUIRE_CURRENT: a stale receipt is honest, and --check accepts a
+# receipt that records it; a home gate that sets the variable refuses it.
+RUNS_FILE="$WORK/scope.rows" SECOND=1 expect "a receipt with every leg current writes" 0 "WROTE" --write
+RUNS_FILE="$WORK/scope.rows" SECOND=1 REQUIRE_CURRENT=1 expect "RECEIPT_REQUIRE_CURRENT passes while every receipt is current" 0 "PASS: negative control" --check
+printf '(* moved *)\n' >>"$R/legs/rocq/T.v"
+RUNS_FILE="$WORK/scope.rows" SECOND=1 expect "a moved input is written as a stale receipt" 0 "is stale: the leg's inputs changed" --write
+RUNS_FILE="$WORK/scope.rows" SECOND=1 expect "--check accepts a receipt that records the stale leg" 0 "PASS: negative control" --check
+RUNS_FILE="$WORK/scope.rows" SECOND=1 REQUIRE_CURRENT=1 expect "with RECEIPT_REQUIRE_CURRENT, --check refuses it" 1 "RECEIPT_REQUIRE_CURRENT is set and 1 receipt(s) are stale" --check
+RUNS_FILE="$WORK/scope.rows" SECOND=1 REQUIRE_CURRENT=yes expect "RECEIPT_REQUIRE_CURRENT takes 0 or 1" 1 "RECEIPT_REQUIRE_CURRENT is 0 or 1" --check
+gitq -C "$R" checkout -q -- legs/rocq/T.v
+cp "$WORK/keep_praxis.deed" "$R/verification/receipts/t_praxis.deed"
 
 # A claim with no Agda proof yet, and a recheck leg the kernel accepted whose
 # statement is not reconciled (§2.2: the token and the state are separate).

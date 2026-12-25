@@ -146,6 +146,27 @@ Two limits keep the class from hiding a defect. Only the JSON boolean `true`
 is the class. And the class waives nothing at `high`, `critical` or a
 severity the gate does not know: such a finding gates like any other.
 
+== Findings that need no entry: frozen history
+
+A finding in a file under a declared scope prefix needs no entry either, and
+an entry for one never matches. The governance workflow's `scope-excludes`
+input (default `9-archive/`) reaches `apply-baseline.sh` as
+`BASELINE_SCOPE_EXCLUDES`. Such a finding is listed in
+`findings_out_of_scope` and counted in the run summary, and the gate never
+counts it. The scan workflow's input of the same name and the CodeQL
+`paths-ignore` say the same of the same tree.
+
+The reason is the owner ruling of 2026-12-25, "fix, don't renew". Frozen
+history cannot be fixed without falsifying the record, so an acknowledgement
+of it could only be renewed for ever. A scope is a statement about a whole
+prefix and does not expire. A baseline entry is a statement about one finding
+and does.
+
+Each prefix is a plain directory path ending in `/`. An empty part, a
+wildcard or a part that starts with a dot is invalid input, so `.github/`
+and the whole tree cannot be set aside. A finding with no `file`, or at the
+repository root, is always graded.
+
 == What goes in the baseline (and what doesn't)
 
 **Good** entries:

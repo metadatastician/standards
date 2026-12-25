@@ -1,5 +1,5 @@
 = DEED Grammar Specification
-:version: 0.3.1
+:version: 0.3.2
 :status: DRAFT
 :media-type: application/vnd.metadatastician.deed
 :toc:
@@ -34,7 +34,7 @@ throughout and is *not* part of the v0.1 conformance surface.
 parsing. The EBNF in <<concrete-syntax>> is informative.
 +
 NOTE (standards#837): owner ruling 2026-09-19 brought the grammar files
-together — `deed.abnf` (now v2.0.0) is the sole normative grammar. The v0.1.0
+together — `deed.abnf` (now v2.0.1) is the sole normative grammar. The v0.1.0
 DRAFT archive lives at `archive/deed.abnf_v0.1.0-draft` under its true
 version (it was previously misnamed `deed.abnf_v1.0`).
 
@@ -49,6 +49,13 @@ Compatible with:
 [cols="1,1,3"]
 |===
 | Version | Date | Changes
+
+| 0.3.2
+| 2026-12-24
+| Aligned to `deed.abnf` v2.0.1: every deed now has one parse. Only `header`
+  and the empty list changed, and no deed changes verdict. The header is
+  defined under Required header. `deed_lint.js` now refuses a file that is
+  not valid UTF-8, as the grammar always has.
 
 | 0.3.0
 | 2026-11-14
@@ -191,11 +198,12 @@ INVALID). Parsers MUST be deterministic given identical input bytes.
 
 *Line length.* No line of a deed is longer than 998 octets, not counting
 the CR and LF that end it. A document with a longer line is not a
-conforming deed. The bound is the one RFC 5322 Section 2.1.1 sets, and it
-makes the `8bit` encoding label of the media type registration exact
+conforming deed. The bound is the one RFC 5322 Section 2.1.1 sets (owner
+ruling I4, 2026-11-12). It does not make the media type `8bit`: a line may end
+in a bare LF, so its encoding label is `binary`
 (link:../docs/iana/application-vnd.metadatastician.deed-registration.txt[registration draft];
-owner ruling I4, 2026-11-12). `deed.abnf` v1.3.0 states the same
-constraint beside its `deed-file` rule (metadatastician/standards#1473).
+owner ruling, 2026-12-24). `deed.abnf` v1.3.0 states the same
+constraint beside its `deed` rule (metadatastician/standards#1473).
 
 Keywords, document heads, booleans, UUID prefixes, filename dispatch
 literals, and string-escape letters are *case-sensitive*. `repo-deed` is
@@ -286,6 +294,7 @@ part of the deed grammar. A `[section]` header in a `.deed` file is a
 speciation artefact, not a deed.
 ====
 
+[[concrete-syntax]]
 == Concrete syntax
 
 The productions below are *informative EBNF*. If they disagree with
@@ -293,7 +302,7 @@ link:./abnf/deed.abnf[abnf/deed.abnf], the ABNF wins.
 
 ----
 Deed         ::= Header Sep? Form Sep? EOF
-Header       ::= SpdxLine+                  ; see Required header
+Header       ::= SpdxLine                   ; the first; see Required header
 
 Sep          ::= ( WS | COMMENT )+          ; a COMMENT *is* a separator
 
@@ -303,10 +312,10 @@ DocHead      ::= "estate-deed" | "repo-deed" | "estate-atlas-deed"
                | "praxis-deed" | "contractile-deed" | "descriptile-deed"
                                             ; exact, case-sensitive
 
-Field        ::= KEYWORD Sep Value
+Field        ::= KEYWORD Sep Value ( Sep "!" )?   ; "!" marks a blocking rule (J17)
 Value        ::= STRING | SYMBOL | INTEGER | BOOLEAN | UUID5 | UUID8
                | UUID | QUOTED | List
-List         ::= "(" Sep? ( Value ( Sep Value )* )? Sep? ")"
+List         ::= "(" Sep? ( Value ( Sep Value )* Sep? )? ")"
 
 Clause       ::= "(" SYMBOL ( Sep ( Field | Clause ) )* Sep? ")"
 ----
@@ -340,6 +349,10 @@ parenthesis:
 ;; SPDX-FileCopyrightText: © 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
 ;; SPDX-License-Identifier: CC-BY-SA-4.0
 ----
+
+The header is the unbroken run of SPDX lines that opens the file. To the
+grammar the first of them is `header` and the rest are comments, so that a
+deed has one parse.
 
 Each header line MUST match `;; SP "SPDX-" …`. At least one such line is
 required. `SPDX-License-Identifier` MUST appear in that header. The
@@ -428,6 +441,7 @@ The stem is everything before the final suffix (`_chora.deed`,
 `_praxis.deed`, …). Do *not* split on `.` — stems may contain dots
 (`my.project_chora.deed` → stem `my.project`).
 
+[[chora-dispatch-exclusion]]
 Dispatch is exact-stem-first, and `*_chora.deed` *excludes*
 `estate_chora.deed`. The two patterns overlap: the literal string
 `estate_chora.deed` also matches the glob `*_chora.deed`, so a naive glob
@@ -551,6 +565,7 @@ question.
 — a noun, a record of what exists — and keeps its own head. A praxis deed
 is a verb.
 
+[[one-declaration-site]]
 === One declaration site
 
 Vocabulary — types, tropes, lattices — is declared in `estate_chora.deed`
@@ -599,6 +614,7 @@ restore the split with definitions.
  OPERATIONAL TOOLS  — read the MAPS; they do not re-parse repo choras
 ----
 
+[[uuid-semantics]]
 === UUID semantics — state the claim honestly
 
 `#u5"…"` is a UUIDv5: SHA-1 over a public namespace and a public name.
@@ -626,6 +642,7 @@ check that the id belongs to the repository takes its place.
 
 == Semantics: identity, and the self-assertion rule
 
+[[identity]]
 === Identity maps onto BaseRecord
 
 A deed’s identity is not a new invention. It is the already-typed
@@ -686,6 +703,7 @@ forms” without defining atlas/praxis. v0.1 §8.2 matched
 MUST NOT be accepted as identity until they are defined here.
 ====
 
+[[self-assertion]]
 === A self-declaration is an input, never a conclusion
 
 This is the load-bearing semantic rule of the whole format, and it
@@ -713,6 +731,7 @@ owner’s own term, replacing the coinage `veracity-claim`); it does not
 state a veracity state. The cadastre derives the state and emits a
 witness. A bare symbol that a repo writes about itself is not a witness.
 
+[[typechecking]]
 == Typechecking — PROPOSED, pending the typed core
 
 [IMPORTANT]
@@ -956,6 +975,7 @@ A `.deed` file in `strict` mode MUST:
 . Carry the required identity fields in the table in <<identity>>.
 . Not use `_` in any symbol, `#T`/`#F` as booleans, or unknown escapes.
 
+[[validator-change]]
 === The single change the validator needs
 
 Add a fifth identity form — the s-expression head — and accept hyphenated
@@ -997,6 +1017,102 @@ the symbol, so `(estate-deed` is always column-adjacent.
 Do *not* match `:estate-authority` or `:agent-id` until they are in the
 identity table.
 
+[[validator-only]]
+=== Rules the grammar does not carry
+
+`deed.abnf` alone accepts more than the deeds that conform. These are the
+rules `deed_lint.js FILE` enforces on top of it, taken from its code on
+2026-12-24. This table adds no rule; it puts in one place what the ABNF
+comments, this document and CHORA-SPEC 7.1 say. The clause profiles below add
+their own rules under their own flags.
+
+Each fixture is a deed by the grammar and breaks that rule only. Paths are
+under `tools/fixtures/`. `tools/deed-abnf-differential` fails when a rule, a
+row or a fixture goes missing.
+
+[cols="1,3,2"]
+|===
+| Rule | What is refused | Invalid fixture
+
+| `schema-version-once`
+| A form whose top level does not hold exactly one `:schema-version`. One
+  inside a clause does not count.
+| `invalid/inmissing-schema_chora.deed`, `invalid/inschema-nested_chora.deed`,
+  `invalid/inschema-twice_chora.deed`
+
+| `schema-version-string`
+| A top-level `:schema-version` whose value is not a STRING. Any string is
+  accepted: no version syntax is checked.
+| `invalid/inschema-symbol_chora.deed`
+
+| `spdx-line-not-empty`
+| In the unbroken run of `;; SPDX-` lines that opens the file, a line with
+  nothing but white space after `SPDX-`.
+| `invalid/inheader-empty_chora.deed`
+
+| `line-998`
+| A line longer than 998 octets, line-end excluded.
+| `invalid/inline-999_chora.deed`
+
+| `uuid8-colon`
+| A `#u8` body with no `:`.
+| `invalid/inu8-no-colon_chora.deed`
+
+| `uuid8-domain`
+| A `#u8` body whose part before the first `:` is empty or holds anything but
+  printable ASCII (`%x21-7E`).
+| `invalid/inu8-empty-domain_chora.deed`,
+  `invalid/inu8-space-domain_chora.deed`
+
+| `boolean-word`
+| The bare symbol `true`, `false`, `yes` or `no` as the value of a field. The
+  same symbol inside a list, or quoted, is accepted.
+| `invalid/intrue-literal_chora.deed`
+
+| `bang-placement`
+| `!` anywhere but after the `:id` value of a `(rule …)` clause at the top
+  level of a `contractile-deed`.
+| `bang/invalid/Bustfile.deed`, `bang/invalid/Dustfile.deed`,
+  `bang/invalid/Mustfile.deed`, `bang/invalid/rules_praxis.deed`,
+  `bang/invalid/top_chora.deed`
+
+| `identity-no-u5`
+| A `#u5` literal as the value of an identity field (CHORA-SPEC 7.1). The
+  rule reads by name (owner ruling, 2026-11-14), so the same text in a comment
+  or a string is refused too.
+| `invalid/inu5-identity_chora.deed`
+
+| `identity-v8`
+| A `#uuid` of version 5 as the value of an identity field; read by name in
+  the same way.
+| None on disk: `scripts/check-uuid-v8.sh` would flag the file. The case is
+  built at run time in the differential and in `deed_lint.test.js`.
+
+| `file-name`
+| A file name that no pattern in <<chora-dispatch-exclusion>> admits, or a
+  stem with another character than an ASCII letter, a digit, `-`, `.` or `_`.
+| `heads/invalid/ANCHOR.deed`, `State.deed`, `anchor.deed`, `mustfile.deed`,
+  `_praxis.deed`, `a+b_praxis.deed`
+
+| `head-matches-name`
+| A doc-head other than the one the file name dispatches to.
+| `heads/invalid/INTENT.deed`, `heads/invalid/Trustfile.deed`
+
+| `estate-first`
+| `estate_chora.deed` with the head `repo-deed`, although the name also
+  matches `<stem>_chora.deed`.
+| `heads/invalid/estate_chora.deed`
+|===
+
+These are *not* in the table, because the grammar already carries them: no tab
+anywhere, no leading BOM, no control character, lower-case hex, exact case in
+every literal, and nothing but separators after the closing `)`.
+
+This document also says things that `deed_lint.js FILE` does not check. With no
+profile flag it accepts a deed with no `SPDX-License-Identifier` line (only
+some `;; SPDX-` line is needed), with none of the identity fields in
+<<identity>>, with an unknown clause, or with `_` in a symbol.
+
 === Exemptions carry over unchanged
 
 The existing identity exemptions remain: basenames containing
@@ -1004,6 +1120,112 @@ The existing identity exemptions remain: basenames containing
 containing `template`; any file with unfilled placeholders; and any path
 under a configured design tree. These exist because a template
 legitimately has no identity of its own.
+
+[[clause-modules]]
+== Clause modules and their status
+
+`abnf/clauses/` holds 17 modules. Each narrows `clause` or `field` for one
+use; none changes `deed.abnf`. *DRAFT* means not ratified: such a module gates
+only its own fixtures, and no text may cite it as a conformance requirement.
+*PROPOSED* means the header carries no DRAFT mark but the prose specification
+or its decision record is still marked proposed. The table records what the
+files say on 2026-12-24 and ratifies nothing. `deed_lint.test.js` holds the
+version and the DRAFT mark to each header.
+
+[cols="2,1,3,3"]
+|===
+| Module and version | Status | Receipt | What checks it
+
+| `agentic.abnf` 1.0.0
+| DRAFT
+| None: A7 is not ratified
+| `--agentic`; fixtures in CI
+
+| `anchor.abnf` 2.0.0
+| DRAFT
+| None: A7 is not ratified
+| `--anchor`; fixtures in CI
+
+| `common.abnf` 1.0.0
+| DRAFT
+| None: A7 is not ratified
+| Shared rules, no clause of its own; the differential
+
+| `contractiles.abnf` 1.0.0
+| DRAFT
+| None: A7 is not ratified
+| `--contractiles`; fixtures in CI
+
+| `ecosystem.abnf` 1.2.0
+| DRAFT
+| None: A7 is not ratified
+| `--ecosystem`; fixtures in CI
+
+| `edict.abnf` 1.0.0
+| DRAFT
+| None: A7 is not ratified
+| `--edict`; fixtures in CI
+
+| `egress.abnf` 1.0.0
+| PROPOSED
+| None: link:./EGRESS-CLAUSE-SPEC.adoc[its prose] and
+  link:../../../docs/decisions/ADR-009-declared-egress-for-secret-bearing-jobs.adoc[ADR-009]
+  are proposed
+| `--egress`; run on every deed of every repository that calls
+  `deed-conformance.yml`
+
+| `language.abnf` 1.0.0
+| DRAFT
+| None
+| `--chora-language`; fixtures in CI
+
+| `meta.abnf` 1.0.0
+| DRAFT
+| None: A7 is not ratified
+| `--meta`; fixtures in CI
+
+| `neurosym.abnf` 2.0.0
+| DRAFT
+| None: A7 is not ratified
+| `--neurosym`; fixtures in CI
+
+| `praxis.abnf` 1.0.0
+| DRAFT
+| None
+| No flag; the differential only
+
+| `proof-scope.abnf` 1.0.0
+| PROPOSED
+| Owner ruling 2026-12-08 on the clause;
+  link:./PROOF-SCOPE-CLAUSE-SPEC.adoc[its prose] is marked proposed
+| `--proof-scope`; fixtures in the unit tests
+
+| `rsr-criteria.abnf` 0.1.0
+| DRAFT
+| None: "for owner approval"
+| Nothing: no flag, no fixture, not in the differential
+
+| `rsr-profile.abnf` 1.1.0
+| DRAFT
+| None: A7 is not ratified
+| `--rsr-profile`; fixtures in CI
+
+| `rsr-scorecard.abnf` 0.2.0
+| RATIFIED
+| Owner, 2026-11-14 (its header)
+| `--rsr-scorecard`; run on every deed of every repository that calls
+  `deed-conformance.yml`
+
+| `state.abnf` 1.0.0
+| DRAFT
+| None: A7 is not ratified
+| `--state`; fixtures in CI
+
+| `verb-descriptile.abnf` 1.0.0
+| DRAFT
+| None: A7 is not ratified
+| `--verb-descriptile`; fixtures in CI
+|===
 
 == Rulings settled, and rulings still open
 
@@ -1062,13 +1284,15 @@ locally. Either the estate chora gains it, or `extends-vocabulary` lands.
 
 == References
 
-* link:./abnf/deed.abnf[DEED ABNF (v2.0.0, normative)] ·
+* link:./abnf/deed.abnf[DEED ABNF (v2.0.1, normative)] ·
   link:./abnf/archive/deed.abnf_v0.1.0-draft[v0.1.0 DRAFT archive]
 * Clause profiles, each narrowing `clause` for one consumer without changing
   this grammar: link:./abnf/clauses/egress.abnf[`(egress …)`] v1.0.0
   (link:./EGRESS-CLAUSE-SPEC.adoc[prose], ADR-009),
   link:./abnf/clauses/proof-scope.abnf[`(proof-scope …)`] v1.0.0
-  (link:./PROOF-SCOPE-CLAUSE-SPEC.adoc[prose], PROOF-POLICY §3)
+  (link:./PROOF-SCOPE-CLAUSE-SPEC.adoc[prose], PROOF-POLICY §3),
+  link:./abnf/clauses/ci-gate.abnf[`(ci-gate …)`] v1.0.0
+  (link:./CI-GATE-CLAUSE-SPEC.adoc[prose]; owner ruling 2026-12-01)
   and link:./abnf/clauses/rsr-scorecard.abnf[`(rsr-scorecard …)`] v0.2.0
   (link:../mappings/scorecard-corpus-decision.adoc[prose] §6; the clause of a
   `praxis-deed` of `:profile rsr-scorecard`; ratified by the owner on

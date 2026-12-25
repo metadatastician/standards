@@ -4,19 +4,23 @@
 //
 // Grammar-vs-gate differential for the DEED format.
 //
-//   bun differential.js [--cases N] [--seed S] [--edits E] [SEED.deed ...]
+//   bun differential.js [--cases N] [--generated N] [--seed S] [--edits E] [SEED.deed ...]
 //
 // deed.abnf is normative (D308); deed_lint.js is the gate that CI runs. This
 // harness keeps them from drifting apart. It compiles deed.abnf (with the
-// (egress …), (proof-scope …), (anchor …), (contractiles …), edict, verb-descriptile, ecosystem, state, meta, agentic, neurosym, rsr-scorecard and rsr-profile clause profiles and the shared rules of
+// (egress …), (proof-scope …), (ci-gate …), (anchor …), (contractiles …), edict, verb-descriptile, ecosystem, state, meta, agentic, neurosym, rsr-scorecard and rsr-profile clause profiles and the shared rules of
 // clauses/common.abnf) using apg-js, mutates every
 // committed deed with a seeded generator, and asks both the grammar and the
 // gate for a verdict on each variant:
 //
 //   * the gate accepts what the grammar rejects   → FAIL (the gate is lenient)
 //   * the gate rejects what the grammar accepts   → FAIL, unless the gate's
-//     reason is one of its documented semantic checks (SEMANTIC below), which
+//     reason is one of its validator-only rules (VALIDATOR_ONLY below), which
 //     the grammar does not express
+//
+// Beside those edits it compares deeds generated from the grammar, every
+// single-character insertion into one short deed, and a case flip of every
+// letter of every %s literal. It prints how many of each it compared.
 //
 // Every valid fixture must also be accepted by both, every valid egress or anchor
 // fixture's clause must parse as its clause rule, and every anchor fixture
@@ -34,26 +38,45 @@ const ABNF = join(ROOT, "1-formats/deed/spec/abnf");
 const FIXTURES = join(ROOT, "1-formats/deed/tools/fixtures");
 
 // The gate's checks that are semantic, not grammatical (deed_lint.js
-// validate): one STRING :schema-version, a non-empty SPDX payload, the
-// ADR-008 profile-C shape of a #u8 body, no bare true/false/yes/no symbol
-// where a boolean is meant (booleans are #t/#f), and the 998-octet line cap
-// of v1.3.0. The #uuid literal is grammar, not a semantic check.
-const SEMANTIC = [
-  /form must carry exactly one :schema-version/,
-  /:schema-version must be a STRING value/,
-  /SPDX header line is empty/,
-  /uuid8 body .* has no ":"/,
-  /uuid8 domain .* must be non-empty printable ASCII/,
-  /boolean meaning must use #t\/#f/,
-  /a deed line is at most 998 octets/,
-  /'!' is allowed only directly after a rule's :id value in a contractile-deed/,
+// validate): the rules deed.abnf cannot say, or leaves to the validator. Each
+// has a reason the gate gives, and at least one case that breaks that rule and
+// no other: the grammar must accept the case and the gate must refuse it for
+// that reason. A case is a committed fixture under fixtures/, or text built
+// here, its id assembled at runtime, when scripts/check-uuid-v8.sh (which
+// reads committed files by name) would flag it. The list is exhaustive for
+// fixtures/invalid: one that the grammar accepts must be named here. The
+// file-name rules, which need a name and not only a text, are checked with the
+// names below.
+const SPDX = ";; SPDX-License-Identifier: CC-BY-SA-4.0\n";
+const withField = (f) => `${SPDX}(repo-deed :schema-version "1.0.0" ${f})\n`;
+const V5_ID = `#uuid"b32d6be4-73ba-${5}73e-9d61-e57f43c75cd1"`;
+const U5_ID = "#" + 'u5"github.com/o/x"';
+const VALIDATOR_ONLY = [
+  { rule: "schema-version-once", why: /form must carry exactly one :schema-version/,
+    fixtures: ["invalid/inmissing-schema_chora.deed", "invalid/inschema-nested_chora.deed", "invalid/inschema-twice_chora.deed"] },
+  { rule: "schema-version-string", why: /:schema-version must be a STRING value/, fixtures: ["invalid/inschema-symbol_chora.deed"] },
+  { rule: "spdx-line-not-empty", why: /SPDX header line is empty/, fixtures: ["invalid/inheader-empty_chora.deed"] },
+  { rule: "uuid8-colon", why: /uuid8 body .* has no ":"/s, fixtures: ["invalid/inu8-no-colon_chora.deed"] },
+  { rule: "uuid8-domain", why: /uuid8 domain .* must be non-empty printable ASCII/s,
+    fixtures: ["invalid/inu8-empty-domain_chora.deed", "invalid/inu8-space-domain_chora.deed"] },
+  { rule: "boolean-word", why: /boolean meaning must use #t\/#f/, fixtures: ["invalid/intrue-literal_chora.deed"],
+    texts: ["false", "yes", "no"].map((w) => withField(`:a ${w}`)) },
+  { rule: "line-998", why: /a deed line is at most 998 octets/, fixtures: ["invalid/inline-999_chora.deed"] },
+  { rule: "bang-placement", why: /'!' is allowed only directly after a rule's :id value in a contractile-deed/,
+    fixtures: ["Bustfile.deed", "Dustfile.deed", "Mustfile.deed", "rules_praxis.deed", "top_chora.deed"].map((n) => `bang/invalid/${n}`) },
+  { rule: "identity-no-u5", why: /identity field :\S+ carries a #u5 literal/, fixtures: ["invalid/inu5-identity_chora.deed"],
+    texts: [withField(`:uuid ${U5_ID}`), withField(":a 1").trimEnd() + ` ; :uuid ${U5_ID}\n`] },
+  { rule: "identity-v8", why: /identity field :\S+ carries a version \S id \(v5-identity\)/, fixtures: [],
+    texts: [withField(`:uuid ${V5_ID}`), withField(":a 1").trimEnd() + ` ; :uuid ${V5_ID}\n`] },
 ];
+const SEMANTIC = VALIDATOR_ONLY.map((r) => r.why);
 
 function args(argv) {
-  const opts = { cases: 4000, seed: 20261104, edits: 3, seeds: [] };
+  const opts = { cases: 4000, generated: 2000, seed: 20261104, edits: 3, seeds: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--cases") opts.cases = Number(argv[++i]);
+    else if (a === "--generated") opts.generated = Number(argv[++i]);
     else if (a === "--seed") opts.seed = Number(argv[++i]);
     else if (a === "--edits") opts.edits = Number(argv[++i]);
     else opts.seeds.push(a);
@@ -68,6 +91,7 @@ function compileGrammar() {
     (readFileSync(join(ABNF, "deed.abnf"), "utf8") + "\n" +
       readFileSync(join(ABNF, "clauses/egress.abnf"), "utf8") + "\n" +
       readFileSync(join(ABNF, "clauses/proof-scope.abnf"), "utf8") + "\n" +
+      readFileSync(join(ABNF, "clauses/ci-gate.abnf"), "utf8") + "\n" +
       readFileSync(join(ABNF, "clauses/common.abnf"), "utf8") + "\n" +
       readFileSync(join(ABNF, "clauses/anchor.abnf"), "utf8") + "\n" +
       readFileSync(join(ABNF, "clauses/contractiles.abnf"), "utf8") + "\n" +
@@ -225,7 +249,7 @@ const fail = (kind, detail) => failures.push({ kind, detail });
 
 // 1. Fixtures: every valid fixture passes both; every valid egress or anchor
 //    fixture's clause parses as its clause rule.
-for (const [dir, clause] of [["valid", null], ["heads/valid", null], ["bang/valid", null], ["egress/valid", "egress"], ["proof-scope/valid", "proof-scope"], ["anchor/valid", "anchor"], ["contractiles/valid", "contractiles"], ["rsr-scorecard/valid", "rsr-scorecard"], ["rsr-profile/valid", "rsr-profile"], ["chora-language/valid", "language"]]) {
+for (const [dir, clause] of [["valid", null], ["heads/valid", null], ["bang/valid", null], ["egress/valid", "egress"], ["proof-scope/valid", "proof-scope"], ["ci-gate/valid", "ci-gate"], ["anchor/valid", "anchor"], ["contractiles/valid", "contractiles"], ["rsr-scorecard/valid", "rsr-scorecard"], ["rsr-profile/valid", "rsr-profile"], ["chora-language/valid", "language"]]) {
   for (const name of readdirSync(join(FIXTURES, dir)).sort()) {
     const text = readFileSync(join(FIXTURES, dir, name), "utf8");
     if (!grammarAccepts(grammar, "deed", text)) fail("fixture rejected by deed.abnf", `${dir}/${name}`);
@@ -240,6 +264,54 @@ for (const [dir, clause] of [["valid", null], ["heads/valid", null], ["bang/vali
       // silently skipped.
       if (e === null && !name.startsWith(`no-${clause}`)) fail(`${clause} fixture has no extractable (${clause} …) clause`, `${dir}/${name}`);
     }
+  }
+}
+// One reading. apg-js takes the first parse it finds, so it cannot see that a
+// text has two. This counts every parse, over the opcodes apg-js compiled. A
+// deed must have exactly one: with two, which lines are its header, or which
+// separator a space belongs to, would depend on the parser.
+{
+  const ALT = 1, CAT = 2, REP = 3, RNM = 4, TRG = 5, TBS = 6;
+  const parses = (start, text) => {
+    const s = Buffer.from(text, "utf8");
+    const memo = new Map();
+    const add = (m, end, n) => m.set(end, (m.get(end) ?? 0) + n);
+    // Where the opcode k of a rule can end when it starts at i, and in how many ways.
+    const at = (ops, k, i) => {
+      const o = ops[k];
+      const out = new Map();
+      if (o.type === ALT) for (const c of o.children) for (const [e, n] of at(ops, c, i)) add(out, e, n);
+      else if (o.type === CAT || o.type === REP) {
+        const seq = o.type === CAT;
+        let ends = new Map([[i, 1]]);
+        if (!seq && o.min === 0) add(out, i, 1);
+        for (let t = 0; ends.size > 0 && t < (seq ? o.children.length : o.max); t++) {
+          const next = new Map();
+          for (const [e, n] of ends) for (const [f, m] of at(ops, seq ? o.children[t] : k + 1, e)) if (seq || f > e) add(next, f, n * m);
+          ends = next;
+          if (!seq && t + 1 >= o.min) for (const [e, n] of ends) add(out, e, n);
+        }
+        if (seq) return ends;
+      } else if (o.type === RNM) {
+        const key = o.index * (s.length + 1) + i;
+        if (!memo.has(key)) memo.set(key, at(grammar.rules[o.index].opcodes, 0, i));
+        return memo.get(key);
+      } else if (o.type === TRG) { if (i < s.length && s[i] >= o.min && s[i] <= o.max) add(out, i + 1, 1); }
+      else if (o.string.every((c, j) => s[i + j] === c || (o.type !== TBS && s[i + j] === c - 32 && c >= 97 && c <= 122))) add(out, i + o.string.length, 1);
+      return out;
+    };
+    return at(grammar.rules.find((r) => r.name === start).opcodes, 0, 0).get(s.length) ?? 0;
+  };
+  const one = (start, text, name) => {
+    const n = parses(start, text);
+    if (n !== 1) fail(`deed.abnf reads a text in ${n} ways, not one`, `${name} as ${start}`);
+  };
+  for (const h of [";; SPDX-A\n", ";; SPDX-A\n;; SPDX-B\n", ";; SPDX-A\n;; SPDX-B\n; c\n\n;; SPDX-C\n"]) one("deed", `${h}(repo-deed :schema-version "1" :a '( ) (c :b (  x ) ) )\n`, JSON.stringify(h));
+  for (const l of ["()", "( )", "(  )", "(\n)", "( ;c\n )", "( a )", "((  ) ( ))"]) one("list", l, JSON.stringify(l));
+  for (const l of ["()", "( )", "(  )", '( "a" )']) { one("str-list", l, l); one("endpoints-field", `:endpoints ${l.replace("a", "a.example:443")}`, l); }
+  for (const l of ["()", "( )", "( a  b )"]) one("symbol-list", l, l);
+  for (const dir of ["valid", "heads/valid", "bang/valid"]) {
+    for (const name of readdirSync(join(FIXTURES, dir)).sort()) one("deed", readFileSync(join(FIXTURES, dir, name), "utf8"), `${dir}/${name}`);
   }
 }
 for (const name of ANCHOR_GRAMMAR_REJECTS) {
@@ -404,6 +476,105 @@ for (const name of readdirSync(join(FIXTURES, "contractiles/invalid")).sort()) {
   if (!grammarAccepts(grammar, "deed", text)) fail("contractiles invalid fixture is not a valid deed", name);
   const e = clauseText(text, "contractiles");
   if (e !== null && !grammarAccepts(grammar, "contractiles-clause", e)) fail("contractiles.abnf refuses a fixture listed as semantic only", name);
+}
+
+// Every rule only the gate enforces, held to its own cases (VALIDATOR_ONLY).
+let validatorOnlyCases = 0;
+for (const { rule, why, fixtures, texts = [] } of VALIDATOR_ONLY) {
+  for (const [name, text] of [...fixtures.map((f) => [f, readFileSync(join(FIXTURES, f), "utf8")]), ...texts.map((t) => [JSON.stringify(t), t])]) {
+    validatorOnlyCases++;
+    if (!grammarAccepts(grammar, "deed", text)) fail(`${rule}: deed.abnf refuses a case that must break only this rule`, name);
+    const gate = gateVerdict(text);
+    if (gate.ok || !why.test(gate.why)) fail(`${rule}: deed_lint.js does not refuse a case for this rule`, `${name}: ${gate.ok ? "accepted" : gate.why}`);
+  }
+}
+// The specification lists the same rules for a reader (its '[[validator-only]]'
+// table). Each rule here has a row there that names its fixtures, and each row
+// there is a rule here or one of the file-name rules.
+{
+  const spec = readFileSync(join(ROOT, "1-formats/deed/spec/DEED-GRAMMAR-SPEC.adoc"), "utf8");
+  const table = spec.split("[[validator-only]]")[1]?.split("\n|===")[1] ?? "";
+  const rows = new Map(table.split(/\n(?=\| `[a-z0-9-]+`\n)/).slice(1).map((r) => [/^\| `([a-z0-9-]+)`/.exec(r)[1], r]));
+  const FILE_NAME_RULES = ["file-name", "head-matches-name", "estate-first"];
+  for (const { rule, fixtures } of VALIDATOR_ONLY) {
+    if (!rows.has(rule)) fail("a validator-only rule has no row in DEED-GRAMMAR-SPEC.adoc", rule);
+    else for (const f of fixtures) if (!rows.get(rule).includes(f)) fail("a fixture is missing from its row in DEED-GRAMMAR-SPEC.adoc", `${rule}: ${f}`);
+  }
+  for (const r of FILE_NAME_RULES) if (!rows.has(r)) fail("a validator-only rule has no row in DEED-GRAMMAR-SPEC.adoc", r);
+  for (const r of rows.keys()) if (!FILE_NAME_RULES.includes(r) && !VALIDATOR_ONLY.some((v) => v.rule === r)) fail("a row in DEED-GRAMMAR-SPEC.adoc is no rule of deed_lint.js", r);
+}
+for (const name of readdirSync(join(FIXTURES, "invalid")).sort()) {
+  const listed = VALIDATOR_ONLY.some((r) => r.fixtures.includes(`invalid/${name}`));
+  if (!listed && grammarAccepts(grammar, "deed", readFileSync(join(FIXTURES, "invalid", name), "utf8"))) {
+    fail("an invalid fixture that deed.abnf accepts is not filed in VALIDATOR_ONLY", name);
+  }
+}
+
+// Case flips, by literal. Every %s"…" literal of deed.abnf that holds a letter
+// must appear in a host below, and each letter of the marked part («…») is
+// flipped in turn. The grammar and the gate must both accept the host as
+// written and both refuse every flip. A host is a deed, or a file name with
+// the rule and the head it dispatches to. A new literal with no host fails.
+let flips = 0;
+{
+  const flipAt = (s, k) => s.slice(0, k) + (s[k] === s[k].toLowerCase() ? s[k].toUpperCase() : s[k].toLowerCase()) + s.slice(k + 1);
+  const abnf = readFileSync(join(ABNF, "deed.abnf"), "utf8").split("\n").map((l) => {
+    let quoted = false;
+    for (let k = 0; k < l.length; k++) {
+      if (l[k] === '"') quoted = !quoted;
+      else if (l[k] === ";" && !quoted) return l.slice(0, k);
+    }
+    return l;
+  }).join("\n");
+  const literals = new Set([...abnf.matchAll(/%s"([^"]*)"/g)].map((m) => m[1]).filter((s) => /[A-Za-z]/.test(s)));
+  const id = '#uuid"«abcdefab-abcd-8abc-»«a»«bcd-abcdefabcdef»"';
+  const heads = ["estate-deed", "repo-deed", "estate-atlas-deed", "praxis-deed", "contractile-deed", "descriptile-deed"];
+  const texts = [
+    `;; «SPDX-»A\n(repo-deed :schema-version "1.0.0")\n`,
+    ...heads.map((h) => `;; SPDX-A\n(«${h}» :schema-version "1.0.0")\n`),
+    withField(":a «#t»"), withField(":a «#f»"), withField(':a "\\«n»"'), withField(':a "\\«t»"'),
+    withField(':a «#u5»"x"'), withField(':a «#u8»"d:x"'), withField(':a «#uuid»"abcdefab-abcd-8abc-abcd-abcdefabcdef"'),
+    withField(`:a ${id}`), withField(':a #uuid"abcdefab-abcd-8abc-«b»bcd-abcdefabcdef"'),
+  ];
+  const names = [
+    ["estate_chora.deed", "estate-file", "estate-deed"], ["ATLAS.deed", "atlas-file", "estate-atlas-deed"],
+    ["0-AI-MANIFEST.deed", "manifest-file", "repo-deed"],
+    ...["Intent", "Must", "Trust", "Adjust", "Dust", "Bust"].map((v) => [`${v}file.deed`, "contractile-file", "contractile-deed"]),
+    ...["META", "STATE", "ECOSYSTEM", "AGENTIC", "NEUROSYM", "PLAYBOOK", "CLADE", "INTENT", "MUST", "TRUST", "ADJUST", "DUST", "BUST"]
+      .map((n) => [`${n}.deed`, "descriptile-file", "descriptile-deed"]),
+    // apg-js repeats possessively, so it cannot accept a legal <stem> name
+    // (see the J14 names below): for these two only the gate is asked.
+    ["0_praxis.deed", null, "praxis-deed"], ["0_chora.deed", null, "repo-deed"],
+  ];
+  const covered = [...texts.flatMap((t) => [...t.matchAll(/«([^»]*)»/g)].map((m) => m[1])), ...names.map(([n]) => n)];
+  for (const l of literals) if (!covered.some((c) => c.includes(l))) fail("a %s literal of deed.abnf has no case-flip host", l);
+  for (const host of texts) {
+    const text = host.replace(/[«»]/g, "");
+    if (!grammarAccepts(grammar, "deed", text) || !gateVerdict(text).ok) fail("a case-flip host is not a deed", text);
+    let k = 0, marked = false;
+    for (const c of host) {
+      if (c === "«" || c === "»") { marked = c === "«"; continue; }
+      if (marked && /[A-Za-z]/.test(c)) {
+        const t = flipAt(text, k);
+        flips++;
+        if (grammarAccepts(grammar, "deed", t)) fail("deed.abnf accepts a case flip", JSON.stringify(t));
+        if (gateVerdict(t).ok) fail("deed_lint.js accepts a case flip", JSON.stringify(t));
+      }
+      k += c.length;
+    }
+  }
+  for (const [name, rule, head] of names) {
+    const text = `;; SPDX-A\n(${head} :schema-version "1.0.0")\n`;
+    const gate = (n) => { try { validate(text, n); return true; } catch { return false; } };
+    if (!gate(name) || (rule && !grammarAccepts(grammar, rule, name))) fail("a case-flip file name does not dispatch", name);
+    for (let k = 0; k < name.length; k++) {
+      if (!/[A-Za-z]/.test(name[k])) continue;
+      const n = flipAt(name, k);
+      flips++;
+      if (rule && grammarAccepts(grammar, rule, n)) fail("deed.abnf accepts a case flip of a file name", n);
+      if (gate(n)) fail("deed_lint.js accepts a case flip of a file name", n);
+    }
+  }
 }
 
 // J17's bang (deed.abnf v1.5.0). Each invalid bang fixture is either refused
@@ -840,7 +1011,7 @@ for (const { c, text } of edictCases("valid")) {
 
 // 2. Mutation differential over the committed deeds and the valid fixtures
 //    (or the given seeds).
-const validFixtures = ["valid", "heads/valid", "bang/valid", "egress/valid", "proof-scope/valid", "anchor/valid", "contractiles/valid", "rsr-scorecard/valid"].flatMap((dir) =>
+const validFixtures = ["valid", "heads/valid", "bang/valid", "egress/valid", "proof-scope/valid", "ci-gate/valid", "anchor/valid", "contractiles/valid", "rsr-scorecard/valid"].flatMap((dir) =>
   readdirSync(join(FIXTURES, dir)).sort().map((name) => join(FIXTURES, dir, name)),
 );
 const edictValid = readdirSync(join(FIXTURES, "edict/valid")).sort().flatMap((c) =>
@@ -900,25 +1071,116 @@ for (let k = 0; k < opts.cases; k++) {
   for (const [n, t] of Object.entries(refuses)) if (grammarAccepts(grammar, "praxis-form", t)) fail("praxis.abnf accepts a praxis deed it must refuse", n);
 }
 
-let accepted = 0;
+// 3. Deeds generated from the grammar itself. Edits of committed deeds stay
+//    close to what people already write; these do not. The generator walks the
+//    opcodes apg-js compiled from deed.abnf, so it is no second description:
+//    every string it writes is a deed by construction. Two things are steered,
+//    or the gate would refuse nearly all of them for a semantic reason and the
+//    comparison would test little: one string :schema-version is written after
+//    the doc-head, and a #u8 body mostly starts "d:". The bang is rare for the
+//    same reason.
+const generated = [];
+{
+  const ALT = 1, CAT = 2, REP = 3, RNM = 4, TRG = 5, TBS = 6, TLS = 7;
+  const byName = Object.fromEntries(grammar.rules.map((r) => [r.name, r]));
+  // apg-js stores a rule as a flat list: a REP or RNM's operand is the next opcode.
+  const minLen = grammar.rules.map(() => Infinity);
+  const size = (ops, k) => {
+    const o = ops[k];
+    if (o.type === ALT) return Math.min(...o.children.map((c) => size(ops, c)));
+    if (o.type === CAT) return o.children.reduce((a, c) => a + size(ops, c), 0);
+    if (o.type === REP) return o.min === 0 ? 0 : o.min * size(ops, k + 1);
+    if (o.type === RNM) return minLen[o.index];
+    return o.type === TRG ? 1 : o.string.length;
+  };
+  for (let changed = true; changed;) {
+    changed = false;
+    grammar.rules.forEach((r, i) => { const n = size(r.opcodes, 0); if (n < minLen[i]) { minLen[i] = n; changed = true; } });
+  }
+  // rnd()'s low bits repeat quickly (it is a power-of-two generator), so take
+  // the high ones here: a small choice would otherwise follow a short cycle.
+  const pick = (k) => Math.floor((rnd(0x7fffffff) / 0x7fffffff) * k);
+  const walk = (ops, k, budget, out) => {
+    const o = ops[k];
+    if (o.type === ALT) {
+      const by = [...o.children].sort((a, b) => size(ops, a) - size(ops, b));
+      walk(ops, budget > 0 ? o.children[pick(o.children.length)] : by[0], budget, out);
+    } else if (o.type === CAT) for (const c of o.children) walk(ops, c, budget, out);
+    else if (o.type === REP) {
+      const next = ops[k + 1];
+      const bang = next.type === CAT && next.children.some((c) => ops[c].type === RNM && ops[c].index === byName.bang.index);
+      const room = Math.min(o.max, o.min + 4) - o.min;
+      const extra = budget <= 0 || room === 0 ? 0 : bang ? Number(pick(40) === 0) : pick(room + 1);
+      for (let n = 0; n < o.min + extra; n++) walk(ops, k + 1, budget - 1, out);
+    } else if (o.type === RNM) {
+      const r = grammar.rules[o.index];
+      const at = out.length;
+      walk(r.opcodes, 0, budget, out);
+      if (r.name === "uuid8" && pick(10) > 0) out.splice(at + 4, 0, 0x64, 0x3a); // #u8"d:…
+      if (r.name === "doc-head") out.push(...Buffer.from(' :schema-version "1.0.0"'));
+    } else if (o.type === TRG) out.push(o.min + pick(o.max - o.min + 1));
+    else for (const c of o.string) out.push(c);
+  };
+  while (generated.length < opts.generated) {
+    const out = [];
+    walk(byName.deed.opcodes, 0, 3 + pick(5), out);
+    if (out.length > 4000) continue;
+    const t = Buffer.from(out).toString("utf8");
+    generated.push(t);
+    if (!grammarAccepts(grammar, "deed", t)) fail("deed.abnf refuses a string generated from it", JSON.stringify(t));
+  }
+}
+
+// 4. One edit at a time, and all of them: every ASCII character put in at every
+//    place of one short deed that holds every kind of value. Random edits draw
+//    from ALPHABET, so a gate that let one more character into a symbol would
+//    pass them.
+const oneEdit = [];
+{
+  const text = `;; SPDX-A\n(contractile-deed :schema-version "1" (rule :id -7 !) :a #t :b #u5"n" :c #u8"d:n" ;c\n  :d (x.y "\\n") :e 's :f '() :g #uuid"b32d6be4-73ba-873e-9d61-e57f43c75cd1")\n`;
+  if (!gateVerdict(text).ok) fail("the one-edit deed is not a deed", gateVerdict(text).why);
+  for (let k = 0; k <= text.length; k++) for (let c = 0; c < 128; c++) oneEdit.push(text.slice(0, k) + String.fromCharCode(c) + text.slice(k));
+}
+
+// The comparison itself, over the variants, the generated deeds and the single edits. Every
+// refusal the grammar does not share is counted under the rule that explains
+// it, so a run says what it compared and not only that nothing failed.
 const lenient = [];
 const strict = [];
-for (const t of variants) {
-  const abnf = grammarAccepts(grammar, "deed", t);
-  const gate = gateVerdict(t);
-  if (abnf) accepted++;
-  if (gate.ok && !abnf) lenient.push(t);
-  if (!gate.ok && abnf && !SEMANTIC.some((re) => re.test(gate.why))) strict.push({ t, why: gate.why });
-}
+const compare = (texts) => {
+  const n = { cases: texts.length, both: 0, neither: 0, byRule: {} };
+  for (const t of texts) {
+    const abnf = grammarAccepts(grammar, "deed", t);
+    const gate = gateVerdict(t);
+    if (abnf && gate.ok) n.both++;
+    else if (!abnf && !gate.ok) n.neither++;
+    else if (gate.ok) lenient.push(t);
+    else {
+      const known = VALIDATOR_ONLY.find((r) => r.why.test(gate.why));
+      if (known) n.byRule[known.rule] = (n.byRule[known.rule] ?? 0) + 1;
+      else strict.push({ t, why: gate.why });
+    }
+  }
+  return n;
+};
+const mutated = compare(variants);
+const fresh = compare(generated);
+const single = compare(oneEdit);
+// A generator the gate mostly refuses compares little. Half is far below what
+// it gives (about seven in ten), so a drop below it means the steering broke.
+if (fresh.both * 2 < fresh.cases) fail("the gate accepts under half of the generated deeds", `${fresh.both} of ${fresh.cases}`);
 const shortest = (xs, key = (x) => x) => [...xs].sort((a, b) => key(a).length - key(b).length).slice(0, 3);
 for (const t of shortest(lenient)) fail("deed_lint.js accepts what deed.abnf rejects", JSON.stringify(t));
 for (const x of shortest(strict, (x) => x.t)) fail("deed_lint.js rejects what deed.abnf accepts", `${x.why}\n    ${JSON.stringify(x.t)}`);
 
-console.log(
-  `deed-abnf-differential: ${seedFiles.length} seed deeds, ${variants.length} variants ` +
-    `(seed ${opts.seed}), deed.abnf accepts ${accepted}; ` +
-    `gate lenient on ${lenient.length}, gate stricter (non-semantic) on ${strict.length}`,
-);
+const tally = (n) => `both accept ${n.both}, both refuse ${n.neither}, refused by the gate for a validator-only rule ` +
+  `${Object.values(n.byRule).reduce((a, b) => a + b, 0)} (${Object.entries(n.byRule).sort().map(([r, c]) => `${r} ${c}`).join(", ") || "none"})`;
+console.log(`deed-abnf-differential: seed ${opts.seed}`);
+console.log(`  ${variants.length} variants of ${seedFiles.length} seed deeds: ${tally(mutated)}`);
+console.log(`  ${generated.length} deeds generated from deed.abnf: ${tally(fresh)}`);
+console.log(`  ${oneEdit.length} single edits of one deed: ${tally(single)}`);
+console.log(`  ${VALIDATOR_ONLY.length} validator-only rules, ${validatorOnlyCases} cases; ${flips} case flips`);
+console.log(`  gate lenient on ${lenient.length}, gate stricter for no known rule on ${strict.length}`);
 if (failures.length) {
   for (const f of failures) console.log(`FAIL ${f.kind}: ${f.detail}`);
   process.exit(1);

@@ -152,6 +152,13 @@ jobs:
       verdict: ${{ steps.grid.outputs.state }}
       advisory: ${{ steps.grid.outputs.advisory }}
     steps:
+      # This job holds a real secret, so it is hardened first (Hypatia RE001 /
+      # ruling D131). Audit mode records outbound traffic and blocks none.
+      - name: Harden runner (egress audit)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -160,12 +167,14 @@ jobs:
 
       - name: Setup Elixir for Hypatia scanner
         # OTP 28.x (28.1 to 28.5.0.8) segfaults the Hypatia scanner and oracle
-        # in sweep_off_heap on some trees; OTP 27.3.4.19 is clean on all of them
-        # (rsr-template-repo#333 and #339; hyperpolymath/hypatia#1061).
+        # in sweep_off_heap on some trees (hyperpolymath/hypatia#1061). OTP 27.3.4.19
+        # segfaults it too: the compiler's destructive-update pass miscompiles the
+        # scanner. 27.3.4.21 disables that pass (OTP-20589, CVE-2026-133560).
+        # Do not go back below 27.3.4.21 (rsr-template-repo#333 and #339).
         uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
           elixir-version: '1.19.4'
-          otp-version: '27.3.4.19'
+          otp-version: '27.3.4.21'
 
       - name: Resolve Hypatia scanner commit
         id: hypatia-rev
@@ -227,7 +236,7 @@ jobs:
           # SD022, hypatia#545) never reached CI. No restore-keys on purpose —
           # a partial restore would repopulate ~/hypatia and the guards below
           # would then skip the rebuild, reintroducing the staleness.
-          key: hypatia-scanner-v4-${{ runner.os }}-otp27.3.4.19-${{ steps.hypatia-rev.outputs.sha }}
+          key: hypatia-scanner-v4-${{ runner.os }}-otp27.3.4.21-${{ steps.hypatia-rev.outputs.sha }}
 
       - name: Check out resolved Hypatia commit
         env:
@@ -288,8 +297,16 @@ jobs:
           # Collect once, including opt-in advisory JSON below the fixed medium
           # threshold. The alert APIs may change between scans; projecting one
           # captured list is the only way JSON and SARIF describe the same run.
+          scan_rc=0
           HYPATIA_FORMAT=json HYPATIA_SEVERITY=medium \
-            "$HOME/hypatia/hypatia-cli.sh" scan . --exit-zero > hypatia-findings.json
+            "$HOME/hypatia/hypatia-cli.sh" scan . --exit-zero > hypatia-findings.json || scan_rc=$?
+          # --exit-zero: any other status means the scanner did not finish.
+          if [ "$scan_rc" -ne 0 ]; then
+            how="exit status $scan_rc"
+            if [ "$scan_rc" -gt 128 ]; then how="$how, SIG$(kill -l "$((scan_rc - 128))")"; fi
+            echo "::error::hypatia scan CRASHED ($how): no verdict was produced"
+            exit "$scan_rc"
+          fi
           if ! jq -se 'length == 1 and (.[0] | type == "array" and
               all(.[]; type == "object" and (.severity as $s |
                 ["critical", "high", "medium", "warn", "low", "info", "informational"] | index($s) != null)))' \

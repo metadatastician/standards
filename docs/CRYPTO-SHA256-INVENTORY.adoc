@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= SHA-256 Mandates in the Standards Specifications
+:toc:
+:toc-placement: preamble
+
+The inventory that the temporary register row `existing-spec-sha256-digests`
+asks for (standards#1759, link:../3-practice/CRYPTO-POLICY.adoc[CRYPTO-POLICY.adoc]).
+It lists each specification that requires a SHA-256 digest, and what would
+retire it. The row stays until every line below is done or has its own row.
+
+Taken on 2026-12-25 at `f568b4c` from the matches of this command.
+Archives, dated records under `docs/`, mapping specs, test fixtures and
+workflow files were left out, and so were matches that only mention SHA-256 (a
+benchmark, a tool's download check): they do not mandate a format.
+
+----
+git grep -niE 'sha-?256' -- 0-canon 1-formats 2-protocols 3-practice canon.lock
+----
+
+== Done
+
+[cols="2,3",options="header"]
+|===
+| Specification | Change
+| `2-protocols/axel/spec/policy.adoc`, its schema and its IETF draft | Version 1.2.0-draft writes `policy_hash_sha3_512`. `policy_hash_sha256` is deprecated and still readable. Test: `scripts/tests/axel-policy-hash-test.sh`.
+|===
+
+== The estate owns the format: move to SHA3-512
+
+Each needs a new field or a version bump that keeps old records readable, and
+its writers and readers changed in the same step.
+
+[cols="3,3,4",options="header"]
+|===
+| Specification | What carries SHA-256 | What moving it involves
+| `3-practice/PROOF-POLICY.adoc` §8.5 and §8.6, `3-practice/proof-witness-grades.k9.ncl` | `:inputs-sha256`, `:tree-sha256`, and `:sha256` per file | The largest. Receipts exist in many repositories. The reader is `deed_lint.js`; the writers are `scripts/proof-receipt.sh` and `scripts/proof-inputs-sha256.sh`.
+| `canon.lock`, `1-formats/deed/vocabulary/canon.adoc`, `0-canon/TEMPLATE-APPLICABILITY-POLICY.adoc` | `sha256` per artefact; `:criteria-sha256`, `:gates-sha256` | A canon release, and every spine deed that pins the two values.
+| `2-protocols/chora/CHORA-SPEC.adoc` §5 and T44 | `:chora-hash`, `:root-hash`, `:enumeration-sha256` | The two hashes already carry an algorithm prefix, so `sha3-512:` can be added beside `sha256:`. The third needs a new field.
+| `1-formats/deed/spec/DEED-GRAMMAR-SPEC.adoc`, `1-formats/deed/README.adoc` | The `hash` of a `BaseRecord`, `sha256:` prefix | The typed core and the deed grammar documents.
+| `1-formats/deed/vocabulary/nostos.adoc` | `:algo`, one of `sha256` or `sha512` | Add `sha3-512` to the list and make it the default.
+| `1-formats/k9/leash.ncl`, `1-formats/k9/pedigree.ncl`, `1-formats/k9/docs/SECURITY-BEST-PRACTICES.adoc` | `payload_hash`, `sha256:` prefix; key and component hashes in the guide | Add the `sha3-512:` prefix to both and to the K9 validators.
+| `1-formats/sub-specs/cartridges/CARTRIDGE-FORMAT.adoc`, `cartridge-v1.json` | `source.sha256` | New field in the schema, and in boj-server.
+| `1-formats/sub-specs/did-you-actually-do-that/spec/` (three files) | `sha256:<hex>` targets, `claims_sha256` | New target prefix and ledger field.
+| `2-protocols/0-ai-gatekeeper/docs/AI-MANIFEST-SPEC.adoc` | The attestation hash | Version bump, and every gatekeeper that checks it.
+| `2-protocols/k9-coordination/spec/COORDINATION-K9-SPEC.adoc` | The admin's pin on the reach grant bytes | The reach hook, and each pin.
+| `3-practice/vendoring/VENDORING.adoc` | SHA-256 per vendored file in the receipt | New field in the receipt, and the drift check.
+| `3-practice/templates/TEMPLATES.adoc` | SHA-256 of every template file | New manifest field.
+| `3-practice/ISSUE-EVIDENCE.adoc` | `row-sha256` in the bot comment marker | The two `issue-evidence` scripts. Old comments must still be recognised.
+| `3-practice/release-governance/` (three files) | Manifest, agreement and evidence hashes | New columns; signed records keep the old ones.
+| `3-practice/immaculate-guide/IMMACULATE-GUIDE.adoc` | Checksums attached to releases | Publish a SHA3-512 file as well.
+|===
+
+== Someone else owns the format: needs its own row
+
+These cannot move until the outside format does. The exit condition allows a
+permanent row for each. *None is added here: a permanent exception is for the
+owner to grant.*
+
+[cols="3,3,4",options="header"]
+|===
+| Specification | What carries SHA-256 | Who fixes it
+| `3-practice/PROOF-POLICY.adoc`, `3-practice/proof-checker-images.json`, `3-practice/provisioning/PROVISIONING-STANDARD.adoc` | Container image digests, `@sha256:` | The OCI image specification and the registries.
+| `2-protocols/axel/spec/transport.adoc`, `3-practice/TRUST-DEFAULTS-POLICY.adoc` | TLSA `3 1 1`, SSHFP `4 2` | The IANA DNS registries. SSHFP offers nothing above SHA-256. TLSA also offers SHA-512 (matching type 2), but clients need not support it.
+| `3-practice/provisioning/PROVISIONING-STANDARD.adoc` | Checksums in the mise lockfile | mise.
+| `3-practice/ACTION-PINS-APPLIER.adoc` | `sha256` in `actions.lock` | gh-actions-lock.
+| `3-practice/ACTION-PINS-APPLIER.adoc`, `3-practice/provisioning/PROVISIONING-STANDARD.adoc`, `1-formats/k9/spec/` | Checks on downloaded release binaries | Upstream publishes SHA-256. The estate records the pin itself, so it could record SHA3-512 of the same bytes instead.
+|===
+
+== Already on another register row
+
+* Deed `#u8` ids and `tools/uuid-v8`: `adr008-uuidv8-sha256`.
+* SSH key exchange `mlkem768x25519-sha256`: `trust-defaults-ssh-ed25519`.
+* DNSSEC algorithm 13: `trust-defaults-dnssec-ed448`.

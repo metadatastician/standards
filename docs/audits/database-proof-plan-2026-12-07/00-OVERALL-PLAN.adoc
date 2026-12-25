@@ -8,7 +8,7 @@ Status of this document: a proposal written from read-only clones. Nothing has
 been pushed to any repository. Every claim is marked *tested* (run in this
 session) or *read* (found by reading source, not executed).
 
-The obligations are in `register.jsonl` (75 records, one per line, keys sorted).
+The obligations are in `register.jsonl` (78 records, one per line, keys sorted).
 This file and the four channel files are the human view of that register.
 
 == 1. What was tested and what was not

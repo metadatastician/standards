@@ -101,10 +101,28 @@ jobs:
           echo "8e34fc298390875de416e6a4afcb8cabeceb25d9aa8506c1a2f9353cf702ea5f  $RUNNER_TEMP/lock-tools/yq" | sha256sum --check
           chmod u+x "$RUNNER_TEMP/lock-tools/yq"
           echo "$RUNNER_TEMP/lock-tools" >> "$GITHUB_PATH"
+      # scripts/tests/check-script-exec-mode-test.sh parses run: text with shfmt
+      # (mvdan/sh); it exits 2 without it. The hash is the one in the release's
+      # own sha256sums.txt.
+      - name: Install pinned shell parser
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --retry 3 https://github.com/mvdan/sh/releases/download/v3.12.0/shfmt_v3.12.0_linux_amd64 -o "$RUNNER_TEMP/lock-tools/shfmt"
+          echo "d9fbb2a9c33d13f47e7618cf362a914d029d02a6df124064fff04fd688a745ea  $RUNNER_TEMP/lock-tools/shfmt" | sha256sum --check
+          chmod u+x "$RUNNER_TEMP/lock-tools/shfmt"
       - name: Install test dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ripgrep
+          sudo apt-get install -y --no-install-recommends ripgrep bubblewrap
+          # tests/test_apply_ci_gate_repin.sh sandboxes a hostile lock checker with
+          # bwrap. Ubuntu 24.04 denies unprivileged user namespaces, so allow them
+          # for /usr/bin/bwrap alone rather than lifting the restriction.
+          if [ -d /etc/apparmor.d ] && command -v apparmor_parser >/dev/null; then
+            printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile bwrap /usr/bin/bwrap flags=(unconfined) {\n  userns,\n}\n' \
+              | sudo tee /etc/apparmor.d/bwrap >/dev/null
+            sudo apparmor_parser -r /etc/apparmor.d/bwrap
+          fi
+          bwrap --unshare-all --ro-bind / / true
 
       # scripts/tests/check-ijson-jcs-test.sh needs the real tool; it exits 2
       # without it, or with one too old to have `gate`. Same pin as ijson-jcs.yml
@@ -238,6 +256,14 @@ jobs:
       # another leaves (the count-only exemption ratchet misses that swap).
       # On a pull request the base is the PR base; on main it is the previous
       # commit. fetch-depth: 0 above makes both resolvable.
+      # Every canonical grammar keeps the deed layout (owner ruling
+      # 2026-12-24): a live *.abnf has no version in its name and states its
+      # version on its title line, earlier versions sit in archive/ under
+      # their true versions, and no live file names a versioned grammar.
+      # scripts/tests/check-grammar-layout-test.sh proves the gate.
+      - name: Grammars keep the deed layout
+        run: bash scripts/check-grammar-layout.sh .
+
       - name: A2ML stays archived
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
@@ -368,12 +394,14 @@ jobs:
         with:
           persist-credentials: false
       # OTP 28.x (28.1 to 28.5.0.8) segfaults the Hypatia scanner and oracle
-      # in sweep_off_heap on some trees; OTP 27.3.4.19 is clean on all of them
-      # (rsr-template-repo#333 and #339; hyperpolymath/hypatia#1061).
+      # in sweep_off_heap on some trees (hyperpolymath/hypatia#1061). OTP 27.3.4.19
+      # segfaults it too: the compiler's destructive-update pass miscompiles the
+      # scanner. 27.3.4.21 disables that pass (OTP-20589, CVE-2026-133560).
+      # Do not go back below 27.3.4.21 (rsr-template-repo#333 and #339).
       - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
           elixir-version: '1.19.4'
-          otp-version: '27.3.4.19'
+          otp-version: '27.3.4.21'
       - name: Check out vetted Hypatia
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

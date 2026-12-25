@@ -17,6 +17,10 @@
 #                       its own publication commit's hash, so this is the only way
 #                       to name it). It must be signed too.
 #      Missing, duplicated or any other value FAILS CLOSED (exit 1).
+#   3a. Requires every Gate A run (GATE_A_WORKFLOW, push or dispatch on main) whose
+#      head is exactly the target to have finished, and the newest one (by creation and
+#      by latest start, so re-runs count) to have concluded success. A red, pending or
+#      missing gate refuses (exit 1); the tag is never cut over a failing lockstep.
 #   4. If the tag already exists on the remote: same commit => idempotent
 #      success (no write); different commit => FAIL LOUDLY (exit 1). Never move,
 #      delete or re-create a tag.
@@ -33,6 +37,7 @@
 #   MAIN_REF        ref that means "main"         (default $REMOTE/main)
 #   REPO            owner/name for GitHub API     (required unless SKIP_API_VERIFY=1 is never set in CI)
 #   GH              gh binary                     (default gh)
+#   GATE_A_WORKFLOW Gate A workflow file          (default canon-spine-lockstep.yml)
 #   SIGN_KEY_FILE   ssh private key file (mode 600) used to sign the tag
 #   SIGN_PUB        ssh public key line that must verify the tag (default: derived from the key)
 #   SIGN_NAME / SIGN_EMAIL   tagger identity
@@ -43,6 +48,7 @@ LOCK="${LOCK:-canon.lock}"
 REMOTE="${REMOTE:-origin}"
 MAIN_REF="${MAIN_REF:-$REMOTE/main}"
 GH="${GH:-gh}"
+GATE_A_WORKFLOW="${GATE_A_WORKFLOW:-canon-spine-lockstep.yml}"
 DRY_RUN="${DRY_RUN:-0}"
 LOCK_REL="$(basename "$LOCK")"
 
@@ -113,6 +119,32 @@ else
 fi
 git merge-base --is-ancestor "$src" "$target" || die "artefact source $src is not an ancestor of tag_target $target"
 signed "$target" || die "tag target $target is not a verified-signed commit"
+
+# Gate A (owner ruling 2026-12-19): a tag is cut only at a commit where the canon/spine
+# lockstep gate PASSED. Only push and workflow_dispatch runs on main whose head is exactly
+# the target count (a pull_request or merge_group run tests another commit).
+#   * Any such run still queued or running refuses: its verdict is unknown, and filtering
+#     it out would let an older green stand in for it.
+#   * Then the newest run by creation AND the newest by latest start must both be success.
+#     A re-run keeps created_at and moves run_started_at, so a red re-run of an older run
+#     is caught, and a green re-run of an older run cannot hide a newer red one.
+# No run at all refuses: a red or missing gate never gets a tag.
+gate_a_green() { # sha
+  local sha="$1" runs unfinished newest
+  runs="$($GH api "repos/${REPO:?REPO is required}/actions/workflows/$GATE_A_WORKFLOW/runs?head_sha=$sha&per_page=100" \
+    --jq ".workflow_runs[] | select(.head_sha == \"$sha\" and .head_branch == \"main\" and (.head_repository.full_name // \"\") == \"$REPO\" and (.event == \"push\" or .event == \"workflow_dispatch\")) | \"\(.created_at) \(.run_started_at // .created_at) \(.id) \(.status) \(.conclusion)\"" 2>/dev/null)" \
+    || die "cannot list $GATE_A_WORKFLOW runs for $sha (needs actions: read). Failing closed."
+  [ -n "$runs" ] || die "Gate A ($GATE_A_WORKFLOW) never ran on main at $sha. Dispatch it (qualify_release) on that commit first."
+  unfinished="$(printf '%s\n' "$runs" | awk '$4 != "completed" {print $3}' | tr '\n' ' ')"
+  [ -z "$unfinished" ] || die "Gate A ($GATE_A_WORKFLOW) has not finished at $sha (run(s) ${unfinished% }). A tag waits for every gate run."
+  for newest in "$(printf '%s\n' "$runs" | sort -k1,1 -k3,3n | tail -n 1)" \
+                "$(printf '%s\n' "$runs" | sort -k2,2 -k3,3n | tail -n 1)"; do
+    set -- $newest
+    [ "$5" = success ] || die "Gate A ($GATE_A_WORKFLOW) run $3 at $sha concluded '$5', not success. A release tag is cut only where the lockstep gate passed."
+  done
+  echo "Gate A passed at $sha (run $3)"
+}
+gate_a_green "$target"
 echo "release $tag: source=$src tag_target=$tag_target -> $target"
 
 # An existing tag at the right commit only counts if it is an ANNOTATED tag whose SSH signature

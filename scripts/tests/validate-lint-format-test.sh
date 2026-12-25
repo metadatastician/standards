@@ -285,6 +285,13 @@ for run in 1 2 3 4 5; do
 done
 PATH="$STUB:$PATH" STUB_NO_CHECK=1 expect "control: a help text without -check → skip warned, not failed" 0 \
   "format gate did NOT run"
+
+# A name outside ASCII. Git quotes it unless told not to, the quoted name ends in
+# `"` rather than `.res`, and the ban on NEW sources never saw the file (#972).
+new_repo
+printf '{"name":"r"}\n' > "$WORK/repo/rescript.json"
+printf 'let x = 1\n' > "$WORK/repo/café.res"
+PATH="$STUB:$PATH" expect "a new .res with an accented name is refused like any other" 1 "BANNED for new code: 1 NEWLY ADDED"
 echo
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

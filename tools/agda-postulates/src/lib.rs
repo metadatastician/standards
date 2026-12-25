@@ -69,7 +69,11 @@ impl Stop {
             Stop::Refuse(m) => (3, format!("REFUSE {m}")),
             Stop::Io(m) => (1, m),
         };
-        Outcome { code, stdout: String::new(), stderr: format!("agda-postulates: {msg}\n") }
+        Outcome {
+            code,
+            stdout: String::new(),
+            stderr: format!("agda-postulates: {msg}\n"),
+        }
     }
 }
 
@@ -80,9 +84,14 @@ const USAGE: &str = "usage: agda-postulates --html-dir DIR [--cone FILE.dot]";
 pub fn is_js_space(c: char) -> bool {
     matches!(
         c,
-        '\u{9}' | '\u{a}' | '\u{b}' | '\u{c}' | '\u{d}' | ' ' | '\u{a0}' | '\u{1680}'
-            | '\u{2000}'..='\u{200a}'
-            | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'
+        '\u{9}' | '\u{a}' | '\u{b}' | '\u{c}' | '\u{d}' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+                | '\u{feff}'
     )
 }
 
@@ -150,19 +159,31 @@ pub fn decode(s: &str) -> Result<String, Stop> {
         // The three alternatives, tried in the regex's order.
         let (kind, body_end) = if b.get(start) == Some(&b'#') && b.get(start + 1) == Some(&b'x') {
             let e = run(start + 2, |c| c.is_ascii_hexdigit());
-            if e > start + 2 { (16, e) } else { (0, start) }
+            if e > start + 2 {
+                (16, e)
+            } else {
+                (0, start)
+            }
         } else {
             (0, start)
         };
         let (kind, body_end) = if kind == 0 && b.get(start) == Some(&b'#') {
             let e = run(start + 1, |c| c.is_ascii_digit());
-            if e > start + 1 { (10, e) } else { (0, start) }
+            if e > start + 1 {
+                (10, e)
+            } else {
+                (0, start)
+            }
         } else {
             (kind, body_end)
         };
         let (kind, body_end) = if kind == 0 {
             let e = run(start, |c| c.is_ascii_alphabetic());
-            if e > start { (1, e) } else { (0, start) }
+            if e > start {
+                (1, e)
+            } else {
+                (0, start)
+            }
         } else {
             (kind, body_end)
         };
@@ -175,11 +196,18 @@ pub fn decode(s: &str) -> Result<String, Stop> {
         let end = if terminated { body_end + 1 } else { body_end };
         let whole = &s[i..end];
         if !terminated {
-            return Err(Stop::Refuse(format!("an unterminated HTML entity {}", json_string(whole))));
+            return Err(Stop::Refuse(format!(
+                "an unterminated HTML entity {}",
+                json_string(whole)
+            )));
         }
         let decoded = match kind {
             16 | 10 => {
-                let digits = if kind == 16 { &s[start + 2..body_end] } else { &s[start + 1..body_end] };
+                let digits = if kind == 16 {
+                    &s[start + 2..body_end]
+                } else {
+                    &s[start + 1..body_end]
+                };
                 // A surrogate or out-of-range code point has no character
                 // (core::is_scalar). The JS reader crashed on the second and
                 // emitted a lone surrogate for the first; this reader refuses
@@ -187,7 +215,11 @@ pub fn decode(s: &str) -> Result<String, Stop> {
                 let cp = core::code_point(digits.as_bytes(), kind).filter(|&c| core::is_scalar(c));
                 match cp.and_then(char::from_u32) {
                     Some(c) => c,
-                    None => return Err(Stop::Refuse(format!("an HTML entity that is no character {whole}"))),
+                    None => {
+                        return Err(Stop::Refuse(format!(
+                            "an HTML entity that is no character {whole}"
+                        )))
+                    }
                 }
             }
             _ => match named_entity(&s[start..body_end]) {
@@ -247,11 +279,7 @@ fn attributes(page: &str, raw: &str) -> Result<HashMap<String, String>, Stop> {
             while e < chars.len() && chars[e].1.is_ascii_lowercase() {
                 e += 1;
             }
-            if e > k + 1
-                && e + 1 < chars.len()
-                && chars[e].1 == '='
-                && chars[e + 1].1 == '"'
-            {
+            if e > k + 1 && e + 1 < chars.len() && chars[e].1 == '=' && chars[e + 1].1 == '"' {
                 // [^"]* then "
                 let vstart = e + 2;
                 let mut q = vstart;
@@ -262,12 +290,18 @@ fn attributes(page: &str, raw: &str) -> Result<HashMap<String, String>, Stop> {
                     let key_from = chars[k + 1].0;
                     let key_to = chars[e].0;
                     let key = &raw[key_from..key_to];
-                    let val_from = if vstart < chars.len() { chars[vstart].0 } else { raw.len() };
+                    let val_from = if vstart < chars.len() {
+                        chars[vstart].0
+                    } else {
+                        raw.len()
+                    };
                     let val = &raw[val_from..chars[q].0];
                     // The JS reader kept attributes in a plain object, where
                     // `"constructor" in {}` is already true; keep its refusal.
                     if attrs.contains_key(key) || key == "constructor" {
-                        return Err(Stop::Refuse(format!("{page}: an anchor with two {key} attributes")));
+                        return Err(Stop::Refuse(format!(
+                            "{page}: an anchor with two {key} attributes"
+                        )));
                     }
                     attrs.insert(key.to_string(), decode(val)?);
                     k = q + 1;
@@ -279,7 +313,9 @@ fn attributes(page: &str, raw: &str) -> Result<HashMap<String, String>, Stop> {
         k += 1;
     }
     if !rest.trim_matches(is_js_space).is_empty() {
-        return Err(Stop::Refuse(format!("{page}: an anchor attribute this reader does not know: {raw}")));
+        return Err(Stop::Refuse(format!(
+            "{page}: an anchor attribute this reader does not know: {raw}"
+        )));
     }
     Ok(attrs)
 }
@@ -299,9 +335,13 @@ pub fn anchors(page: &str, html: &str) -> Result<Vec<Tok>, Stop> {
             continue;
         }
         // [^>]* then >
-        let Some(gt) = html[i + 2..].find('>').map(|k| i + 2 + k) else { continue };
+        let Some(gt) = html[i + 2..].find('>').map(|k| i + 2 + k) else {
+            continue;
+        };
         // [^<]* then </a>
-        let Some(lt) = html[gt + 1..].find('<').map(|k| gt + 1 + k) else { continue };
+        let Some(lt) = html[gt + 1..].find('<').map(|k| gt + 1 + k) else {
+            continue;
+        };
         if !b[lt..].starts_with(b"</a>") {
             continue;
         }
@@ -314,8 +354,13 @@ pub fn anchors(page: &str, html: &str) -> Result<Vec<Tok>, Stop> {
             // The empty <a id="NAME"></a> that marks a top-level name is not
             // a token. Any other empty anchor is a shape this reader does not
             // know.
-            if attrs.contains_key("href") || attrs.contains_key("class") || !attrs.contains_key("id") {
-                return Err(Stop::Refuse(format!("{page}: an empty anchor that is not a name marker: {whole}")));
+            if attrs.contains_key("href")
+                || attrs.contains_key("class")
+                || !attrs.contains_key("id")
+            {
+                return Err(Stop::Refuse(format!(
+                    "{page}: an empty anchor that is not a name marker: {whole}"
+                )));
             }
             markers += 1;
             continue;
@@ -327,7 +372,12 @@ pub fn anchors(page: &str, html: &str) -> Result<Vec<Tok>, Stop> {
             .filter(|s| !s.is_empty())
             .map(str::to_string)
             .collect();
-        out.push(Tok { id: attrs.remove("id"), href: attrs.remove("href"), cls, text: decode(raw_text)? });
+        out.push(Tok {
+            id: attrs.remove("id"),
+            href: attrs.remove("href"),
+            cls,
+            text: decode(raw_text)?,
+        });
     }
     // Anything that looks like an anchor but was not read is a page this
     // reader does not understand.
@@ -383,12 +433,20 @@ pub fn parse_args(argv: &[String]) -> Result<Args, Stop> {
             i += 1;
             cone = argv.get(i).cloned();
         } else {
-            return Err(Stop::Usage(format!("unknown argument {}\n{USAGE}", json_string(a))));
+            return Err(Stop::Usage(format!(
+                "unknown argument {}\n{USAGE}",
+                json_string(a)
+            )));
         }
         i += 1;
     }
-    let html_dir = html_dir.filter(|s| !s.is_empty()).ok_or_else(|| Stop::Usage(USAGE.to_string()))?;
-    Ok(Args { html_dir, cone: cone.filter(|s| !s.is_empty()) })
+    let html_dir = html_dir
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| Stop::Usage(USAGE.to_string()))?;
+    Ok(Args {
+        html_dir,
+        cone: cone.filter(|s| !s.is_empty()),
+    })
 }
 
 /// The postulates of the pages in `args.html_dir`, as output lines.
@@ -397,7 +455,8 @@ pub fn list(args: &Args) -> Result<Vec<String>, Stop> {
     if !std::fs::metadata(dir).map(|m| m.is_dir()).unwrap_or(false) {
         return Err(Stop::Usage(format!("not a directory: {}", args.html_dir)));
     }
-    let entries = std::fs::read_dir(dir).map_err(|e| Stop::Io(format!("cannot list {}: {e}", args.html_dir)))?;
+    let entries = std::fs::read_dir(dir)
+        .map_err(|e| Stop::Io(format!("cannot list {}: {e}", args.html_dir)))?;
     let mut pages: Vec<String> = Vec::new();
     for e in entries {
         let e = e.map_err(|e| Stop::Io(format!("cannot list {}: {e}", args.html_dir)))?;
@@ -408,25 +467,47 @@ pub fn list(args: &Args) -> Result<Vec<String>, Stop> {
     }
     pages.sort_by(|a, b| js_cmp(a, b));
     if pages.is_empty() {
-        return Err(Stop::Refuse(format!("no module pages in {}", args.html_dir)));
+        return Err(Stop::Refuse(format!(
+            "no module pages in {}",
+            args.html_dir
+        )));
     }
-    let modules: Vec<String> = pages.iter().map(|p| p[..p.len() - ".html".len()].to_string()).collect();
+    let modules: Vec<String> = pages
+        .iter()
+        .map(|p| p[..p.len() - ".html".len()].to_string())
+        .collect();
 
     // Coverage: the pages must be exactly the cone Agda reported.
     if let Some(cone_path) = &args.cone {
         let cone = cone_labels(&read(Path::new(cone_path))?);
         if cone.is_empty() {
-            return Err(Stop::Refuse(format!("no modules in the dependency graph {cone_path}")));
+            return Err(Stop::Refuse(format!(
+                "no modules in the dependency graph {cone_path}"
+            )));
         }
         let have: HashSet<&str> = modules.iter().map(String::as_str).collect();
-        let mut missing: Vec<&str> = cone.iter().map(String::as_str).filter(|m| !have.contains(m)).collect();
+        let mut missing: Vec<&str> = cone
+            .iter()
+            .map(String::as_str)
+            .filter(|m| !have.contains(m))
+            .collect();
         missing.sort_by(|a, b| js_cmp(a, b));
-        let extra: Vec<&str> = modules.iter().map(String::as_str).filter(|m| !cone.contains(*m)).collect();
+        let extra: Vec<&str> = modules
+            .iter()
+            .map(String::as_str)
+            .filter(|m| !cone.contains(*m))
+            .collect();
         if !missing.is_empty() {
-            return Err(Stop::Refuse(format!("modules of the cone with no page: {}", missing.join(" "))));
+            return Err(Stop::Refuse(format!(
+                "modules of the cone with no page: {}",
+                missing.join(" ")
+            )));
         }
         if !extra.is_empty() {
-            return Err(Stop::Refuse(format!("pages of modules outside the cone: {}", extra.join(" "))));
+            return Err(Stop::Refuse(format!(
+                "pages of modules outside the cone: {}",
+                extra.join(" ")
+            )));
         }
     }
 
@@ -453,14 +534,18 @@ pub fn list(args: &Args) -> Result<Vec<String>, Stop> {
                     (Some(href), Some(id)) => {
                         if *href == format!("{page}#{id}") {
                             if t.text.is_empty() {
-                                other = Some((k, format!("{page}: a postulate with no name at {id}")));
+                                other =
+                                    Some((k, format!("{page}: a postulate with no name at {id}")));
                                 break;
                             }
                             def = true;
                         }
                     }
                     _ => {
-                        other = Some((k, format!("{page}: a Postulate anchor with no position or link")));
+                        other = Some((
+                            k,
+                            format!("{page}: a Postulate anchor with no position or link"),
+                        ));
                         break;
                     }
                 }
@@ -510,18 +595,26 @@ pub fn list(args: &Args) -> Result<Vec<String>, Stop> {
             }
             let href = body[2].href.as_ref().expect("checked above");
             if !href.contains('#') {
-                return Err(Stop::Refuse(format!("{page}: a BUILTIN pragma whose name has no definition link")));
+                return Err(Stop::Refuse(format!(
+                    "{page}: a BUILTIN pragma whose name has no definition link"
+                )));
             }
             let thing = format!("BUILTIN {}", body[1].text);
             if let Some(prev) = bindings.get(href) {
                 if *prev != thing {
-                    return Err(Stop::Refuse(format!("{page}: {} bound twice ({prev}, {thing})", body[2].text)));
+                    return Err(Stop::Refuse(format!(
+                        "{page}: {} bound twice ({prev}, {thing})",
+                        body[2].text
+                    )));
                 }
             }
             bindings.insert(href.clone(), thing);
         }
         if let Some(i) = unterminated {
-            return Err(Stop::Refuse(format!("{page}: an unterminated pragma at {}", show(&toks[i].id))));
+            return Err(Stop::Refuse(format!(
+                "{page}: an unterminated pragma at {}",
+                show(&toks[i].id)
+            )));
         }
     }
 
@@ -542,7 +635,11 @@ pub fn run(argv: &[String]) -> Outcome {
             if !lines.is_empty() {
                 stdout.push('\n');
             }
-            Outcome { code: 0, stdout, stderr: String::new() }
+            Outcome {
+                code: 0,
+                stdout,
+                stderr: String::new(),
+            }
         }
         Err(stop) => stop.outcome(),
     }
@@ -562,8 +659,14 @@ mod tests {
 
     #[test]
     fn refuses_bad_entities() {
-        assert_eq!(decode("&amp").unwrap_err(), Stop::Refuse("an unterminated HTML entity \"&amp\"".into()));
-        assert_eq!(decode("&nbsp;").unwrap_err(), Stop::Refuse("an unknown HTML entity &nbsp;".into()));
+        assert_eq!(
+            decode("&amp").unwrap_err(),
+            Stop::Refuse("an unterminated HTML entity \"&amp\"".into())
+        );
+        assert_eq!(
+            decode("&nbsp;").unwrap_err(),
+            Stop::Refuse("an unknown HTML entity &nbsp;".into())
+        );
         assert!(matches!(decode("&#xD800;"), Err(Stop::Refuse(_))));
         assert!(matches!(decode("&#99999999999;"), Err(Stop::Refuse(_))));
         assert!(matches!(decode("&toString;"), Err(Stop::Refuse(_))));
@@ -578,7 +681,8 @@ mod tests {
 
     #[test]
     fn reads_tokens_and_markers() {
-        let html = r#"<a id="X"></a><a id="5" href="M.html#5" class="Postulate">X</a> <abbr>no</abbr>"#;
+        let html =
+            r#"<a id="X"></a><a id="5" href="M.html#5" class="Postulate">X</a> <abbr>no</abbr>"#;
         let t = anchors("M.html", html).unwrap();
         assert_eq!(t.len(), 1);
         assert_eq!(t[0].text, "X");
@@ -587,19 +691,42 @@ mod tests {
 
     #[test]
     fn refuses_what_it_cannot_read() {
-        assert!(matches!(anchors("M.html", r#"<a id="1" data-x="1">y</a>"#), Err(Stop::Refuse(_))));
-        assert!(matches!(anchors("M.html", r#"<a id="1" class="K"></a>"#), Err(Stop::Refuse(_))));
-        assert!(matches!(anchors("M.html", r#"<a id="1">y<b></b></a>"#), Err(Stop::Refuse(_))));
-        assert!(matches!(anchors("M.html", r#"<a id="1" id="2">y</a>"#), Err(Stop::Refuse(_))));
-        assert!(matches!(anchors("M.html", r#"<a constructor="1">y</a>"#), Err(Stop::Refuse(_))));
+        assert!(matches!(
+            anchors("M.html", r#"<a id="1" data-x="1">y</a>"#),
+            Err(Stop::Refuse(_))
+        ));
+        assert!(matches!(
+            anchors("M.html", r#"<a id="1" class="K"></a>"#),
+            Err(Stop::Refuse(_))
+        ));
+        assert!(matches!(
+            anchors("M.html", r#"<a id="1">y<b></b></a>"#),
+            Err(Stop::Refuse(_))
+        ));
+        assert!(matches!(
+            anchors("M.html", r#"<a id="1" id="2">y</a>"#),
+            Err(Stop::Refuse(_))
+        ));
+        assert!(matches!(
+            anchors("M.html", r#"<a constructor="1">y</a>"#),
+            Err(Stop::Refuse(_))
+        ));
     }
 
     #[test]
     fn parses_arguments_like_the_js_reader() {
         assert_eq!(parse_args(&[]).unwrap_err(), Stop::Usage(USAGE.into()));
-        assert!(matches!(parse_args(&["--x".into()]), Err(Stop::Usage(m)) if m.starts_with("unknown argument \"--x\"")));
+        assert!(
+            matches!(parse_args(&["--x".into()]), Err(Stop::Usage(m)) if m.starts_with("unknown argument \"--x\""))
+        );
         let a = parse_args(&["--html-dir".into(), "d".into(), "--cone".into()]).unwrap();
-        assert_eq!(a, Args { html_dir: "d".into(), cone: None });
+        assert_eq!(
+            a,
+            Args {
+                html_dir: "d".into(),
+                cone: None
+            }
+        );
     }
 
     #[test]
