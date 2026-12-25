@@ -24,3 +24,12 @@ STANDING-RULES.adoc @hyperpolymath
 # completely, so adding one needs the owner's review (owner ruling of
 # 2026-12-25, metadatastician-governance#91).
 /config/settings/approved-releases.yml @hyperpolymath
+
+# The pin checker and everything that decides or specifies its verdict (owner
+# ruling of 2026-12-25, metadatastician-governance#91): the script, the lock
+# check it calls, the holds it reads, its test, and the proof with its cases.
+/scripts/verify-pin-diff.sh @hyperpolymath
+/scripts/check-lock-sync.sh @hyperpolymath
+/config/settings/actions-bump-holds.txt @hyperpolymath
+/scripts/tests/verify-pin-diff-test.sh @hyperpolymath
+/3-practice/pin-verify/ @hyperpolymath

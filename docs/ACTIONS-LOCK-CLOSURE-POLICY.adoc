@@ -100,6 +100,61 @@ same ref**, so the second one was silently skipped and its closure
 argument for regression tests in this area: the failure mode of a closure
 checker is *silence*.
 
+[#step-and-job-refs]
+== Which refs must be locked
+
+This is the one rule. A checker, a hook or a document that says "every `uses:`
+must be locked" is over-strict and is to be corrected to it (#993).
+
+* A **step-level** `uses:` **must** be recorded in `actions.lock` under the path
+  of the workflow that uses it. GitHub refuses the run otherwise.
+* A **job-level** reusable-workflow `uses:` **may** be recorded. When it is not,
+  `scripts/check-lock-sync.sh` reports it as a note and passes. Adding one or
+  leaving one out is not a defect either way.
+* A workflow whose only refs are job-level still needs its own key, and an empty
+  list satisfies that. Callers of a suite listed in `DEONBOARD_SUITES`
+  (`scripts/update-actions-lock.sh`) are the exception: they stay out.
+
+[#advisory-findings]
+=== Advisory findings, and when they are seen
+
+`verify_lock_coverage` in `scripts/update-actions-lock.sh` sorts what
+`gh actions-lock --verify-local` reports by category, never by severity: v0.1.6
+calls every finding a `warning`, real desyncs included.
+
+[cols="1,1,3"]
+|===
+|category |verdict |meaning
+
+|`sha-as-ref` |advisory |a record's `ref:` repeats its own SHA
+|`stale` |blocking |a record nothing uses
+|`not-pinned` |blocking |a ref or a workflow with no record
+|`ref-changed` |blocking |the workflow and the record name different refs
+|`local-action` |blocking |a `./` action the tool could not follow
+|===
+
+Any category not named here is blocking. The function accepts four exact false
+positives of the tool among the blocking ones; its comment lists them.
+
+Advisory findings do not carry the same weight on every tree:
+
+* The tool reports `"valid": true` when advisories are all it found. The wrapper
+  returns 0 at that point and never sorts the findings, so **on a compliant tree
+  an advisory decides nothing**. It is only printed.
+* Any other finding makes it `"valid": false`, and only then is each finding
+  sorted. Before #946 the sorting counted `sha-as-ref` as blocking, so adding one
+  correct job-level record turned a green check red on advisories that had been
+  there all along.
+
+So when a check is green on `main` and red on a branch that only added lines,
+look for the finding that changed `valid`, not for a fault in the added lines.
+Run the verifier at the SHA the repository pins, not at `main`: a pin older than
+#946 has no advisory category. An advisory can never explain `"valid": false` by
+itself; that result stays red.
+
+The contract guard is separate and stricter: `scripts/check-lock-pin-contract.sh`
+refuses a `ref:` that repeats its key's SHA, except on a reusable-workflow record.
+
 == The recommended shared approach
 
 Five obligations, each with the tool that owns it. They are ordered as a

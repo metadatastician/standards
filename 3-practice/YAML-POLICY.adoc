@@ -123,6 +123,12 @@ verdict in the wrong direction.
 
 *Status: NOT IN FORCE. Sequenced. Do not cite this as a rule.*
 
+_Why, re-measured 2026-12-25 (standards#1068):_ `yq -i` is not idempotent on
+block YAML. With yq v4.53.3 and v4.54.1 alike, over 83 workflows, 79 were
+unchanged by a second run and a no-op rewrite moved 16 comments on that run.
+A pin bump also moved 4 comments on its first run. `yq -o kyaml` moved none and
+was idempotent on 83 of 83. Harness: `tools/yaml-comment-proof`.
+
 The owner's ruling is "go for Y-1 now, Y-2 next, and sort the proof as part of
 this work". Y-2 becomes policy when, and only when, the proof below passes.
 
