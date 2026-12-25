@@ -35,6 +35,7 @@ on:
       - '1-formats/k9/spec/proofs/**'
       - '2-protocols/k9-coordination/tools/validate/proofs/**'
       - '3-practice/fork-governance/proofs/**'
+      - '3-practice/pin-verify/proofs/**'
       - '.github/workflows/echidna-verify.yml'
       - '3-practice/provisioning/templates/guix/channels.scm'
       - '3-practice/provisioning/provisioning-standard_praxis.deed'
@@ -90,7 +91,7 @@ jobs:
           base="${{ github.event.pull_request.base.sha }}"
           head="${{ github.event.pull_request.head.sha }}"
           changed=$(git diff --name-only "$base" "$head" 2>/dev/null || true)
-          if printf '%s\n' "$changed" | grep -qE '^(lol/proofs/|2-protocols/avow/avow-lib/src/abi/.*\.idr$|1-formats/k9/spec/proofs/|2-protocols/k9-coordination/tools/validate/proofs/|3-practice/fork-governance/proofs/|3-practice/provisioning/templates/guix/channels\.scm$|3-practice/provisioning/provisioning-standard_praxis\.deed$|3-practice/provisioning/images/guix-ci/|\.github/workflows/echidna-verify\.yml$)'; then
+          if printf '%s\n' "$changed" | grep -qE '^(lol/proofs/|2-protocols/avow/avow-lib/src/abi/.*\.idr$|1-formats/k9/spec/proofs/|2-protocols/k9-coordination/tools/validate/proofs/|3-practice/fork-governance/proofs/|3-practice/pin-verify/proofs/|3-practice/provisioning/templates/guix/channels\.scm$|3-practice/provisioning/provisioning-standard_praxis\.deed$|3-practice/provisioning/images/guix-ci/|\.github/workflows/echidna-verify\.yml$)'; then
             echo "proofs=true" >> "$GITHUB_OUTPUT"
           else
             echo "proofs=false" >> "$GITHUB_OUTPUT"
@@ -293,6 +294,7 @@ jobs:
         1-formats/k9/spec/proofs:HuntGate.idr
         2-protocols/k9-coordination/tools/validate/proofs:GrammarExtension.idr
         3-practice/fork-governance/proofs:ReportBack.idr
+        3-practice/pin-verify/proofs:PinAccept.idr
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -395,6 +397,21 @@ jobs:
             exit 1
           fi
           echo "report-back-cases.tsv: $(wc -l < report-back-cases.tsv) cases, as the model prints them" | tee -a "$GITHUB_WORKSPACE/idris2-standards.log"
+
+      # Likewise scripts/verify-pin-diff.sh is tied to PinAccept.idr by
+      # scripts/tests/verify-pin-diff-test.sh over the committed case table.
+      - name: Case table matches the PinAccept model
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd 3-practice/pin-verify/proofs
+          idris2 PinAccept.idr --exec main > "$RUNNER_TEMP/pin-accept-cases.tsv"
+          if ! cmp -s "$RUNNER_TEMP/pin-accept-cases.tsv" pin-accept-cases.tsv; then
+            echo "::error file=3-practice/pin-verify/proofs/pin-accept-cases.tsv::differs from what PinAccept.idr prints; regenerate it with: idris2 PinAccept.idr --exec main > pin-accept-cases.tsv"
+            diff "$RUNNER_TEMP/pin-accept-cases.tsv" pin-accept-cases.tsv | head -20
+            exit 1
+          fi
+          echo "pin-accept-cases.tsv: $(wc -l < pin-accept-cases.tsv) cases, as the model prints them" | tee -a "$GITHUB_WORKSPACE/idris2-standards.log"
 
       - name: Upload log
         if: always()
