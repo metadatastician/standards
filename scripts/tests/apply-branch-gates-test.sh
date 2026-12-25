@@ -1132,6 +1132,46 @@ else
     || bad "non-mikefarah yq: refused without naming the requirement — $(cat "$WORK/err")"
 fi
 
+# ================================================================ #1033
+# CodeQL analysis jobs are named after the languages a repo holds and the
+# build mode CodeQL picks ("analyze (actions, none)"), so no list of names can
+# keep them out. What keeps them out is their SOURCE: the shipped gates.json
+# lists codeql.yml under never_required_workflows, so its jobs are never read.
+# These cases run against the SHIPPED map, not the fixture map above.
+SHIPPED_GATES="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/config/rulesets/gates.json"
+codeql_fix() {           # codeql_fix <gates.json to use>
+  reset_fix; cp "$1" "$WORK/gates.json"
+  mkfix "repos/$R" '{"default_branch":"main"}'
+  mkfix "repos/$R/contents/.github/workflows" '[{"name":"governance.yml"},{"name":"codeql.yml"}]'
+  mkfix "repos/$R/contents" '[{"name":"README.md"}]'
+  mkfix "repos/$R/actions/workflows/governance.yml/runs?branch=main&per_page=1" '{"workflow_runs":[{"id":11}]}'
+  mkfix "repos/$R/actions/workflows/codeql.yml/runs?branch=main&per_page=1" '{"workflow_runs":[{"id":22}]}'
+  mkfix "repos/$R/actions/runs/11/jobs?per_page=100" '{"jobs":[{"name":"governance / Governance"}]}'
+  mkfix "repos/$R/actions/runs/22/jobs?per_page=100" '{"jobs":[{"name":"analyze (actions, none)"},{"name":"analyze (rust, none)"}]}'
+  mkfix "repos/$R/rulesets" '[{"id":9,"target":"branch","enforcement":"active","source_type":"Repository"}]'
+  mkfix "repos/$R/rulesets/9" '{"id":9,"name":"Base","target":"branch","enforcement":"active","conditions":{},"bypass_actors":[],"rules":[{"type":"deletion"}]}'
+}
+R=acme/codeql
+codeql_fix "$SHIPPED_GATES"
+D=$(detail_of "$(run_applier "$R")")
+case "$D" in
+  *"contexts=1"*"governance / Governance"*) ok "#1033: the shipped map still derives the real gate" ;;
+  *) bad "#1033: expected exactly one context — $D" ;;
+esac
+case "$D" in
+  *"analyze ("*) bad "#1033: a per-language CodeQL context reached the rule — $D" ;;
+  *) ok "#1033: no 'analyze (<language>, <mode>)' context, whatever the language" ;;
+esac
+# MUTANT: drop the source exclusion and keep every name in the list. The names
+# must fail to catch the jobs, which is the defect #1033 reports.
+jq '.never_required_workflows -= ["codeql.yml"]' "$SHIPPED_GATES" > "$WORK/gates-1033.json"
+codeql_fix "$WORK/gates-1033.json"
+D=$(detail_of "$(run_applier "$R")")
+case "$D" in
+  *"analyze (actions, none)"*) ok "#1033 mutant killed: by name alone the CodeQL context is derived" ;;
+  *) bad "#1033 MUTANT SURVIVED: the source exclusion is not what keeps it out — $D" ;;
+esac
+
 echo
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

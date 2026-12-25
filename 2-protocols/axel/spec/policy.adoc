@@ -1,6 +1,6 @@
 == AXEL Policy Object Specification
 
-*Version*: 1.1.0-draft *Author*: Jonathan D.A. Jewell
+*Version*: 1.2.0-draft *Author*: Jonathan D.A. Jewell
 j.d.a.jewell@open.ac.uk *License*: PMPL-1.0-or-later *Status*: Normative
 
 '''''
@@ -104,8 +104,11 @@ methods.
 |`+auditing.statement_url+` |string |HTTPS URL of the auditor’s
 statement.
 
-|`+auditing.policy_hash_sha256+` |string |SHA-256 hash of this policy
-document (hex).
+|`+auditing.policy_hash_sha3_512+` |string |SHA3-512 hash of this policy
+(128 lowercase hex digits), computed as section 6 says.
+
+|`+auditing.policy_hash_sha256+` |string |*Deprecated.* SHA-256 hash (hex)
+used up to version 1.1.0. Read it in existing policies; never write it.
 
 |`+enforcement.browser_flow+` |object |Browser gating configuration (see
 AXEL-O spec).
@@ -219,7 +222,7 @@ forward compatibility as the protocol evolves.
   ],
   "auditing": {
     "statement_url": "https://auditor.example.org/statements/example-com-2026.json",
-    "policy_hash_sha256": "a1b2c3d4e5f6..."
+    "policy_hash_sha3_512": "a1b2c3d4e5f6..."
   },
   "cache": {
     "max_age_seconds": 86400,
@@ -265,9 +268,22 @@ min_age, and isolation level.
 Auditing is *NOT* age verification of users. User eligibility proofs are
 handled by verifiers, not auditors.
 
-The `+auditing.policy_hash_sha256+` field, when present, MUST be the
-hex-encoded SHA-256 hash of the canonical policy JSON (minified, sorted
-keys, no trailing whitespace).
+The `+auditing.policy_hash_sha3_512+` field, when present, MUST be the
+lowercase hex-encoded SHA3-512 hash of the policy after these two steps:
+
+. remove `+policy_hash_sha3_512+` and `+policy_hash_sha256+` from
+`+auditing+`, because a document cannot contain its own hash;
+. serialise the result with JCS (RFC 8785), with no trailing newline.
+
+A publisher MUST NOT write `+auditing.policy_hash_sha256+` in a policy it
+creates or changes. A reader:
+
+* MUST check `+policy_hash_sha3_512+` when it is present, and MUST NOT fall
+back to `+policy_hash_sha256+` when that check fails;
+* MAY check `+policy_hash_sha256+` when it is the only hash. It is the
+SHA-256 hash of the canonical policy JSON (minified, sorted keys, no
+trailing whitespace). Version 1.1.0 did not say whether the hash field is
+part of that JSON, so a mismatch there is not proof of tampering.
 
 '''''
 
@@ -290,7 +306,7 @@ Additionally:
 * Policy documents MUST be served over TLS 1.3.
 * Publishers SHOULD implement HSTS on the policy endpoint.
 * The `+id+` field prevents stale policy use after updates.
-* The `+auditing.policy_hash_sha256+` field enables integrity
+* The `+auditing.policy_hash_sha3_512+` field enables integrity
 verification independent of TLS.
 
 '''''

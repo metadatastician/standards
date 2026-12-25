@@ -56,6 +56,7 @@ Must include:
 * Dependency scanning + SAST + license checks in CI.
 * Signed releases/artifacts where supported.
 * Principle of least privilege for CI, runtime identities, and tokens.
+* OWASP ASVS Level 2 is the target, Level 3 for authentication, secrets, payment or health data; outbound and inbound requests follow link:../../3-practice/HTTP-METHOD-POLICY.adoc[the HTTP and GraphQL method policy].
 
 === Containers And Images (High-Security Ready)
 

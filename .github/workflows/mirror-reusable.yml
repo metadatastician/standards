@@ -32,6 +32,7 @@
 #     workflow_dispatch:
 #   permissions:
 #     contents: read
+#     actions: read
 #   jobs:
 #     mirror:
 #       uses: metadatastician/standards/.github/workflows/mirror-reusable.yml@<sha>
