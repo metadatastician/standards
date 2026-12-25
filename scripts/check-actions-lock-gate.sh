@@ -88,9 +88,8 @@ uses_refs() {
   "$YQ_BIN" -r "$USES_EXPR" "$1"
 }
 
-# Succeeds when $1 needs no inline SHA: a local action, a container image, or
-# this repository's own reusables (pinned by `ref:` in actions.lock, not by an
-# inline SHA this gate could place).
+# Succeeds when $1 needs no inline SHA: a local action or a container image.
+# Nothing else is exempt, the estate's own reusables included (#907).
 #
 # actions/github-script was exempt here UNCONDITIONALLY until #907: the gate
 # carried that exemption forward from the grep it replaced, so `@main` passed

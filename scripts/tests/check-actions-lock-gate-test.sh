@@ -72,6 +72,15 @@ for ref in hyperpolymath/standards/.github/workflows/x.yml@main metadatastician/
   assert "no lock, $ref, before cutoff → 1" 1 "uses: $ref" env LOCK_TODAY="$BEFORE" bash "$GATE" "$d"
   assert "no lock, $ref, after cutoff → 1"  1 "uses: $ref" env LOCK_TODAY="$AFTER"  bash "$GATE" "$d"
 done
+# A GitHub-owned action is still a third party: actions/github-script had
+# an unconditional exemption until #1344, so @main passed. It is the ONLY
+# unpinned ref here, so nothing else can turn the gate red.
+d=$(mkwf gs pinned)
+printf '      - uses: actions/github-script@main\n' >> "$d/ci.yml"
+assert "no lock, only actions/github-script@main unpinned → 1 (#907)" 1 "uses: actions/github-script@main" env LOCK_TODAY="$BEFORE" bash "$GATE" "$d"
+d=$(mkwf gsp pinned)
+printf '      - uses: actions/github-script@3d3c42e5aac5ba805825da76410c181273ba90b1\n' >> "$d/ci.yml"
+assert "no lock, actions/github-script at a full SHA → 0 (#907)" 0 "NOT YET ENFORCED" env LOCK_TODAY="$BEFORE" bash "$GATE" "$d"
 assert "missing workflows dir → 2" 2 "not found" bash "$GATE" "$WORK/does-not-exist/.github/workflows"
 
 echo "=== no lockfile, KYAML and parser cases (YAML-POLICY Y-1) ==="
