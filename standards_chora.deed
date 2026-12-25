@@ -160,13 +160,6 @@
   (egress
     :policy "standards ADR-009"
     (job
-      :workflow ".github/workflows/boj-build.yml"
-      :job "trigger-boj"
-      :secrets ("BOJ_SERVER_URL")
-      :endpoints ("secret:BOJ_SERVER_URL" "var:BOJ_SERVER_URL")
-      :enforcement none
-      :reason "POSTs to the BoJ server's cartridge endpoint. The URL is the secret when set, else the variable.")
-    (job
       :workflow ".github/workflows/allowlist-preflight-reusable.yml"
       :job "live-policy"
       :secrets ("HYPATIA_SCAN_PAT")
