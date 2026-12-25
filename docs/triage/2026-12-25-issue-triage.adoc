@@ -26,9 +26,9 @@ Limits: most READY, ESTATE and NEEDS RULING rows rest on the 2026-11-17 reading 
 
 == Already done
 
-* #124 Epic: estate proof-debt remediation (2026-05-18 reconciled audit): landed, ledger row; some checks are scripts not re-run. 462003782f3ebb93ea763e81d0d199ce13ef7d73 (PR #141, SPARK Theatre Gate, closes sub-issue #135)
-* #687 audit(hypatia): classify 61 structural-drift and canonical-home findings: moot, ledger row; some checks are scripts not re-run. 9d629d11 (#1213) retired the A2ML spec registry and HYP-S009
-* #960 D73-C downstream: 21 launcher descriptors + trigger/ still name the deleted launcher-stand ...: landed, ledger row; some checks are scripts not re-run. be6c9580 (#952) deleted the retired A2ML launcher standard; the file is present at be6c9580^
+* #124 Epic: estate proof-debt remediation (2026-05-18 reconciled audit): landed, ledger checks hold today. 462003782f3ebb93ea763e81d0d199ce13ef7d73 (PR #141, SPARK Theatre Gate, closes sub-issue #135)
+* #687 audit(hypatia): classify 61 structural-drift and canonical-home findings: moot, ledger checks hold today. 9d629d11 (#1213) retired the A2ML spec registry and HYP-S009
+* #960 D73-C downstream: 21 launcher descriptors + trigger/ still name the deleted launcher-stand ...: landed, ledger checks hold today. be6c9580 (#952) deleted the retired A2ML launcher standard; the file is present at be6c9580^
 * #1445 Vetted panic-attack pin 410a8f8 cannot report complete coverage on repos with config files ...: landed, ledger row; some checks are scripts not re-run. b2aaeb0c142de45ca1ed6e7b29f548c979737f54 (#1585, moved all lanes under the 2026-11-13 owner approval)
 
 == Ready
@@ -40,14 +40,14 @@ Ordered by dependency. The order within a wave is not significant unless the wav
 * #408 policy: estate settings standard — merge opts, protection, required-checks = 🔴 Gate set (W ...: Run apply-branch-gates.sh / apply-protection-floor.sh --apply across the estate (owner-gated writes, dry-run and blast-radius list first) and fix affinescript's required context 'Validate Hypatia baseline' case. Neither  ...
 * #889 Repo metadata hygiene: 22 hyperpolymath repos have blank descriptions (5 public): Fill the 5 public descriptions from READMEs (provenance check for linguist/rescript); decide the private 17 as a batch.
 * #918 Mirror callers drifted across >=3 live SHAs (de-duplicate worktrees before counting): Census of callers by slug, convergence onto one reviewed SHA or a ledger of the spread.
-* #1644 labels: `.github/labels.json` is not the label set this repository uses, and its generator ...: Stop `.github/labels.json` disagreeing with the label set in use; see the guidance pull request.
-* #1645 autolinks: two registries each claim to be the single source; the live one is A2ML and the ...: Make one autolink registry authoritative.
+* #1644 labels: `.github/labels.json` is not the label set this repository uses, and its generator ...: Stop `.github/labels.json` disagreeing with the label set in use. Its source and generator are in another repository, so hand edits are not the fix.
+* #1645 autolinks: two registries each claim to be the single source; the live one is A2ML and the ...: Make one autolink registry authoritative. Pull request #1882 does the first step. _(open pull request #1882)_
 
 === Wave 1: gates and tests that other work relies on
 
 * #958 Debt-exception / Ratchet-exception trailers never survive the squash merge — 0 of 8 in the ...: AC4: no test feeds a PR-body trailer through GITHUB_EVENT_PATH with no trailer in the commit range, and none asserts the reverse (no trailer anywhere -> exit 1).
-* #972 pre-commit hands validators git-QUOTED paths, so non-ASCII filenames are silently skipped  ...: AC2 (missing path is an error) and AC3 (regression test with a non-ASCII staged file that must fail against the pre-fix hook).
-* #975 21 baseline acks lapse on 2026-10-22 and 17 point at closed issues: Criterion 3 (fail on a closed tracking_issue), re-point or retire the 12 entries on closed trackers, and stagger the 34-entry 2026-12-22 expiry.
+* #972 pre-commit hands validators git-QUOTED paths, so non-ASCII filenames are silently skipped  ...: AC2 (missing path is an error) and AC3 (regression test with a non-ASCII staged file that must fail against the pre-fix hook). _(open pull request #1859)_
+* #975 21 baseline acks lapse on 2026-10-22 and 17 point at closed issues: Criterion 3 (fail on a closed tracking_issue), re-point or retire the 12 entries on closed trackers, and stagger the 34-entry 2026-12-22 expiry. _(open pull request #1869 and #1877)_
 * #957 PAT-refresh tripwire: live HYPATIA_SCAN_PAT will arm 6 unackable CSA findings in both gate ...: Implement D133, then retire the CSA baseline acks (a shrink, which the ratchet allows). _(mentioned by commits since 11-17: c1b32fe3; re-check first)_
 * #943 Hypatia workflow_hardening triage: secrets-inherit convention + WH013/WH006 false positive ...: Fix the WH013 false positive upstream in hypatia (a write to a foreign repo through a PAT needs no contents: write), or renew the ack before 2026-12-22.
 * #941 Hypatia RE001: adopt step-security/harden-runner estate-wide, or record WONTFIX (23 instan ...: ADR-009 stages B and C (RE001 accepts the deed declaration in hypatia; owner cutover date), or renew the 11 acks before 2026-12-22.
@@ -66,7 +66,7 @@ Ordered by dependency. The order within a wave is not significant unless the wav
 * #1059 decide the attestation/orchestration chain: canon → .deed → .k9 → Nickel → environment → s ...: Write the ADR recording D129. _(mentioned by commits since 11-17: 7617989a b6ae8ce7; re-check first)_
 * #1101 Carve-outs via subtree split strip every commit signature (lol, #680) — procedure must cho ...: Criterion 1 text; criterion 2 (carve-out tools warn on required_signatures) lands in whatever tool performs carve-outs.
 * #1266 startup_failure with zero jobs is also actor-level: a CodeRabbit-created PR head starts no ...: Record the discriminator table and the actor comparison, and add the audit distinction. Prevention lands with #1091.
-* #1341 Apply signed four-format routing correction across canonical bot guidance: Apply the routing correction to standards on a signed head, reconciled with current main (the base is stale), then the consumer repos named in the issue.
+* #1341 Apply signed four-format routing correction across canonical bot guidance: Apply the routing correction to standards on a signed head, reconciled with current main (the base is stale), then the consumer repos named in the issue. _(open pull request #1882)_
 * #409 promote CI-CRITICALITY tiers (Gate/Check/Advisory/Auto) → standards + rsr-template: A 3-practice statement that gates.json is the tier source of truth (and whether Check/Advisory/Auto are kept as tiers); rsr-template-repo adoption; the retrofit to existing repos rides on apply-branch-gates.sh.
 * #410 standard: MCP settings template = boj-server cartridge config (WS6): Define the per-repo artefact (schema profile of cartridge-v1.json plus one example) in standards; rollout through Scaffoldia retrofit, not reposystem or template scripts.
 * #411 standard: discussion + wiki templates + discussions-toggle policy (WS5/WS8): Canonical DISCUSSION_TEMPLATE set (ideas, q-and-a); wiki seed content; estate seeding through Scaffoldia retrofit.
