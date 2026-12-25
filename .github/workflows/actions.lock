@@ -248,6 +248,7 @@ workflows:
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         - 'step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a'
     '.github/workflows/tailscale-connect-reusable.yml':
+        - 'step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a'
         - 'tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c'
     '.github/workflows/uuid-v8.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'

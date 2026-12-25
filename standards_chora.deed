@@ -248,7 +248,7 @@
       :job "connect"
       :secrets ("TS_OAUTH_CLIENT_ID" "TS_OAUTH_SECRET")
       :endpoints ("pkgs.tailscale.com" "*.tailscale.com" "log.tailscale.io")
-      :enforcement none
+      :enforcement harden-runner-audit
       :reason "tailscale/github-action v4.4.0 downloads tailscale from pkgs.tailscale.com; tailscaled then reaches the control plane, DERP relays and log server under tailscale.com and tailscale.io. Peers on the tailnet are reached by address, which is this job's purpose.")
     (job
       :workflow ".github/workflows/hypatia-scan-reusable.yml"
