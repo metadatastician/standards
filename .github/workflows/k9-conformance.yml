@@ -204,12 +204,15 @@ jobs:
         with:
           bun-version: "1.4.2"
 
-      - name: coordination.k9 validator self-test (v1.2 ABNF through apg-js, fixtures, mutants, v1.1 -> v1.2 side condition)
+      - name: coordination.k9 validator self-test and K9 envelope grammar correspondence (apg-js)
         continue-on-error: ${{ inputs.advisory == true }}
         # 2-protocols/k9-coordination/tools/validate (standards#1221). The
         # repository's own coordination.k9 is among the files it must accept,
         # and it re-checks the side condition of the Idris2 proof in its
         # proofs/ directory, which echidna-verify.yml typechecks.
+        # The same apg-js then compiles 1-formats/k9/spec/abnf/k9-envelope.abnf
+        # and k9-envelope.test.js checks it gives the verdict and dialect of
+        # `k9-validate.sh --layer L0` on every K9 file here and on its mutants.
         if: github.repository_id == 1116521501
         working-directory: 2-protocols/k9-coordination/tools/validate
         env:
@@ -217,10 +220,11 @@ jobs:
         run: |
           # In advisory mode a failure is a warning, not a runner error annotation.
           set +e
-          bun install --frozen-lockfile && bun validate.js --self-test
+          bun install --frozen-lockfile && bun validate.js --self-test \
+            && bun ../../../../1-formats/k9/tools/k9-envelope.test.js
           status=$?
           if [ "$status" -ne 0 ] && [ "$ADVISORY" = "true" ]; then
-            echo "::warning::coordination.k9 validator self-test exited with status $status (advisory; not enforced)"
+            echo "::warning::coordination.k9 validator self-test or K9 envelope correspondence exited with status $status (advisory; not enforced)"
             exit 0
           fi
           exit "$status"
@@ -244,11 +248,11 @@ jobs:
       - name: Validate every committed K9 file (L0–L2, strict)
         continue-on-error: ${{ inputs.advisory == true }}
         run: bash "$LANE" validate
-      - name: Validate coordination.k9 files against the v1.2 ABNF (own grid category)
+      - name: Validate coordination.k9 files against coordination-k9.abnf (own grid category)
         continue-on-error: ${{ inputs.advisory == true }}
         # A file the K9 validator routes to the coordination dialect is
         # checked by 2-protocols/k9-coordination/tools/validate at this
-        # workflow's commit (apg-js on coordination-k9-grammar_v1.2.abnf, plus
+        # workflow's commit (apg-js on coordination-k9.abnf, plus
         # the schema and line-length rules). The step never fails the job: the
         # grid grades it. If the validator cannot run, no record is written
         # and the routed file stays indeterminate (orange), never green.

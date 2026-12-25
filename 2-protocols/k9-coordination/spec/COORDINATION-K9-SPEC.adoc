@@ -13,9 +13,10 @@ canonical; rulings D317 and D318 made the 1.1.1 grammar patch; an owner
 ruling of 2026-10-13 added the two optional sections of 1.2.0, and owner
 rulings of 2026-11-20 added the optional `reach` section of 1.3.0 below.
 
-The normative grammar is
-link:abnf/coordination-k9-grammar_v1.3.abnf[`coordination-k9-grammar_v1.3.abnf`].
-The v1.1 and v1.2 files are kept, so that existing links resolve.
+The sole normative grammar is
+link:abnf/coordination-k9.abnf[`coordination-k9.abnf`] (v1.3.0). Its file name carries no version; v1.1.1 and v1.2.0 are
+archived under their true versions in `abnf/archive/` (owner ruling
+2026-12-24, the layout of `deed.abnf`).
 Where this prose, its examples or a generator disagree with the ABNF about
 syntax, the ABNF wins.
 

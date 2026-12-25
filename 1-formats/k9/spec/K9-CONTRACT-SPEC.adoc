@@ -33,7 +33,12 @@ ____
 
 The machine-readable form of everything specified here is
 link:{contract-file}[`spec/contract/k9_contract.ncl`]. Where this prose and
-that file disagree, *this prose wins and the file is a bug*.
+that file disagree, *the file wins and this prose is an erratum* (owner
+ruling 2026-12-24, the rule D308 sets for `deed.abnf`). The same holds for
+the envelope grammar, link:abnf/k9-envelope.abnf[`spec/abnf/k9-envelope.abnf`]:
+where §3 or §4.3 disagree with it about the envelope, the grammar wins. Until
+that ruling this prose won; MIGRATION-1058 records fixes made under the old
+rule.
 
 == Status
 
@@ -45,9 +50,10 @@ that file disagree, *this prose wins and the file is a bug*.
 |Stability |Normative
 |Schema major |`1`
 |Contract file |link:{contract-file}[`spec/contract/k9_contract.ncl`]
+|Envelope grammar |link:abnf/k9-envelope.abnf[`spec/abnf/k9-envelope.abnf`] v1.0.0 (normative for §3 and §4.3; owner ruling 2026-12-24)
 |Canonical validator |link:../tools/k9-validate.sh[`tools/k9-validate.sh`]
 |Conformance suite |link:../tools/fixtures/[`tools/fixtures/`] (7 positive, 22 negative)
-|Ruling |D173 (standards#1058, 2026-09-30)
+|Ruling |D173 (standards#1058, 2026-09-30), narrowed 2026-12-24 to bodies
 |Supersedes |the prose-only contract description in link:../SPEC.adoc[`SPEC.adoc`] §L2 and §The Active Pedigree
 |===
 
@@ -99,7 +105,7 @@ and would produce a grammar that drifts from the implementation on the first
 upstream release.
 The `k9-coordination` dialect:: Named in §4 so a reader can route it, but
 governed by
-link:../../../2-protocols/k9-coordination/spec/abnf/coordination-k9-grammar_v1.2.abnf[`coordination-k9-grammar_v1.2.abnf`].
+link:../../../2-protocols/k9-coordination/spec/abnf/coordination-k9.abnf[`coordination-k9.abnf`].
 That format is YAML-bodied and has its own ABNF, which is correct for it: it
 *does* have a syntax of its own.
 The repository pedigree:: link:../pedigree.ncl[`pedigree.ncl`] defines a
@@ -195,8 +201,11 @@ and standard library are normative *by reference* to the Nickel
 implementation, at the version the reader declares. This specification adds
 no production to that grammar and removes none.
 
-This is the reason there is no `k9.abnf` in this repository, and it is the
-substance of ruling D173. See <<no-abnf,Appendix B>>.
+This is why no grammar in this repository covers a K9 body, and it is the
+substance of ruling D173. The envelope (§3, §4.3) is K9's own, and since
+2026-12-24 it has a normative grammar,
+link:abnf/k9-envelope.abnf[`spec/abnf/k9-envelope.abnf`]. See
+<<no-abnf,Appendix B>>.
 
 === The envelope-strip rule (K9-N001, precondition)
 
@@ -233,7 +242,7 @@ line are preserved.
 |Dialect |Envelope |Body |Governed by
 |`k9-svc-component` |`K9!` + SPDX |Nickel term with a top-level `pedigree` |*this document*
 |`k9-svc-library` |none |Nickel term, no `pedigree`, no `leash` |§11 of this document
-|`k9-coordination` |`K9!` + SPDX |YAML |`coordination-k9-grammar_v1.2.abnf`
+|`k9-coordination` |`K9!` + SPDX |YAML |`coordination-k9.abnf`
 |*unclaimed* |any |anything else |nothing — and that is the defect
 |===
 
@@ -396,7 +405,7 @@ The machine-readable form carries that row as a `, ..` tail on `Component`,
 link:contract/k9_contract.ncl[`k9_contract.ncl`] — and it has to be written
 down there, because a Nickel record contract is *closed* by default. Without
 the tail, a component carrying a legitimate extension field is blamed with
-"extra field" by a file whose own first rule is that this prose wins. The
+"extra field" for a field §5.5 says it must accept. The
 positive control link:../tools/fixtures/valid/extension-fields.k9.ncl[
 `fixtures/valid/extension-fields.k9.ncl`] fails at L2 if any of those tails is
 removed. (The host-side `HuntEvidence` record stays closed on purpose: its
@@ -1179,7 +1188,16 @@ document lets the first satisfy the second.
 
 [[no-abnf]]
 [appendix]
-== Why there is no `k9.abnf`
+== Why the K9 grammar covers only the envelope
+
+NOTE: Owner ruling 2026-12-24 narrowed D173. A K9 *body* still has no grammar
+here, for the reasons below. The *envelope* now has one,
+link:abnf/k9-envelope.abnf[`spec/abnf/k9-envelope.abnf`]: the magic line, the
+licence line and the dialect dispatch, which are K9's own and which point 2
+below already treated as lexical rules. It gives every K9 dialect the layout
+`deed.abnf` has (one normative grammar, the machine artefact winning over the
+prose), and `tools/k9-envelope.test.js` checks it against `k9-validate.sh` at
+L0. Before the ruling this appendix was titled "Why there is no `k9.abnf`".
 
 Ruling D173 answered the question #1058 raised. The reasoning is recorded here
 so the decision does not have to be re-litigated by the next reader:
@@ -1196,7 +1214,7 @@ so the decision does not have to be re-litigated by the next reader:
   request" or "presence is not verification"; a contract can, and does.
 . *The sibling format that does need a grammar has one.* `k9-coordination` is
   YAML-bodied with its own syntax, and
-  `coordination-k9-grammar_v1.2.abnf` is the right artefact for it. The
+  `coordination-k9.abnf` is the right artefact for it. The
   difference is not inconsistency; it is that one format has a syntax and the
   other borrows one.
 
@@ -1212,7 +1230,8 @@ to infer a grammar from prose.
 * RFC 8017 / RFC 8032 — Ed25519
 * link:../SPEC.adoc[K9 SVC Specification]
 * link:../IANA-MEDIA-TYPE-APPLICATION.adoc[`application/vnd.metadatastician.k9` media type]
-* link:../../../2-protocols/k9-coordination/spec/abnf/coordination-k9-grammar_v1.2.abnf[K9 Coordination File Grammar v1.2.0]
+* link:../../../2-protocols/k9-coordination/spec/abnf/coordination-k9.abnf[K9 Coordination File Grammar v1.3.0]
+* link:abnf/k9-envelope.abnf[K9 Envelope Grammar v1.0.0]
 * standards#1058 (grammar artifacts), ruling D173; standards#837, #856, #752, #49, #64
 
 [appendix]

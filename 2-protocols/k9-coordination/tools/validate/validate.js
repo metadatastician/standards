@@ -11,7 +11,7 @@
 //                                        FILE as reach.json (canonical bytes)
 //
 // A file conforms when it parses as `k9-file` under the normative grammar,
-// spec/abnf/coordination-k9-grammar_v1.3.abnf (through apg-js), and meets the
+// spec/abnf/coordination-k9.abnf, v1.3.0 (through apg-js), and meets the
 // schema rules the grammar cannot express (COORDINATION-K9-SPEC "Validation
 // Rules"): rule 11, `metadata` carries exactly one `schema: k9-coordination`,
 // and, when the file has a reach section, rules 15, 17 and 20 to 23.
@@ -41,9 +41,9 @@ import apg from "apg-js";
 const { apgApi, apgLib } = apg;
 const HERE = import.meta.dir;
 const SPEC = resolve(HERE, "../../spec/abnf");
-const GRAMMAR = join(SPEC, "coordination-k9-grammar_v1.3.abnf");
-const GRAMMAR_V12 = join(SPEC, "coordination-k9-grammar_v1.2.abnf");
-const GRAMMAR_V11 = join(SPEC, "coordination-k9-grammar_v1.1.abnf");
+const GRAMMAR = join(SPEC, "coordination-k9.abnf");
+const GRAMMAR_V12 = join(SPEC, "archive/coordination-k9.abnf_v1.2.0");
+const GRAMMAR_V11 = join(SPEC, "archive/coordination-k9.abnf_v1.1.1");
 const REPO = resolve(HERE, "../../../..");
 const CORE = [
   "ALPHA = %x41-5A / %x61-7A", "DIGIT = %x30-39", "DQUOTE = %x22", "SP = %x20",
@@ -52,7 +52,7 @@ const CORE = [
 
 /** Compile an ABNF file with apg-js. Non-ASCII occurs only in comments, which
  * apg-js rejects, so it is masked there; the RFC 5234 core rules are appended. */
-function compile(path) {
+export function compile(path) {
   const text = readFileSync(path, "utf8").split("\n").map((l) => {
     const i = l.indexOf(";");
     return i < 0 ? l : l.slice(0, i) + l.slice(i).replace(/[^\x20-\x7e\t]/g, "?");
@@ -61,6 +61,13 @@ function compile(path) {
   api.generate();
   if (api.errors.length) throw new Error(`${path}: ${api.errorsToAscii()}`);
   return api.toObject();
+}
+
+/** True when bytes parse in full as `rule` of a compiled grammar. Shared with
+ * the K9 envelope grammar test (1-formats/k9/tools/k9-envelope.test.js), so the
+ * estate compiles every ABNF it checks with one apg-js and one set of core rules. */
+export function parses(grammar, rule, bytes) {
+  return new apgLib.parser().parse(grammar, rule, [...bytes]).success;
 }
 
 /** Parse bytes as `k9-file`; return null on success, else the 1-based line

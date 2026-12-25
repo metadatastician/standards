@@ -25,9 +25,10 @@
 # dependency record of its own, so its actions are locked under the calling
 # workflow, which is where `gh actions-lock` writes them (standards#1122).
 #
-# Exit 0 only when every workflow's `uses:` set equals its lockfile set exactly.
-# Any mismatch exits 1. There is no warn-only mode: a desync means GitHub will
-# refuse to start the run, so it must fail the job.
+# Exit 0 only when every step-level `uses:` is locked under its own workflow and
+# every lockfile entry is used. A job-level reusable-workflow ref that is not
+# locked is printed as a note and never required (standards#968, #993). Any other
+# mismatch exits 1: GitHub will refuse to start the run, so it must fail the job.
 # Requires Bash 4+, jq and Mike Farah yq v4; see docs/actions-lock-validation.adoc.
 
 set -euo pipefail
@@ -411,8 +412,8 @@ END {
     print "bare SHAs to floating tags - both must be corrected by hand)."
     exit 1
   }
-  print "actions.lock is in sync: every uses: is locked under its own workflow path,"
-  print "and every lockfile entry is referenced. Job-level reusable-workflow refs and"
-  print "refs used through local composite actions included."
+  print "actions.lock is in sync: every step-level uses: is locked under its own workflow"
+  print "path, refs used through local composite actions included, and every lockfile"
+  print "entry is referenced. Job-level reusable-workflow refs are reported, not required."
 }
 ' "$LOCK_ROWS" "$REF_ROWS"
