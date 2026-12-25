@@ -3,12 +3,13 @@
 #
 # Proves check-script-exec-mode.sh CAN FAIL, for the right reason: a script run
 # directly from a workflow step while git tracks it 100644 is refused; the same
-# script run with bash, or tracked 100755, passes; a path that is not in a
-# command (a sparse-checkout entry, a comment, a quoted argument of bash) is not
-# read as one; and a check that cannot look exits 2. Last, this repository
-# passes it.
+# script run with bash, or tracked 100755, passes; a path that is not a command
+# (a sparse-checkout entry, a comment, heredoc text, an argument, an assignment)
+# is not read as one; and a check that cannot look exits 2. Last, this
+# repository passes it.
 #
-# Needs the Go yq (mikefarah/yq v4) on PATH or in $YQ.
+# Needs the Go yq (mikefarah/yq v4), shfmt v3 and jq on PATH (or in $YQ,
+# $SHFMT, $JQ).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/../.." && pwd)"
 SCRIPT="$HERE/scripts/check-script-exec-mode.sh"
@@ -18,7 +19,13 @@ if [[ "$yqv" != *mikefarah* ]]; then
   echo "check-script-exec-mode-test: needs the Go yq (mikefarah/yq v4) as \$YQ or on PATH" >&2
   exit 2
 fi
-export YQ
+SHFMT="${SHFMT:-shfmt}"
+shv="$("$SHFMT" --version 2>/dev/null || true)"
+if [[ "$shv" != v3.* ]]; then
+  echo "check-script-exec-mode-test: needs shfmt v3 (mvdan/sh) as \$SHFMT or on PATH" >&2
+  exit 2
+fi
+export YQ SHFMT
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 
 pass=0; fail=0
@@ -56,6 +63,23 @@ step 'out=$(scripts/x.sh)';               expect 1 "inside \$( )" "runs scripts/
 step 'if true; then scripts/x.sh; fi';    expect 1 "after then" "runs scripts/x.sh directly"
 step 'FOO=1 BAR=$BAZ scripts/x.sh';       expect 1 "after VAR=value assignments" "runs scripts/x.sh directly"
 step 'exec scripts/x.sh';                 expect 1 "after exec" "runs scripts/x.sh directly"
+step 'FOO=scripts/y.sh scripts/x.sh';     expect 1 "a path in an assignment does not hide the command" "runs scripts/x.sh directly"
+step 'if scripts/x.sh; then echo yes; fi'; expect 1 "as an if condition" "runs scripts/x.sh directly"
+step 'while scripts/x.sh; do break; done'; expect 1 "as a while condition" "runs scripts/x.sh directly"
+step 'until scripts/x.sh; do :; done';    expect 1 "as an until condition" "runs scripts/x.sh directly"
+step '! scripts/x.sh';                    expect 1 "after !" "runs scripts/x.sh directly"
+step '{ scripts/x.sh; } && (scripts/x.sh)'; expect 1 "in a group and a subshell" "2 direct run(s) of a script without +x"
+step 'env A=1 scripts/x.sh';              expect 1 "after env and an assignment" "runs scripts/x.sh directly"
+step 'time scripts/x.sh';                 expect 1 "after time" "runs scripts/x.sh directly"
+step 'scripts/x.sh ${{ inputs.a }}';      expect 1 "with a \${{ }} argument" "runs scripts/x.sh directly"
+step "scripts/x.sh \${{ format('{0}}', inputs.a) }}"
+expect 1 "with a \${{ }} that holds }} in a string" "runs scripts/x.sh directly"
+mkdir -p "$WORK/r/tools"; printf '#!/bin/sh\n' > "$WORK/r/tools/t.sh"; git -C "$WORK/r" add tools/t.sh
+step 'tools/t.sh';                        expect 1 "a file outside scripts/" "runs tools/t.sh directly"
+printf 'on: push\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - working-directory: scripts\n        run: ./x.sh\n' > "$WORK/r/.github/workflows/w.yml"
+expect 1 "relative to the step's working-directory" "runs scripts/x.sh directly"
+printf 'on: push\njobs:\n  j:\n    runs-on: ubuntu-latest\n    defaults:\n      run:\n        working-directory: scripts\n    steps:\n      - run: ./x.sh\n' > "$WORK/r/.github/workflows/w.yml"
+expect 1 "relative to the job's default working-directory" "runs scripts/x.sh directly"
 step '"./scripts/x.sh" --flag';           expect 1 "in double quotes" "runs scripts/x.sh directly"
 step "'scripts/x.sh'";                    expect 1 "in single quotes" "runs scripts/x.sh directly"
 step 'scripts/x.sh; scripts/x.sh'
@@ -82,16 +106,43 @@ expect 0 "a direct run of a 100755 script" "OK, 2 direct run(s) of tracked scrip
 fresh -x; printf '#!/bin/sh\nbash "$1"\n' > "$WORK/r/scripts/w.sh"; git -C "$WORK/r" add scripts/w.sh; git -C "$WORK/r" update-index --chmod=+x scripts/w.sh
 step 'scripts/w.sh scripts/x.sh'
 expect 0 "a script path passed as an argument is not a direct run" "OK, 1 direct run(s) of tracked scripts, all 100755"
+step "cat <<'EOF'
+scripts/x.sh
+EOF";                                     expect 0 "a line of heredoc text" "OK, 0"
+step 'command -v scripts/x.sh';           expect 0 "command -v only looks" "OK, 0"
+step 'cp a \
+   scripts/x.sh dest';                    expect 0 "an argument on a continued line" "OK, 0"
+step '"$DIR/scripts/x.sh"';               expect 0 "a word holding \$ is not read" "OK, 0"
+printf 'on: push\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - shell: pwsh\n        run: scripts/x.sh\n' > "$WORK/r/.github/workflows/w.yml"
+expect 0 "a step in another shell is counted as not read" "OK, 0 direct run(s) of tracked scripts, all 100755; 1 step(s) not read"
+printf 'on: push\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - working-directory: ${{ inputs.wd }}\n        run: scripts/x.sh\n' > "$WORK/r/.github/workflows/w.yml"
+expect 0 "a working directory from \${{ }} is counted as not read" "1 step(s) not read"
 
 echo "cannot look: exit 2"
 printf '#!/bin/sh\necho "yq 0.0.0"\n' > "$WORK/fakeyq"; chmod +x "$WORK/fakeyq"
 YQ="$WORK/fakeyq" "$SCRIPT" "$WORK/r" >"$WORK/out" 2>&1 && got=0 || got=$?
 if [ "$got" = 2 ] && grep -qF 'needs the Go yq' "$WORK/out"; then ok "a yq that is not the Go yq"; else bad "a yq that is not the Go yq (got $got)"; fi
-# A yq that parses but fails the run-text query must not read as "no commands".
+# A yq that fails to convert a workflow must not read as "no commands".
 fresh -x; step 'scripts/x.sh'
-printf '#!/bin/sh\ncase "$*" in *--version*) echo "yq (https://github.com/mikefarah/yq/) version v4.54.1";; *-0*) exit 1;; *) exit 0;; esac\n' > "$WORK/failyq"; chmod +x "$WORK/failyq"
+printf '#!/bin/sh\ncase "$*" in *--version*) echo "yq (https://github.com/mikefarah/yq/) version v4.54.1";; *-o*) exit 1;; *) exit 0;; esac\n' > "$WORK/failyq"; chmod +x "$WORK/failyq"
 YQ="$WORK/failyq" "$SCRIPT" "$WORK/r" >"$WORK/out" 2>&1 && got=0 || got=$?
-if [ "$got" = 2 ] && grep -qF 'cannot parse .github/workflows/w.yml' "$WORK/out"; then ok "a failed run-text query"; else bad "a failed run-text query (got $got)"; fi
+if [ "$got" = 2 ] && grep -qF 'cannot parse .github/workflows/w.yml' "$WORK/out"; then ok "a failed conversion to JSON"; else bad "a failed conversion to JSON (got $got)"; fi
+# A yq that exits 0 but prints nothing must not read as "no steps".
+printf '#!/bin/sh\ncase "$*" in *--version*) echo "yq (https://github.com/mikefarah/yq/) version v4.54.1";; esac\nexit 0\n' > "$WORK/emptyyq"; chmod +x "$WORK/emptyyq"
+YQ="$WORK/emptyyq" "$SCRIPT" "$WORK/r" >"$WORK/out" 2>&1 && got=0 || got=$?
+if [ "$got" = 2 ] && grep -qF 'cannot parse .github/workflows/w.yml' "$WORK/out"; then ok "an empty conversion to JSON"; else bad "an empty conversion to JSON (got $got)"; fi
+fresh -x; step 'scripts/x.sh'
+printf '#!/bin/sh\necho "shfmt 0.0.0"\n' > "$WORK/fakeshfmt"; chmod +x "$WORK/fakeshfmt"
+SHFMT="$WORK/fakeshfmt" "$SCRIPT" "$WORK/r" >"$WORK/out" 2>&1 && got=0 || got=$?
+if [ "$got" = 2 ] && grep -qF 'needs shfmt v3' "$WORK/out"; then ok "no shfmt v3"; else bad "no shfmt v3 (got $got)"; fi
+JQ="$WORK/nosuchjq" "$SCRIPT" "$WORK/r" >"$WORK/out" 2>&1 && got=0 || got=$?
+if [ "$got" = 2 ] && grep -qF 'needs jq' "$WORK/out"; then ok "no jq"; else bad "no jq (got $got)"; fi
+# A jq that answers --version but fails a query must not read as "no commands".
+printf '#!/bin/sh\ncase "$*" in *--version*) echo jq-1.7;; *) exit 1;; esac\n' > "$WORK/failjq"; chmod +x "$WORK/failjq"
+JQ="$WORK/failjq" "$SCRIPT" "$WORK/r" >"$WORK/out" 2>&1 && got=0 || got=$?
+if [ "$got" = 2 ] && grep -qF 'cannot read the steps of .github/workflows/w.yml' "$WORK/out"; then ok "a failed step query"; else bad "a failed step query (got $got)"; fi
+step 'if then (('
+expect 2 "a step shfmt cannot parse" "cannot parse the shell of a step in .github/workflows/w.yml"
 printf 'jobs: [unclosed\n' > "$WORK/r/.github/workflows/w.yml"
 expect 2 "a workflow yq cannot parse" "cannot parse .github/workflows/w.yml"
 rm -rf "$WORK/nogit"; mkdir -p "$WORK/nogit"
