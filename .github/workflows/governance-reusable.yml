@@ -635,11 +635,11 @@ jobs:
       - name: Validate every committed K9 file (L0–L2, strict)
         continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
         run: bash "$LANE" validate
-      - name: Validate coordination.k9 files against the v1.2 ABNF (own grid category)
+      - name: Validate coordination.k9 files against coordination-k9.abnf (own grid category)
         continue-on-error: ${{ inputs.conformance-mode != 'enforce' }}
         # A file the K9 validator routes to the coordination dialect is
         # checked by 2-protocols/k9-coordination/tools/validate at this
-        # workflow's commit (apg-js on coordination-k9-grammar_v1.2.abnf, plus
+        # workflow's commit (apg-js on coordination-k9.abnf, plus
         # the schema and line-length rules). The step never fails the job: the
         # grid grades it. If the validator cannot run, no record is written
         # and the routed file stays indeterminate (orange), never green.
