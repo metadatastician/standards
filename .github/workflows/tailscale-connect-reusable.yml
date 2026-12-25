@@ -46,6 +46,13 @@ on:
         required: false
         type: boolean
         default: false
+    secrets:
+      TS_OAUTH_CLIENT_ID:
+        description: 'Tailscale OAuth client id; without it the job skips, or fails with `require`'
+        required: false
+      TS_OAUTH_SECRET:
+        description: 'Tailscale OAuth client secret; without it the job skips, or fails with `require`'
+        required: false
 
 permissions:
   contents: read
@@ -58,6 +65,13 @@ jobs:
     outputs:
       connected: ${{ steps.gate.outputs.ready }}
     steps:
+      # This job holds a real secret, so it is hardened first (Hypatia RE001 /
+      # ruling D131). Audit mode records outbound traffic and blocks none.
+      - name: Harden runner (egress audit)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
       - name: Check tailnet credentials
         id: gate
         env:

@@ -1,0 +1,3 @@
+;; SPDX-License-Identifier: MPL-2.0
+; dispatch fixture: estate_chora.deed also matches <stem>_chora.deed, and must not be read as a repo-deed
+(repo-deed :schema-version "1.0.0")

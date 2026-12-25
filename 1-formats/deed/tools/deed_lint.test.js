@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { validate, blankComments, LintError, SELF_TEST_CASES, checkEgress, EgressError, checkProofScope, ProofScopeError, checkAnchor, AnchorError, profileCOfBody, readMustfileChecks, MustfileError, readProofReceipt, ProofReceiptError, readCheckerImages, loadCheckerImages, CheckerImagesError, CHECKER_IMAGES_URL, checkContractiles, ContractilesError, contractilePaths, CONTRACTILE_VERBS, checkEdict, EdictError, verbOfFilename, checkVerbDescriptile, VerbDescriptileError, verbOfDescriptile, choraRepoUuid, rootChora, FIXTURE_TODAY, checkEcosystem, EcosystemError, ECOSYSTEM_RELATIONSHIPS, checkState, StateError, STATE_PHASES, MATURITY_LEVELS, checkRsrScorecard, RsrScorecardError, RSR_TIERS, RSR_VERDICTS, checkMeta, MetaError, META_PROJECT_TYPES, ADR_STATUSES, checkAgentic, AgenticError, J19_SETTINGS, checkNeurosym, NeurosymError, SCAN_DEPTHS, REPORT_FORMATS, checkRsrProfile, RsrProfileError, checkChoraLanguage, ChoraLanguageError, CHORA_LANGUAGE_SPEC, checkChoraClade, ChoraCladeError, readCladeRegistry, RSR_PROFILE_FIELDS, layoutPathFault } from "./deed_lint.js";
+import { validate, blankComments, LintError, SELF_TEST_CASES, checkEgress, EgressError, checkCiGate, CiGateError, ciGateProfile, ciGateDrift, parseStrictJson, codepointCompare, checkProofScope, ProofScopeError, checkAnchor, AnchorError, profileCOfBody, readMustfileChecks, MustfileError, readProofReceipt, ProofReceiptError, readCheckerImages, loadCheckerImages, CheckerImagesError, CHECKER_IMAGES_URL, checkContractiles, ContractilesError, contractilePaths, CONTRACTILE_VERBS, checkEdict, EdictError, verbOfFilename, checkVerbDescriptile, VerbDescriptileError, verbOfDescriptile, choraRepoUuid, rootChora, FIXTURE_TODAY, checkEcosystem, EcosystemError, ECOSYSTEM_RELATIONSHIPS, checkState, StateError, STATE_PHASES, MATURITY_LEVELS, checkRsrScorecard, RsrScorecardError, RSR_TIERS, RSR_VERDICTS, checkMeta, MetaError, META_PROJECT_TYPES, ADR_STATUSES, checkAgentic, AgenticError, J19_SETTINGS, checkNeurosym, NeurosymError, SCAN_DEPTHS, REPORT_FORMATS, checkRsrProfile, RsrProfileError, checkChoraLanguage, ChoraLanguageError, CHORA_LANGUAGE_SPEC, checkChoraClade, ChoraCladeError, readCladeRegistry, RSR_PROFILE_FIELDS, layoutPathFault } from "./deed_lint.js";
 import { generateContractileRegistry as generateRegistry } from "./deed_lint.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -71,6 +71,27 @@ const EXPECTED = [
   ["invalid-unbalanced", false],
 ];
 
+// The specification's table of clause modules says each module's version and
+// status, so a reader need not open seventeen files. It must not drift from
+// what each header says of itself.
+describe("clause module status table (DEED-GRAMMAR-SPEC.adoc)", () => {
+  const SPEC = join(import.meta.dir, "../spec");
+  const table = readFileSync(join(SPEC, "DEED-GRAMMAR-SPEC.adoc"), "utf8").split("[[clause-modules]]")[1]?.split("\n|===")[1] ?? "";
+  const rows = new Map([...table.matchAll(/^\| `([a-z-]+\.abnf)` ([0-9.]+)\n\| (\S+)/gm)].map((m) => [m[1], { version: m[2], status: m[3] }]));
+  const modules = readdirSync(join(SPEC, "abnf/clauses")).filter((n) => n.endsWith(".abnf")).sort();
+  test("one row for each module, and no other", () => {
+    expect([...rows.keys()].sort()).toEqual(modules);
+  });
+  for (const m of modules) {
+    test(`${m}: version and DRAFT mark as in its header`, () => {
+      const title = readFileSync(join(SPEC, "abnf/clauses", m), "utf8").split("\n").slice(3, 7).join(" ");
+      const [, version, rest] = /, v([0-9.]+)(.*?)(?:; Prose|; Where|$)/.exec(title);
+      expect(rows.get(m)?.version).toBe(version);
+      expect(rows.get(m)?.status === "DRAFT").toBe(/DRAFT/.test(rest));
+    });
+  }
+});
+
 describe("embedded self-test cases", () => {
   test("14 cases, names and order match the Python", () => {
     expect(SELF_TEST_CASES.map((c) => [c.name, c.expectOk])).toEqual(EXPECTED);
@@ -95,7 +116,11 @@ const RULE = {
   "inescape-u_chora.deed": /illegal escape/,
   "inhead_chora.deed": /invalid doc-head/,
   "inmissing-schema_chora.deed": /exactly one :schema-version/,
+  "inschema-nested_chora.deed": /exactly one :schema-version STRING field \(found 0\)/,
+  "inschema-symbol_chora.deed": /:schema-version must be a STRING value/,
+  "inschema-twice_chora.deed": /exactly one :schema-version STRING field \(found 2\)/,
   "inno-header_chora.deed": /at least one SPDX header/,
+  "inheader-empty_chora.deed": /SPDX header line is empty/,
   "insection_chora.deed": /expected field/,
   "intab_chora.deed": /HTAB \(tab\)/,
   "intrailing_chora.deed": /trailing content/,
@@ -105,6 +130,7 @@ const RULE = {
   "inu7_chora.deed": /unrecognised #-form/,
   "inu8-empty-domain_chora.deed": /uuid8 domain '' must be non-empty/,
   "inu8-no-colon_chora.deed": /has no ":"/,
+  "inu8-space-domain_chora.deed": /uuid8 domain .gv clade. must be non-empty printable ASCII/,
   "inu8-no-string_chora.deed": /uuid8 must be followed immediately by a string/,
   "inuuid-uppercase_chora.deed": /uuid literal body .* must be 8-4-4-4-12 lowercase hex/,
   "inuuid-short_chora.deed": /must be 8-4-4-4-12 lowercase hex/,
@@ -326,6 +352,39 @@ function cli(...args) {
   const r = Bun.spawnSync([process.execPath, LINT, ...args]);
   return { code: r.exitCode, out: r.stdout.toString() + r.stderr.toString() };
 }
+
+// A deed is UTF-8, and deed.abnf spells out the byte sequences. The files are
+// written here, not committed: a tool that decodes loosely would misread them.
+describe("a file that is not valid UTF-8 is refused", () => {
+  const dir = mkdtempSync(join(tmpdir(), "deed-utf8-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const lint = (name, parts, ...flags) => {
+    const file = join(dir, `${name}_chora.deed`);
+    writeFileSync(file, Buffer.concat(parts.map((p) => Buffer.from(p))));
+    return cli(...flags, file);
+  };
+  const inString = (bytes) => [HDR + '(repo-deed :schema-version "1.0.0"\n  :a "', bytes, '")\n'];
+  const bad = {
+    "stray-ff": [0xff], "lone-continuation": [0x80], "overlong-slash": [0xc0, 0xaf], "overlong-three": [0xe0, 0x80, 0xaf],
+    "surrogate": [0xed, 0xa0, 0x80], "above-10ffff": [0xf4, 0x90, 0x80, 0x80], "cut-short": [0xe2, 0x82],
+  };
+  for (const [name, bytes] of Object.entries(bad)) {
+    test(`${name} in a string, at its line`, () => {
+      const r = lint(name, inString(bytes));
+      expect(r.code).toBe(1);
+      expect(r.out).toMatch(/line 3: the file is not valid UTF-8/);
+    });
+  }
+  test("in an SPDX line, in a comment, and under a profile flag", () => {
+    const form = '(repo-deed :schema-version "1.0.0")\n';
+    expect(lint("spdx", [";; SPDX-License-Identifier: ", [0xff], "\n", form]).out).toMatch(/line 1: the file is not valid UTF-8/);
+    expect(lint("comment", [HDR, "; ", [0xff], "\n", form]).out).toMatch(/line 2: the file is not valid UTF-8/);
+    expect(lint("profile", inString([0xff]), "--egress").code).toBe(1);
+  });
+  test("two, three and four byte characters and U+FFFD itself still pass", () => {
+    expect(lint("good", inString(Buffer.from("é€😀\uFFFD"))).code).toBe(0);
+  });
+});
 
 describe("Mustfile check profile", () => {
   const one = '(check :id alpha :severity critical :discharge run :body "false")';
@@ -1029,6 +1088,257 @@ describe("CLI --proof-scope", () => {
       expect(r.out).toContain("PROOF-SCOPE FIXTURES FAILED");
     } finally {
       rmSync(d, { recursive: true, force: true });
+    }
+  });
+});
+
+// ─── (ci-gate …) clause profile (owner ruling 2026-12-01, "Mint emits both") ───
+
+const FIX_CIGATE = join(FIX, "ci-gate");
+const cgDeeds = (sub) => readdirSync(join(FIX_CIGATE, sub)).filter((n) => n.endsWith(".deed")).sort();
+const CG_TEMPLATE = join(FIX_CIGATE, "valid", "template-14_chora.deed");
+const CG_GOLDEN = join(FIX_CIGATE, "golden", "rsr-template-repo.json");
+const CG_REPO = "hyperpolymath/rsr-template-repo";
+
+/** A deed with these (job, workflow) checks. */
+const cgDeed = (checks) =>
+  ';; SPDX-License-Identifier: CC-BY-SA-4.0\n(repo-deed :schema-version "1.0.0" :canonical-name "x" :repo-uuid #u8"gv-clade-index:github.com/o/x" :beholding-chora #u8"chora:estate/github.com/o" (ci-gate ' +
+  checks.map(([job, wf]) => `(check :job ${JSON.stringify(job)} :workflow ${JSON.stringify(wf)})`).join(" ") +
+  "))\n";
+const cgWf = (n) => `.github/workflows/${n}.yml`;
+const cgJson = (checks, over = {}) =>
+  JSON.stringify({ checks: checks.map(([job, workflow]) => ({ job, workflow })), repository: "o/x", schema_version: 2, ...over }) + "\n";
+
+describe("ci-gate fixtures", () => {
+  for (const n of cgDeeds("valid")) {
+    test(`valid/${n} passes`, () => {
+      const f = join(FIX_CIGATE, "valid", n);
+      expect(() => checkCiGate(readFileSync(f, "utf8"), f)).not.toThrow();
+    });
+  }
+  for (const n of cgDeeds("invalid")) {
+    // Every invalid fixture is a grammatical deed: it fails on the profile only.
+    test(`invalid/${n} is a valid deed but fails the profile`, () => {
+      const f = join(FIX_CIGATE, "invalid", n);
+      const src = readFileSync(f, "utf8");
+      expect(() => validate(src, f)).not.toThrow();
+      expect(() => checkCiGate(src, f) ?? (() => { throw new CiGateError("absent"); })()).toThrow(CiGateError);
+    });
+  }
+});
+
+describe("checkCiGate result", () => {
+  test("a deed without the clause declares nothing (null), which --ci-gate then refuses", () => {
+    const f = join(FIX_CIGATE, "invalid", "no-clause_chora.deed");
+    expect(checkCiGate(readFileSync(f, "utf8"), f)).toBeNull();
+  });
+  test("the clause is refused outside a repo-deed", () => {
+    const src = ';; SPDX-License-Identifier: CC-BY-SA-4.0\n(praxis-deed :schema-version "1.0.0" (ci-gate (check :job "a" :workflow ".github/workflows/a.yml")))\n';
+    expect(() => checkCiGate(src, "tool_praxis.deed")).toThrow(CiGateError);
+  });
+  test("returns the checks in the deed's own order", () => {
+    const f = join(FIX_CIGATE, "valid", "multi-check_chora.deed");
+    expect(checkCiGate(readFileSync(f, "utf8"), f).map((c) => c.job)).toEqual([
+      "scan / gitleaks",
+      "🔴 GATE: Empty-linter (invisible characters)",
+      "estate-rules",
+    ]);
+  });
+});
+
+describe("ci-gate profile emitter", () => {
+  test("14 template checks are byte-identical to the suite golden file (suite a0760cea)", () => {
+    const r = cli("--ci-gate-profile", CG_TEMPLATE, CG_REPO);
+    expect(r.code).toBe(0);
+    expect(r.out).toBe(readFileSync(CG_GOLDEN, "utf8"));
+    expect(Buffer.from(r.out).equals(readFileSync(CG_GOLDEN))).toBe(true);
+    expect(r.out.endsWith("}\n")).toBe(true);
+    expect(r.out.endsWith("\n\n")).toBe(false);
+  });
+  test("sorts by code point, not by UTF-16 code unit", () => {
+    // U+1F534 is D83D DD34 in UTF-16 (< FF5E) but a larger code point than U+FF5E.
+    expect("🔴" < "～").toBe(true);
+    expect(codepointCompare("🔴", "～")).toBe(1);
+    const out = ciGateProfile([{ job: "🔴 red", workflow: cgWf("a") }, { job: "～ tilde", workflow: cgWf("a") }], "o/x");
+    expect(out).toBe('{"checks":[{"job":"～ tilde","workflow":".github/workflows/a.yml"},{"job":"🔴 red","workflow":".github/workflows/a.yml"}],"repository":"o/x","schema_version":2}\n');
+  });
+  test("sorts by workflow before job", () => {
+    const out = JSON.parse(ciGateProfile([{ job: "a", workflow: cgWf("b") }, { job: "z", workflow: cgWf("a") }], "o/x"));
+    expect(out.checks.map((c) => c.job)).toEqual(["z", "a"]);
+  });
+  test("a bad OWNER/REPO is a usage error (exit 2) and prints no profile", () => {
+    for (const bad of ["x", "o/..", "-o/x", "o/x/y", "o/x\n", ""]) {
+      const r = cli("--ci-gate-profile", CG_TEMPLATE, bad);
+      expect(r.code).toBe(2);
+      expect(r.out).not.toContain("schema_version");
+    }
+  });
+  test("a deed without the clause exits 1", () => {
+    expect(cli("--ci-gate-profile", join(FIX_CIGATE, "invalid", "no-clause_chora.deed"), "o/x").code).toBe(1);
+  });
+  test("a missing deed exits 1", () => {
+    expect(cli("--ci-gate-profile", join(FIX_CIGATE, "nope_chora.deed"), "o/x").code).toBe(1);
+  });
+});
+
+describe("ci-gate drift", () => {
+  const A = ["a", cgWf("a")];
+  const B = ["b", cgWf("b")];
+  const drift = (deedChecks, profile, repo = "o/x") => ciGateDrift(cgDeed(deedChecks), "x_chora.deed", profile, repo);
+
+  test("the template deed and the golden profile are equal", () => {
+    const r = cli("--ci-gate-drift", CG_TEMPLATE, CG_GOLDEN, CG_REPO);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("CI-GATE DRIFT: NONE");
+  });
+  test("equal sets pass whatever the deed's order", () => {
+    expect(drift([B, A], cgJson([A, B])).ok).toBe(true);
+  });
+  test("a check removed from the deed fails: only in profile", () => {
+    const r = drift([A], cgJson([A, B]));
+    expect(r.ok).toBe(false);
+    expect(r.lines).toEqual([`only in profile: ${cgWf("b")} :: b`]);
+  });
+  test("a check added to the profile fails (CLI, template deed with one check removed)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cigate-"));
+    try {
+      const src = readFileSync(CG_TEMPLATE, "utf8").replace(/\n\s*\(check :job "estate-rules"[^\n]*\)/, "");
+      expect(src).not.toBe(readFileSync(CG_TEMPLATE, "utf8"));
+      const deed = join(dir, "x_chora.deed");
+      writeFileSync(deed, src);
+      const r = cli("--ci-gate-drift", deed, CG_GOLDEN, CG_REPO);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain(`only in profile: ${cgWf("estate-rules")} :: estate-rules`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  test("a check only in the deed fails: only in deed", () => {
+    const r = drift([A, B], cgJson([A]));
+    expect(r.ok).toBe(false);
+    expect(r.lines).toEqual([`only in deed: ${cgWf("b")} :: b`]);
+  });
+  test("same job name in another workflow is a different check", () => {
+    const r = drift([["a", cgWf("a")]], cgJson([["a", cgWf("b")]]));
+    expect(r.lines).toEqual([`only in deed: ${cgWf("a")} :: a`, `only in profile: ${cgWf("b")} :: a`]);
+  });
+  test("a repository mismatch fails", () => {
+    const r = drift([A], cgJson([A], { repository: "o/other" }));
+    expect(r.ok).toBe(false);
+    expect(r.lines.join("\n")).toContain("repository mismatch");
+  });
+  test("unsorted checks fail even when the sets are equal", () => {
+    const r = drift([A, B], cgJson([B, A]));
+    expect(r.ok).toBe(false);
+    expect(r.lines.join("\n")).toContain("not sorted");
+  });
+  test("UTF-16 order is not accepted where code point order is required", () => {
+    const red = ["🔴 red", cgWf("a")];
+    const tilde = ["～ tilde", cgWf("a")];
+    expect(drift([red, tilde], cgJson([tilde, red])).ok).toBe(true); // code point order
+    const r = drift([red, tilde], cgJson([red, tilde])); // UTF-16 order
+    expect(r.ok).toBe(false);
+    expect(r.lines.join("\n")).toContain("not sorted");
+  });
+  test("structural faults fail", () => {
+    const bad = (profile) => drift([A], profile).ok;
+    expect(bad(cgJson([A], { schema_version: 1 }))).toBe(false);
+    expect(bad(cgJson([A], { differential: "yes" }))).toBe(false);
+    expect(bad(cgJson([A], { extra: 1 }))).toBe(false);
+    expect(bad(cgJson([]))).toBe(false);
+    expect(bad(cgJson([["CI/gate", cgWf("a")]]))).toBe(false);
+    expect(bad(cgJson([["a ", cgWf("a")]]))).toBe(false);
+    expect(bad(cgJson([["a", "x.yml"]]))).toBe(false);
+    expect(bad(cgJson([A, A]))).toBe(false);
+    expect(bad('{"checks":[{"job":"a","workflow":".github/workflows/a.yml","x":1}],"repository":"o/x","schema_version":2}')).toBe(false);
+    expect(bad("[]")).toBe(false);
+  });
+  test("the optional boolean differential member is accepted", () => {
+    expect(drift([A], cgJson([A], { differential: true })).ok).toBe(true);
+  });
+  test("invalid JSON, a duplicate member, trailing content and an empty file fail closed", () => {
+    expect(drift([A], "{").ok).toBe(false);
+    expect(drift([A], "").ok).toBe(false);
+    expect(drift([A], cgJson([A]) + "{}").ok).toBe(false);
+    const dup = '{"checks":[{"job":"a","workflow":".github/workflows/a.yml"}],"repository":"o/x","repository":"o/x","schema_version":2}';
+    expect(JSON.parse(dup).repository).toBe("o/x"); // JSON.parse would accept it
+    const r = drift([A], dup);
+    expect(r.ok).toBe(false);
+    expect(r.lines.join("\n")).toContain("duplicate JSON member");
+    const dupDeep = '{"checks":[{"job":"a","job":"b","workflow":".github/workflows/a.yml"}],"repository":"o/x","schema_version":2}';
+    expect(drift([A], dupDeep).ok).toBe(false);
+  });
+  test("a missing clause fails closed", () => {
+    const r = ciGateDrift(readFileSync(join(FIX_CIGATE, "invalid", "no-clause_chora.deed"), "utf8"), "x_chora.deed", cgJson([A]), "o/x");
+    expect(r.ok).toBe(false);
+    expect(r.lines[0]).toContain("no (ci-gate …) clause");
+  });
+  test("a deed that fails the profile fails closed", () => {
+    const r = ciGateDrift(readFileSync(join(FIX_CIGATE, "invalid", "duplicate-pair_chora.deed"), "utf8"), "x_chora.deed", cgJson([A]), "o/x");
+    expect(r.ok).toBe(false);
+  });
+  test("CLI: missing profile or deed file exits 1; usage errors exit 2", () => {
+    expect(cli("--ci-gate-drift", CG_TEMPLATE, join(FIX_CIGATE, "golden", "absent.json"), CG_REPO).code).toBe(1);
+    expect(cli("--ci-gate-drift", join(FIX_CIGATE, "absent_chora.deed"), CG_GOLDEN, CG_REPO).code).toBe(1);
+    expect(cli("--ci-gate-drift", CG_TEMPLATE, CG_GOLDEN).code).toBe(2);
+    expect(cli("--ci-gate-drift", CG_TEMPLATE, CG_GOLDEN, "not-a-repo").code).toBe(2);
+    expect(cli("--ci-gate-drift", CG_TEMPLATE, CG_GOLDEN, "hyperpolymath/other").code).toBe(1);
+  });
+});
+
+describe("parseStrictJson", () => {
+  test("reads what JSON.parse reads, with objects as Maps", () => {
+    const v = parseStrictJson('{"a":[1,-2.5e1,true,null,"\\u00e9\\ud83d\\udd34"]}');
+    expect(v.get("a")).toEqual([1, -25, true, null, "é🔴"]);
+  });
+  test("refuses what JSON refuses", () => {
+    for (const s of ["", "{", '{"a":1,}', "[1,]", "01", "'a'", '"\\x"', '"\n"', '"\\ud83d"', "﻿{}", "NaN"]) {
+      expect(() => parseStrictJson(s)).toThrow(CiGateError);
+    }
+  });
+});
+
+describe("CLI --ci-gate", () => {
+  test("counts the declared checks of a valid deed", () => {
+    const r = cli("--ci-gate", CG_TEMPLATE);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`OK   ${CG_TEMPLATE} (14 ci-gate checks)`);
+  });
+  test("an absent clause is an error in this mode", () => {
+    const p = join(FIX_CIGATE, "invalid", "no-clause_chora.deed");
+    const r = cli("--ci-gate", p);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(`FAIL ${p}: no (ci-gate …) clause`);
+  });
+  test("a profile violation exits nonzero and names the field", () => {
+    const p = join(FIX_CIGATE, "invalid", "job-gate-context_chora.deed");
+    const r = cli("--ci-gate", p);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(`FAIL ${p}: :job "CI/gate"`);
+  });
+  test("a deed that fails the ordinary lint fails first", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cigate-"));
+    try {
+      const p = join(dir, "x_chora.deed");
+      writeFileSync(p, '(repo-deed :schema-version "1.0.0" (ci-gate (check :job "a" :workflow ".github/workflows/a.yml")))\n'); // no SPDX header
+      expect(cli("--ci-gate", p).code).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  test("--ci-gate-fixtures passes on the ci-gate corpus", () => {
+    const r = cli("--ci-gate-fixtures", FIX_CIGATE);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("CI-GATE FIXTURES OK");
+  });
+  test("--ci-gate-fixtures fails when a side is empty", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cigate-"));
+    try {
+      mkdirSync(join(dir, "valid"));
+      cpSync(CG_TEMPLATE, join(dir, "valid", "t_chora.deed"));
+      expect(cli("--ci-gate-fixtures", dir).code).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

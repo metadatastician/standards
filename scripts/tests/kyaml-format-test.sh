@@ -88,6 +88,23 @@ expect "a file with no final newline is REFUSED" 2 "no final newline" --check "$
 expect "a missing file is REFUSED" 2 "no such file" --check "$WORK/does-not-exist.yml"
 expect "no arguments is REFUSED" 2 "no files given" --check
 
+
+# Rewriting must be safe: the file is replaced in one step, keeps its mode, and a
+# symlink is refused rather than turned into a regular file or followed.
+cp "$WORK/block.orig" "$WORK/mode.yml"; chmod 0750 "$WORK/mode.yml"
+expect "format mode rewrites an executable file" 0 "1 rewritten" "$WORK/mode.yml"
+check_true "its mode is kept" test "$(stat -c %a "$WORK/mode.yml")" = 750
+cp "$WORK/block.orig" "$WORK/target.yml"; ln -s target.yml "$WORK/link.yml"
+expect "a symlink is REFUSED in format mode" 2 "symlink" "$WORK/link.yml"
+check_true "the symlink's target is unchanged" cmp -s "$WORK/target.yml" "$WORK/block.orig"
+expect "a symlink can still be checked" 1 "is not KYAML" --check "$WORK/link.yml"
+check_true "no temporary file is left behind" test -z "$(find "$WORK" -name '.kyaml.*')"
+
+# The other program called yq (a jq wrapper) takes the same flags and gives other
+# output, so it must be named as the problem, not blamed on the file.
+mkdir "$WORK/otheryq"
+printf '#!/bin/sh\necho "yq 3.4.3"\n' > "$WORK/otheryq/yq"; chmod +x "$WORK/otheryq/yq"
+PATH="$WORK/otheryq:$PATH" expect "the other yq is REFUSED by name" 2 "different tool" --check "$WORK/block.yml"
 echo
 echo "kyaml-format: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

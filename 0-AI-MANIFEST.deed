@@ -16,6 +16,7 @@
   (routing
     (k9-foundation :paths ("1-formats/k9/" "1-formats/contractiles/"))
     (language-policy :paths (".claude/CLAUDE.md"))
+    (data-formats :paths ("3-practice/DATA-FORMAT-ROUTING.adoc"))
     (protocols :paths ("2-protocols/" "*-protocol/"))
     (readiness-grades :paths ("4-readiness/adoption-readiness-grades/" "4-readiness/foundations-readiness-grades/" "4-readiness/component-readiness-grades/" "4-readiness/toolchain-readiness-grades/"))
     (multi-repository-scope :paths ("docs/MULTI-REPOSITORY-SCOPE-STANDARD.adoc" "docs/repo-scope.example.toml"))
