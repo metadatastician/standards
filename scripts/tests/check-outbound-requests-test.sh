@@ -51,11 +51,12 @@ if [ "$rc" -eq 2 ]; then ok 'nothing to scan is an error'; else bad "empty tree 
 # A declared OWASP setting must not read as a gate.
 TD="$ROOT/3-practice/TRUST-DEFAULTS-POLICY.adoc"
 for key in host.owasp.asvs_level web.headers.profile; do
-  if grep -F "| \`$key\`" "$TD" | grep -q 'declared'; then ok "$key is marked declared"
+  row="$(grep -F "| \`$key\`" "$TD")" || row=''
+  if grep -q 'declared' <<< "$row"; then ok "$key is marked declared"
   else bad "$key has no probe and is not marked declared"; fi
 done
-if grep -A4 'no introduction of OWASP top 10' "$ROOT/.machine_readable/MUST.contractile" | grep -q 'check-outbound-requests.sh'
-then ok 'the OWASP MUST line names its probe'; else bad 'the OWASP MUST line names no probe'; fi
+must="$(grep -A4 'no introduction of OWASP top 10' "$ROOT/.machine_readable/MUST.contractile")" || must=''
+if grep -q 'check-outbound-requests.sh' <<< "$must"; then ok 'the OWASP MUST line names its probe'; else bad 'the OWASP MUST line names no probe'; fi
 
 echo "check-outbound-requests-test: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
