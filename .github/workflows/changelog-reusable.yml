@@ -4,16 +4,16 @@
 # SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath)
 #
 # changelog-reusable.yml — Generate CHANGELOG.md from conventional commits.
+# Closes Item 3 of the 2026-05-26 estate tech-debt audit (180 of 279 repos had no
+# CHANGELOG.md): git-cliff with `metadatastician/standards/templates/cliff.toml`.
 #
-# Closes Item 3 of the 2026-05-26 estate tech-debt audit follow-up: 65% of
-# estate repos (180/279) had no CHANGELOG.md. This reusable wires up git-cliff
-# with the canonical config at `metadatastician/standards/templates/cliff.toml`.
-#
-# Caller example (auto-update CHANGELOG.md on every push to main):
+# Caller example (auto-update CHANGELOG.md on every push to main). Grant all three:
+# a key left out is `none`, and GitHub then starts no job and writes no log (#896).
 #   jobs:
 #     changelog:
 #       uses: metadatastician/standards/.github/workflows/changelog-reusable.yml@571cc734cd69fb846032ec77a662aa8ee4fc32cd
 #       permissions:
+#         actions: read
 #         contents: write
 #         pull-requests: write
 #

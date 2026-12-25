@@ -1,0 +1,17 @@
+;; SPDX-License-Identifier: CC-BY-SA-4.0
+(repo-deed :schema-version "1.0.0" :canonical-name "x" :repo-uuid #u8"gv-clade-index:github.com/o/x" :beholding-chora #u8"chora:estate/github.com/o"
+  (ci-gate
+    (check :job "Squabble CI chains & required-context gate" :workflow ".github/workflows/squabble.yml")
+    (check :job "scan / shell-secrets" :workflow ".github/workflows/secret-scanner.yml")
+    (check :job "scan / rust-secrets" :workflow ".github/workflows/secret-scanner.yml")
+    (check :job "scan / gitleaks" :workflow ".github/workflows/secret-scanner.yml")
+    (check :job "Rust standalone tools and workspace gate" :workflow ".github/workflows/rust-ci.yml")
+    (check :job "mint-gates" :workflow ".github/workflows/quality.yml")
+    (check :job "Proven 3-outcome test & bench suite" :workflow ".github/workflows/proven-tests.yml")
+    (check :job "openssf-compliance" :workflow ".github/workflows/ossf-best-practices.yml")
+    (check :job "Central Estate CI/CD Audit" :workflow ".github/workflows/main-estate-audit.yml")
+    (check :job "actions.lock is in sync with the workflow YAML" :workflow ".github/workflows/lock-sync-gate.yml")
+    (check :job "Estate Governance Policy" :workflow ".github/workflows/governance.yml")
+    (check :job "estate-rules" :workflow ".github/workflows/estate-rules.yml")
+    (check :job "🔴 GATE: Empty-linter (invisible characters)" :workflow ".github/workflows/empty-linter.yml")
+    (check :job "🔴 GATE: Empty-linter (invisible characters)" :workflow ".github/workflows/dogfood-gate.yml")))

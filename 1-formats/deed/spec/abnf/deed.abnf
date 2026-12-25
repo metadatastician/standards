@@ -2,7 +2,7 @@
 ; SPDX-License-Identifier: MPL-2.0
 ; SPDX-License-Identifier: CC-BY-SA-4.0
 ;
-; DEED grammar, v2.0.0
+; DEED grammar, v2.0.1
 ; Normative for parsing. Prose and rationale: ../DEED-GRAMMAR-SPEC.adoc
 ;
 ; NOTICE (standards#837): OWNER RULING 2026-09-19 — the grammar files have
@@ -16,6 +16,17 @@
 ; NOTE: there is no "key = value" production and no "[section]" production.
 ; The only bracket is "(". A file using "=" as a field separator is not a deed.
 ; ("=" MAY appear INSIDE a symbol, e.g., a comparison operator.)
+;
+; CHANGELOG (v2.0.0 → v2.0.1, 2026-12-24):
+;   - One reading for every deed. Two rules let the same text be parsed in more
+;     than one way:
+;       header = 1*spdx-line: an SPDX line is also a comment, so a second one
+;       could be header or separator. header is now one spdx-line.
+;       list: in "( )" the space could be either of two optional separators.
+;       The second now needs a value before it. clauses/common.abnf (str-list,
+;       symbol-list) and clauses/egress.abnf (:endpoints) change the same way.
+;   No verdict changes: every v2.0.0 deed is a v2.0.1 deed, and every v2.0.1
+;   deed is a v2.0.0 deed.
 ;
 ; CHANGELOG (v1.5.0 → v2.0.0, A7 rulings S1 and J24, 2026-11-14; SysArch R-01):
 ;   - Removed the doc-head anchor-deed and the file name ANCHOR.deed. The
@@ -95,7 +106,10 @@ deed          = header [token-sep] form [token-sep]
                 ; than 998 octets, counted in UTF-8 bytes before its
                 ; line-end (CRLF or LF). The last line counts the same way.
 
-header        = 1*spdx-line
+header        = spdx-line
+                ; The first SPDX line. Any more are comments to this grammar, and
+                ; token-sep takes them. As a term, "the header" is every SPDX line
+                ; of the unbroken run that opens the file.
 spdx-line     = ";;" SP %s"SPDX-" 1*text-char line-end
 
 form          = "(" doc-head 1*(token-sep (field / clause)) [token-sep] ")"
@@ -167,7 +181,7 @@ clause        = "(" symbol *(token-sep (field / clause)) [token-sep] ")"
 
 keyword       = ":" symbol
 value         = string / symbol / integer / boolean / uuid5 / uuid8 / uuid / quoted / list
-list          = "(" [token-sep] [value *(token-sep value)] [token-sep] ")"
+list          = "(" [token-sep] [value *(token-sep value) [token-sep]] ")"
                 ; A separator MAY open the list, so a multi-line list can
                 ; start on the line after "(", as the estate template writes.
 quoted        = "'" ( symbol / list )
