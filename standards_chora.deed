@@ -178,7 +178,7 @@
       :job "dispatch"
       :secrets ("FARM_DISPATCH_TOKEN")
       :endpoints ()
-      :enforcement none
+      :enforcement harden-runner-block
       :reason "Sends a repository_dispatch event with peter-evans/repository-dispatch; reaches only the GitHub API.")
     (job
       :workflow ".github/workflows/mirror-reusable.yml"
