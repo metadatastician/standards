@@ -35,10 +35,12 @@ env s = canonEnv lteCh ltePin (MkEnv [] (concatMap parsePin (lines s)))
 
 ||| Input: one "name version" per line, any order.
 %export "javascript:kyx_emit_guix_manifest"
+export
 emitGuix : String -> String
 emitGuix s = renderGuix (project Guix (env s))
 
 %export "javascript:kyx_emit_nix_shell"
+export
 emitNix : String -> String
 emitNix s = renderNix (project Nix (env s))
 

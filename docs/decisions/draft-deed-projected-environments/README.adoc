@@ -43,7 +43,7 @@ Idris2 0.8.0 (from nixpkgs), `%default total`, zero uses of `believe_me`,
 | 5 | Order-independence: declarations that differ only in entry order give the same artefact, given a comparison satisfying three stated laws. | PROVEN (model), laws PROVEN for `Nat`
 | 6 | The same laws hold for the primitive `String` comparison the emitter uses. | ASSUMED
 | 7 | A projection that drops the version is rejected by the type checker (negative control). | TESTED
-| 8 | The emitter, compiled with `--cg javascript` and called from Bun 5 ways (expected text, reordered input for both targets, changed version, malformed line). | TESTED, 5 of 5
+| 8 | The emitter, called 5 ways from `proof/EmitTest.idr` (expected text, reordered input for both targets, changed version, malformed line), compiled with `--cg node` and run under Bun. The test calls the Idris2 functions; the exported JavaScript names are exercised by row 9. | TESTED, 5 of 5
 | 9 | An AffineScript `extern fn`, compiled with `--bun-esm` by the compiler at kyX's pin `613e9be2`, calls the Idris2-compiled emitter, both through a host adapter and as one concatenated file. | TESTED
 | 10 | Parsing input and rendering output text are correct. | NOT DONE (tested only by row 8)
 | 11 | Real `guix shell` or `nix develop` accepts the output. | NOT DONE
@@ -96,5 +96,5 @@ idris2 --check proof/EnvProjection.idr
 
 [source,bash]
 ----
-(cd proof && idris2 --cg javascript -o emit.js Emit.idr && bun emit-test.mjs build/exec/emit.js)
+(cd proof && idris2 --cg node -o emit-test.js EmitTest.idr && bun build/exec/emit-test.js)
 ----
