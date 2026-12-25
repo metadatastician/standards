@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: MPL-2.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
+// Link test: call the Idris2-compiled emitter through an extern.
+extern fn kyx_emit_guix_manifest(spec: String) -> String;
+extern fn println(s: String) -> Unit / IO;
+
+pub fn main() -> Unit / IO {
+  println(kyx_emit_guix_manifest("idris2 0.7.0\nchez-scheme 10.0.0\ngmp 6.3.0\n"))
+}

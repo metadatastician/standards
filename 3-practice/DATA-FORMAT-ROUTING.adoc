@@ -74,7 +74,7 @@ ____
 | DEED, K9, coordination
 | Their own grammars and contracts, not kyq.
 | `.claude/CLAUDE.md`, "Machine-Readable Artefacts".
-| In force (`deed.abnf`, `K9-CONTRACT-SPEC.adoc`, `coordination-k9-grammar_v1.2.abnf`).
+| In force (`deed.abnf`, `K9-CONTRACT-SPEC.adoc`, `coordination-k9.abnf`).
 |===
 
 == 3. Not in scope

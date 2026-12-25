@@ -141,6 +141,15 @@ jobs:
           # removed. (A direct `'9-archive/' ':!*.k9.ncl'` pathspec is not used:
           # git 2.43 was seen to return an empty list for that combination.)
           N_NICKEL_ARCHIVED=$(( $(count '*.ncl' ':!*.k9.ncl') - N_NICKEL ))
+          # Template-owned Nickel (standards#976). Every repo seeded from the RSR
+          # template carries its contractile and arrival-pack `.ncl` files, so
+          # counting them made TOTAL non-zero for a reason that says nothing
+          # about the repository, and the zero-denominator refusal never fired.
+          # Only repo-owned Nickel enters TOTAL. `contractiles/` at the root is
+          # the older template layout; `machine-readable/` the un-hidden one.
+          # By subtraction, like the archive count above.
+          N_NICKEL_OWN=$(count '*.ncl' ':!*.k9.ncl' ':!9-archive/' ':!.machine_readable/' ':!machine-readable/' ':!contractiles/')
+          N_NICKEL_TEMPLATE=$(( N_NICKEL - N_NICKEL_OWN ))
           N_RESCRIPT=$(count 'rescript.json' '*/rescript.json' 'bsconfig.json' '*/bsconfig.json' '*.res')
           # V is gated on `v.mod` ALONE. The `.v` extension is shared with Coq
           # proof scripts and Verilog sources, so globbing `*.v` would install
@@ -163,7 +172,8 @@ jobs:
 
           # TOTAL counts ONLY ecosystems some job in this file actually
           # examines. Deno counts: its job lists and reports the configs it found.
-          TOTAL=$(( N_RUST + N_NICKEL + N_RESCRIPT + N_V + N_HASKELL + N_DENO ))
+          # Template Nickel does not count, but it is still linted (below).
+          TOTAL=$(( N_RUST + N_NICKEL_OWN + N_RESCRIPT + N_V + N_HASKELL + N_DENO ))
 
           # ── DETECTED BUT UNSUPPORTED ────────────────────────────────────
           # These have NO lint or format job in this file. They are counted
@@ -235,9 +245,16 @@ jobs:
 
           bool() { [ "$1" -gt 0 ] && echo true || echo false; }
 
+          # Template Nickel cannot rescue an otherwise empty denominator, but
+          # when anything else is checkable the `nickel` job still runs and
+          # still checks EVERY live file, template files included. So the only
+          # repos whose template files go unlinted are the ones refused below.
+          HAS_NICKEL=false
+          if [ "$N_NICKEL" -gt 0 ] && [ "$TOTAL" -gt 0 ]; then HAS_NICKEL=true; fi
+
           {
             echo "has_rust=$(bool "$N_RUST")"
-            echo "has_nickel=$(bool "$N_NICKEL")"
+            echo "has_nickel=$HAS_NICKEL"
             echo "has_rescript=$(bool "$N_RESCRIPT")"
             echo "has_v=$(bool "$N_V")"
             echo "has_haskell=$(bool "$N_HASKELL")"
@@ -256,7 +273,7 @@ jobs:
             echo "| Ecosystem | Marker | Tracked files matched |"
             echo "|---|---|---|"
             echo "| Rust | \`Cargo.toml\` | ${N_RUST} |"
-            echo "| Nickel | \`*.ncl\` excluding \`*.k9.ncl\` and \`9-archive/\` | ${N_NICKEL} |"
+            echo "| Nickel (repo-owned) | \`*.ncl\` excluding \`*.k9.ncl\` and \`9-archive/\` and the template paths | ${N_NICKEL_OWN} |"
             echo "| ReScript | \`rescript.json\`, \`bsconfig.json\`, \`*.res\` | ${N_RESCRIPT} |"
             echo "| V | \`v.mod\` only | ${N_V} |"
             echo "| Haskell | root \`cabal.project\` or root \`*.cabal\` | ${N_HASKELL} |"
@@ -265,6 +282,10 @@ jobs:
             echo ""
             if [ "$N_K9" -gt 0 ]; then
               echo "> **${N_K9} \`*.k9.ncl\` excluded.** These are k9 contracts (a \`K9!\` sentinel on line 1), not Nickel source. They are neither typechecked nor counted above, and they cannot raise the Total."
+              echo ""
+            fi
+            if [ "$N_NICKEL_TEMPLATE" -gt 0 ]; then
+              echo "> **${N_NICKEL_TEMPLATE} template \`*.ncl\` not counted.** They sit under \`.machine_readable/\`, \`machine-readable/\` or a root \`contractiles/\`, where the RSR template puts them. They cannot raise the Total. They are checked whenever the Nickel job runs (this run: ${HAS_NICKEL})."
               echo ""
             fi
             if [ "$N_NICKEL_ARCHIVED" -gt 0 ]; then
