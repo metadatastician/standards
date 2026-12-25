@@ -56,6 +56,7 @@ echo "$path" >> "$SHIM_LOG"
 if [ -n "${SHIM_FAIL:-}" ] && [ "$path" != rate_limit ]; then printf 'HTTP/2.0 %s X\r\n\r\n{"message":"no"}' "$SHIM_FAIL"; exit 1; fi
 if [ -n "${SHIM_BODY:-}" ]; then case "$path" in repos/*/rules/*|repos/*/rulesets*) b="[{\"ty"; [ "$SHIM_BODY" = empty ] && b=""; printf 'HTTP/2.0 200 X\r\n\r\n%s' "$b"; exit 0;; esac; fi
 resp() { printf 'HTTP/2.0 %s X\r\nContent-Type: application/json\r\n\r\n%s' "$1" "$2"; }
+case "$path" in repos/t/ok/rulesets/1) if [ -n "${SHIM_DETAIL_FAIL:-}" ]; then resp "$SHIM_DETAIL_FAIL" "{}"; exit 1; fi;; esac
 full="$path"; page=1; case "$full" in *"&page="*|*"?page="*) page=${full##*page=};; esac; path="${path%%\?*}"
 if [ -n "${SHIM_PAGED:-}" ] && [ "$path" = repos/t/ok/rules/branches/main ]; then
   if [ "$page" = 1 ]; then printf 'HTTP/2.0 200 X\r\n\r\n%s' "$(jq -nc '[range(100)|{type:"deletion",ruleset_id:9}]')"; exit 0; fi
@@ -175,5 +176,9 @@ oldcell=$(awk -F'\t' '$1=="t/old"{print $16}' "$OUT2/.machine_readable/estate-bo
   && ok "renamed t/old keeps its measured class on the board" || bad "renamed repo lost: $oldcell"
 RC_CACHE="$T/cache7" SHIM_PAGED=1 "$SPINE/census-required-checks.sh" "$T/one" "$T/r5.jsonl" "$T/r5.tsv" 2>/dev/null
 [ "$(jq -r .class "$T/r5.jsonl")" = REQUIRED ] && ok "a required-checks rule on page 2 is found" || bad "page 2 ignored: $(jq -r .class "$T/r5.jsonl")"
+# a refused ruleset detail reports the detail's status, not the list's
+RC_CACHE="$T/cache8" SHIM_DETAIL_FAIL=403 "$SPINE/census-required-checks.sh" "$T/one" "$T/r6.jsonl" "$T/r6.tsv" 2>/dev/null
+derr=$(jq -r .error "$T/r6.jsonl")
+[ "$derr" = "rulesets=detail=403" ] && ok "a refused ruleset detail carries its own status" || bad "detail error reads $derr"
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

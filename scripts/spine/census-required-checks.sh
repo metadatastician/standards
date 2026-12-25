@@ -134,7 +134,7 @@ while IFS= read -r line; do
       fetch "repos/$canon/rulesets/$id" "$d/ruleset-$id.json"
       one=$(cap "$d/ruleset-$id.json")
       if [ "$(jq -r .status <<<"$one")" = 200 ]; then details=$(jq -c --argjson o "$(jq .body <<<"$one")" '. + [$o]' <<<"$details")
-      else RS=$(jq -c '.status="detail="+(.status|tostring)' <<<"$RS"); fi
+      else RS=$(jq -c --arg st "$(jq -r .status <<<"$one")" '.status="detail="+$st' <<<"$RS"); fi
     done
   fi
   in=$(jq -nc --arg repo "$canon" --arg br "$br" --argjson ru "$RU" --argjson rs "$RS" --argjson pr "$PR" --argjson det "$details" \
