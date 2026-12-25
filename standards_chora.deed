@@ -255,7 +255,7 @@
       :job "scan"
       :secrets ("HYPATIA_SCAN_PAT")
       :endpoints ("builds.hex.pm" "repo.hex.pm" "hex.pm" "index.crates.io" "static.crates.io")
-      :enforcement none
+      :enforcement harden-runner-audit
       :reason "erlef/setup-beam installs OTP and Elixir from builds.hex.pm (its default mirror); mix deps.get fetches Hypatia's dependencies from Hex; cargo install builds panic-attack and pons-asinorum from GitHub with crates from crates.io. The PAT is passed to the scan as GITHUB_TOKEN for the GitHub API.")
     (job
       :workflow ".github/workflows/governance-reusable.yml"
