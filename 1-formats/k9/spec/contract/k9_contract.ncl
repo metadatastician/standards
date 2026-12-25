@@ -4,9 +4,11 @@
 # k9_contract.ncl — THE NORMATIVE K9 COMPONENT CONTRACT (v1.0.0).
 #
 # Ruling D173 (standards#1058, 2026-09-30): "K9 needs a Nickel contract, not an
-# ABNF." This file is that contract. It is normative; the prose that governs it
-# is ../K9-CONTRACT-SPEC.adoc, and where the two disagree the prose wins and
-# this file is a bug.
+# ABNF." This file is that contract. It is normative; its prose is
+# ../K9-CONTRACT-SPEC.adoc, and where the two disagree this file wins and the
+# prose is an erratum (owner ruling 2026-12-24, as D308 for deed.abnf; until
+# then the prose won). D173 was narrowed the same day: the envelope now has a
+# grammar, ../abnf/k9-envelope.abnf. A body still has none.
 #
 # WHAT THIS FILE IS
 #   The closed, versioned, machine-checkable shape of a K9 component's
@@ -145,7 +147,7 @@ in
     # executed. In scope for §11 only.
     library = "k9-svc-library",
     # `K9!` envelope + YAML body. Governed by
-    # 2-protocols/k9-coordination/spec/abnf/coordination-k9-grammar_v1.2.abnf,
+    # 2-protocols/k9-coordination/spec/abnf/coordination-k9.abnf,
     # NOT by this contract. Named here so a validator can route it instead of
     # misreporting it as a broken component.
     coordination = "k9-coordination",
@@ -386,8 +388,8 @@ in
   #
   # §5.5's table ends with "Unknown fields anywhere | PERMITTED. A reader SHOULD
   # report them and MUST NOT consult them to relax any requirement of §8 or §9."
-  # That is normative prose, and by this file's own first rule the prose wins:
-  # where the two disagree, this file is the bug.
+  # That is normative prose, and under the rule in force until 2026-12-24 the
+  # prose won, so this file was the bug (the file now wins; the two agree here).
   #
   # They disagreed until 2026-10-05. A Nickel record contract is CLOSED by
   # default — the sharp edge is recorded in Nickel's own integration suite,

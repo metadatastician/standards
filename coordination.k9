@@ -7,7 +7,7 @@ K9!
 # and guards (reflex). It is also the reference implementation of the
 # coordination.k9 format — this repo defines the format AND uses it.
 #
-# Conforms to 2-protocols/k9-coordination/spec/abnf/coordination-k9-grammar_v1.2.abnf.
+# Conforms to 2-protocols/k9-coordination/spec/abnf/coordination-k9.abnf.
 # Repository facts that are not agent coordination were moved out 2026-10-13:
 #   - the VeriSimDB port (8097) is set in .verisimdb/config.toml;
 #   - the CRG grade is declared in the root READINESS.md, per

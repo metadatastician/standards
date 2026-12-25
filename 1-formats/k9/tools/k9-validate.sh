@@ -167,10 +167,29 @@ emit_findings() {
   done
 }
 
+# A JSON string body (RFC 8259 section 7): backslash, quote and every control
+# character escaped. A finding can echo a file's own bytes (K9-E001 quotes
+# line 1, which carries a CR in a CRLF file), so escaping only backslash and
+# quote let a raw control character into the output and made it invalid JSON.
+json_esc() {
+  LC_ALL=C awk '
+    BEGIN { for (i = 1; i < 32; i++) c[sprintf("%c", i)] = sprintf("\\u%04x", i)
+            c["\t"] = "\\t"; c["\r"] = "\\r"; c["\b"] = "\\b"; c["\f"] = "\\f" }
+    { o = ""
+      for (i = 1; i <= length($0); i++) {
+        ch = substr($0, i, 1)
+        if (ch == "\\") o = o "\\\\"
+        else if (ch == "\"") o = o "\\\""
+        else if (ch in c) o = o c[ch]
+        else o = o ch
+      }
+      printf "%s%s", (NR > 1 ? "\\n" : ""), o }'
+}
+
 emit_json() {
   local verdict="$1" f first=1 sev rule lay msg
   printf '{"file":"%s","dialect":"%s","contract_version":"%s","verdict":"%s","errors":%d,"warnings":%d,"skipped":%d,"findings":[' \
-    "$F" "$DIALECT" "$CONTRACT_VERSION" "$verdict" "$ERRORS" "$WARNINGS" "$SKIPS"
+    "$(printf '%s' "$F" | json_esc)" "$DIALECT" "$CONTRACT_VERSION" "$verdict" "$ERRORS" "$WARNINGS" "$SKIPS"
   for f in ${FINDINGS+"${FINDINGS[@]}"}; do
     [ -z "$f" ] && continue
     IFS='|' read -r sev rule lay msg <<< "$f"
@@ -178,7 +197,7 @@ emit_json() {
     first=0
     printf '{"severity":"%s","rule":"%s","layer":"%s","message":"%s"}' \
       "$sev" "$rule" "$lay" \
-      "$(printf '%s' "$msg" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+      "$(printf '%s' "$msg" | json_esc)"
   done
   printf ']}\n'
 }
@@ -1003,7 +1022,7 @@ EOF
   fi
 
   echo "== the dialect discriminator agrees with the coordination grammar (§4.3) =="
-  # coordination-k9-grammar_v1.2.abnf requires `K9!` and has no `---`
+  # coordination-k9.abnf requires `K9!` and has no `---`
   # production (D318). So no file without the magic may be routed there, and
   # one with it is routed only to be rejected by that grammar.
   local disc
