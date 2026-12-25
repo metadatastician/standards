@@ -63,7 +63,7 @@ run_fixture() {
     [ -n "$mutate" ] && sed -i "$mutate" ./s.sh
     GITHUB_OUTPUT=./out GITHUB_STEP_SUMMARY=./sum bash ./s.sh 2>&1
     echo "__RC__=$?"
-    cat ./out 2>/dev/null
+    cat ./out ./sum 2>/dev/null
   ) > "$repo/.captured" 2>&1
   OUT="$(cat "$repo/.captured")"
   RC="$(sed -n 's/^__RC__=//p' <<< "$OUT" | tail -1)"
@@ -144,6 +144,41 @@ run_fixture true '' deno.json
 check "has_deno true"            "$(grep -qF 'has_deno=true' <<< "$OUT" && echo y || echo n)" "y"
 check "n_deno"                   "$(sed -n 's/^n_deno=//p' <<< "$OUT" | tail -1)" "1"
 check "counts toward total"      "$T"   "1"
+
+echo "== Fixture 7: template Nickel only, beside Julia (standards#976) =="
+echo "   the RSR template's own .ncl files must not stand in for a check of the repo"
+TPL=".machine_readable/contractiles/must/must.ncl .machine_readable/arrival-pack/arrival-pack.ncl"
+# shellcheck disable=SC2086 # two paths, split on purpose
+run_fixture true '' Project.toml $TPL .machine_readable/k9/a.k9.ncl
+check "total STAYS zero"         "$T"   "0"
+check "refuses (verdict)"        "$R"   "true"
+check "names Julia, as measured debt" "$(grep -qF '::error::Detected Julia (1)' <<< "$OUT" && echo y || echo n)" "y"
+check "nickel job not started"   "$(sed -n 's/^has_nickel=//p' <<< "$OUT" | tail -1)" "false"
+check "summary counts the template files apart" "$(grep -qF '**2 template' <<< "$OUT" && echo y || echo n)" "y"
+for tdir in machine-readable contractiles; do
+  run_fixture true '' Project.toml "$tdir/x.ncl"
+  check "$tdir/ is a template path too" "$T/$R" "0/true"
+done
+
+echo "== Fixture 8: repo-owned Nickel beside template Nickel (laminar's shape) =="
+# shellcheck disable=SC2086
+run_fixture true '' config/nickel/default.ncl config/nickel/profiles.ncl config/nickel/schema.ncl .machine_readable/contractiles/bust/bust.ncl
+check "total counts the 3 repo-owned files" "$T" "3"
+check "nickel job runs"          "$(sed -n 's/^has_nickel=//p' <<< "$OUT" | tail -1)" "true"
+check "verdict FALSE"            "$R"   "false"
+check "summary shows 3 own, 1 template" "$(grep -qF '| 3 |' <<< "$OUT" && grep -qF '**1 template' <<< "$OUT" && echo y || echo n)" "y"
+
+echo "== Fixture 9: template Nickel in a repo with something else checkable =="
+echo "   the files are still linted; they only stop counting"
+# shellcheck disable=SC2086
+run_fixture true '' Cargo.toml $TPL
+check "total counts only rust"   "$T"   "1"
+check "nickel job still runs"    "$(sed -n 's/^has_nickel=//p' <<< "$OUT" | tail -1)" "true"
+
+echo "== MUTANT 3: count template Nickel again. Fixture 7 must go SILENT. =="
+# shellcheck disable=SC2086
+run_fixture true 's|N_RUST + N_NICKEL_OWN|N_RUST + N_NICKEL|' Project.toml $TPL
+check "mutant3: refusal SILENCED" "$T/$R" "2/false"
 
 echo "== MUTANT: delete the Julia probe. Fixture 3 must change its answer. =="
 echo "   A suite that only ever goes green proves nothing."
