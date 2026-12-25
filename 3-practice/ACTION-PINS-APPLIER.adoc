@@ -407,7 +407,8 @@ says nothing about whether an approved release is safe.
 No workflow calls it yet and it posts no status: that needs a verifier
 credential separate from the applier's, a ruleset requiring its check from that
 app only; both are owner settings. `.github/CODEOWNERS` names the owner for
-the approved list.
+the approved list, the checker, the lock check and holds file it reads, its test
+and the proof.
 
 == Related
 
