@@ -170,9 +170,9 @@ done
 sed 's#^t/new\t#t/old\t#' "$R/2026-09-15-actions-posture-live.tsv" > "$T/p.tsv" && cp "$T/p.tsv" "$R/2026-09-15-actions-posture-live.tsv"
 OUT2="$T/out2"; mkdir -p "$OUT2"
 REPORTS="$R" OUTDIR="$OUT2" RC_CACHE="$T/cache6" "$SPINE/board.sh" >/dev/null 2>&1
-awk -F'\t' '$1=="t/old"{print $16}' "$OUT2/.machine_readable/estate-board.tsv" | grep -qx 'NONE-ENFORCED' \
-  && ok "renamed t/old keeps its measured class on the board" || bad "renamed repo lost: $(awk -F'\t' '$1=="t/old"{print $16}' "$OUT2/.machine_readable/estate-board.tsv")"
-# effective rules beyond the first page are read
+oldcell=$(awk -F'\t' '$1=="t/old"{print $16}' "$OUT2/.machine_readable/estate-board.tsv")
+[ "$oldcell" = NONE-ENFORCED ] \
+  && ok "renamed t/old keeps its measured class on the board" || bad "renamed repo lost: $oldcell"
 RC_CACHE="$T/cache7" SHIM_PAGED=1 "$SPINE/census-required-checks.sh" "$T/one" "$T/r5.jsonl" "$T/r5.tsv" 2>/dev/null
 [ "$(jq -r .class "$T/r5.jsonl")" = REQUIRED ] && ok "a required-checks rule on page 2 is found" || bad "page 2 ignored: $(jq -r .class "$T/r5.jsonl")"
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
