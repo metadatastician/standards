@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
+= DRAFT: environments and other artefacts projected from a deed
+:toc:
+
+[IMPORTANT]
+====
+*Status:* DRAFT proposal, unnumbered, not ruled. Nothing here is deployed or
+wired. Every claim carries its evidence token (`PROVEN`, `TESTED`, `ASSUMED`,
+`NOT DONE`). Prepared 2026-12-01.
+====
+
+== Proposal
+
+A repository carries a deed and nothing generated from it. A person who needs
+a Guix manifest, a channel file, a Nix shell or another artefact asks kyX for
+it; kyX generates it from the deed, and it can be deleted again at any time.
+Because generation is proven to add nothing, no estate has to carry an
+artefact it does not want, and any estate can have as many as it needs.
+
+Owner choices recorded in the session that produced this note:
+
+* the generator is a kyX back end;
+* the facts are declared in a praxis deed (`provisioning_praxis.deed`);
+* a person's own changes return to the deed by write-back, as a proposal;
+* the projection is proved before it is built;
+* the proven core is written in Idris2 and called from AffineScript.
+
+== What was checked
+
+Idris2 0.8.0 (from nixpkgs), `%default total`, zero uses of `believe_me`,
+`assert_total`, `assert_smaller`, `postulate` or `idris_crash`. Sources are in
+`proof/`.
+
+[cols="1,3,1",options="header"]
+|===
+| # | Statement | Token
+
+| 1 | No residue: `retract t (project t e) = e`. The artefact holds nothing the deed does not, so deleting it loses nothing. | PROVEN (model)
+| 2 | Targets agree: the Guix and Nix outputs of one declaration read back to the same declaration. | PROVEN (model)
+| 3 | Injective: different declarations never give the same artefact. | PROVEN (model)
+| 4 | Write-back: `project t (retract t o) = o`. Reading an artefact back and regenerating reproduces it. | PROVEN (model)
+| 5 | Order-independence: declarations that differ only in entry order give the same artefact, given a comparison satisfying three stated laws. | PROVEN (model), laws PROVEN for `Nat`
+| 6 | The same laws hold for the primitive `String` comparison the emitter uses. | ASSUMED
+| 7 | A projection that drops the version is rejected by the type checker (negative control). | TESTED
+| 8 | The emitter, compiled with `--cg javascript` and called from Bun 5 ways (expected text, reordered input for both targets, changed version, malformed line). | TESTED, 5 of 5
+| 9 | An AffineScript `extern fn`, compiled with `--bun-esm` by the compiler at kyX's pin `613e9be2`, calls the Idris2-compiled emitter, both through a host adapter and as one concatenated file. | TESTED
+| 10 | Parsing input and rendering output text are correct. | NOT DONE (tested only by row 8)
+| 11 | Real `guix shell` or `nix develop` accepts the output. | NOT DONE
+| 12 | Recheck on the estate's packaged Idris2 0.7.0. | NOT DONE
+|===
+
+"Model" means: channels are name, url and commit; packages are name and
+version; targets are syntax trees, not text.
+
+== Known defects in the experiment
+
+* The test emitter drops a malformed line silently. kyX fails closed, so the
+  real emitter must refuse it with a line number.
+* The Nix renderer ignores versions; nixpkgs attributes are pinned by the
+  input revision. The model needs that stated, or theorem 1 does not carry
+  to the rendered Nix text.
+* The compiled emitter depends on Idris2's JavaScript code generator, which
+  is unverified: an `ASSUMED` boundary under `3-practice/PROOF-POLICY.adoc`.
+* An `extern fn` in `--bun-esm` output becomes a free JavaScript identifier.
+  It resolves only if the host defines it; a missing definition fails at
+  call time, not at build time.
+
+== Rulings this needs
+
+. The `provisioning_praxis.deed` vocabulary, with fixtures and `deed_lint`
+  support landing together (a field needs its reader).
+. Whether generated `flake.nix` output, never committed, is compatible with
+  the Nix retirement (`0-canon/rsr/nix-retirement-inventory.adoc`).
+. Where the proven core lives: `kyx/verification/proofs/idris2/`, or a
+  separate member.
+. The write-back review step: a write-back is a self-assertion entering the
+  deed, so it should arrive as a proposal naming the deriving tool
+  (`1-formats/deed/spec/DEED-GRAMMAR-SPEC.adoc`, self-assertion rule).
+
+== Extension
+
+The same shape (deed in, removable artefact out, no residue) fits
+Containerfiles, CI workflows, tool-version pins, editor and devcontainer
+configuration, SBOMs, the `coordination.k9` scaffold and each repository's
+`CLAUDE.md` orientation block. Each needs its own retraction proof. A target
+that loses information cannot satisfy theorem 1; there the obligation is to
+state the loss, in the echo-types vocabulary the deed spec already cites.
+
+== Reproduce
+
+[source,bash]
+----
+idris2 --check proof/EnvProjection.idr
+----
+
+[source,bash]
+----
+(cd proof && idris2 --cg javascript -o emit.js Emit.idr && bun emit-test.mjs build/exec/emit.js)
+----
