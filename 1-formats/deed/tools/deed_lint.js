@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // The DEED conformance validator, plain JavaScript (bun, zero dependencies).
 // It began as a port of deed_lint.py, which was deleted on 2026-11-13.
-const DOC = String.raw`deed-lint — conformance validator for the DEED grammar (deed.abnf v2.0.0).
+const DOC = String.raw`deed-lint — conformance validator for the DEED grammar (deed.abnf v2.0.1).
 
 Stdlib-only. Implements the normative grammar faithfully:
   * header = 1* spdx-line                 (";;" SP "SPDX-" …)
@@ -137,6 +137,32 @@ function pyRepr(s) {
     else out += ch;
   }
   return out + q;
+}
+
+/**
+ * A deed's text. A deed is UTF-8 (deed.abnf UTF8-2 to UTF8-4), so any other
+ * byte is refused at its line; decoding loosely would turn it into U+FFFD and
+ * accept the file. A BOM is kept, for the header rule to refuse.
+ */
+function readDeed(file) {
+  const bytes = readFileSync(file);
+  const decode = (b) => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(b);
+  try {
+    return decode(bytes);
+  } catch (e) {
+    if (!(e instanceof TypeError)) throw e;
+  }
+  // LF is never part of a longer UTF-8 sequence, so each line decodes alone.
+  for (let line = 1, at = 0; ; line++) {
+    const end = bytes.indexOf(0x0a, at);
+    try {
+      decode(bytes.subarray(at, end < 0 ? bytes.length : end));
+    } catch {
+      throw new LintError("the file is not valid UTF-8", line);
+    }
+    if (end < 0) throw new LintError("the file is not valid UTF-8", line); // unreachable: some line failed
+    at = end + 1;
+  }
 }
 
 /** A single conformance failure with a 1-based line number. */
@@ -1570,7 +1596,7 @@ function egressFixtures(d) {
       let got = true;
       let err = "";
       try {
-        checkEgress(readFileSync(f, "utf8"), f);
+        checkEgress(readDeed(f), f);
       } catch (e) {
         if (!(e instanceof LintError)) throw e;
         got = false;
@@ -1588,7 +1614,7 @@ function egressFiles(files) {
   let bad = 0;
   for (const f of files) {
     try {
-      const jobs = checkEgress(readFileSync(f, "utf8"), f);
+      const jobs = checkEgress(readDeed(f), f);
       console.log(`OK   ${f} (${jobs.length} egress job${jobs.length === 1 ? "" : "s"})`);
     } catch (e) {
       if (!(e instanceof LintError)) throw e;
@@ -1695,7 +1721,7 @@ function proofScopeFixtures(d) {
       let got = true;
       let err = "";
       try {
-        checkProofScope(readFileSync(f, "utf8"), f);
+        checkProofScope(readDeed(f), f);
       } catch (e) {
         if (!(e instanceof LintError)) throw e;
         got = false;
@@ -1717,7 +1743,7 @@ function proofScopeFiles(files) {
   let bad = 0;
   for (const f of files) {
     try {
-      const r = checkProofScope(readFileSync(f, "utf8"), f);
+      const r = checkProofScope(readDeed(f), f);
       const n = r === null ? 0 : r.corpora.length;
       console.log(`OK   ${f} (${r === null ? "no (proof-scope …) clause" : `${n} corpus path${n === 1 ? "" : "s"}`})`);
     } catch (e) {
@@ -2570,7 +2596,7 @@ function contractilesFiles(files, opts = {}) {
   for (const f of files) {
     let text;
     try {
-      text = readFileSync(f, "utf8");
+      text = readDeed(f);
     } catch (e) {
       bad += 1;
       console.log(`FAIL ${f}: cannot read the file (${e.code || e.message})`);
@@ -2964,7 +2990,7 @@ export function rootChora(dir, { needName = false } = {}) {
   if (choras.length === 0) return undefined;
   if (choras.length > 1) throw new VerbDescriptileError(`${dir} holds ${choras.length} chora deeds; YD08 needs exactly one`);
   const f = join(dir, choras[0]);
-  const [, items] = validate(readFileSync(f, "utf8"), f);
+  const [, items] = validate(readDeed(f), f);
   const us = items.filter((it) => it[0] === "field" && it[1] === "repo-uuid");
   if (us.length > 1) throw new VerbDescriptileError(`${choras[0]} carries :repo-uuid ${us.length} times; YD08 needs exactly one`);
   const u = us[0];
@@ -2992,7 +3018,7 @@ export function rootChora(dir, { needName = false } = {}) {
  * against another repo's rules.
  */
 export function edictRuleIdsAt(p, repoUuid) {
-  const r = checkEdict(readFileSync(p, "utf8"), p);
+  const r = checkEdict(readDeed(p), p);
   if (repoUuid !== undefined && r.ofChora !== repoUuid) {
     throw new VerbDescriptileError(`${basename(p)} has :of-chora ${r.ofChora}, not this repo's chora id ${repoUuid} (YD08)`);
   }
@@ -3004,7 +3030,7 @@ function verbDescriptileFiles(files, root) {
   let bad = 0;
   for (const f of files) {
     try {
-      const text = readFileSync(f, "utf8");
+      const text = readDeed(f);
       const verb = verbOfDescriptile(f);
       let repoUuid;
       if (root) {
@@ -3061,7 +3087,7 @@ function verbDescriptileFixtures(d) {
       try {
         const repoUuid = choraRepoUuid(dir);
         const ruleIds = existsSync(edict) ? edictRuleIdsAt(edict, repoUuid) : undefined;
-        if (checkVerbDescriptile(readFileSync(f, "utf8"), f, { ruleIds, repoUuid, today: FIXTURE_TODAY }) === null) throw new VerbDescriptileError("not a verb descriptile");
+        if (checkVerbDescriptile(readDeed(f), f, { ruleIds, repoUuid, today: FIXTURE_TODAY }) === null) throw new VerbDescriptileError("not a verb descriptile");
       } catch (e) {
         if (!(e instanceof LintError)) throw e;
         got = false;
@@ -3230,7 +3256,7 @@ function rsrScorecardFiles(files) {
   let bad = 0;
   for (const f of files) {
     try {
-      const r = checkRsrScorecard(readFileSync(f, "utf8"), f);
+      const r = checkRsrScorecard(readDeed(f), f);
       console.log(`OK   ${f} (${r === null ? "not an RSR scorecard" : `${r.repo}: tier ${r.tier}, score ${r.score}, ${r.criteria.length} criteria${r.provisional ? ", provisional" : ""}`})`);
     } catch (e) {
       if (!(e instanceof LintError) && e.code === undefined) throw e;
@@ -3402,7 +3428,7 @@ function rsrProfileFiles(files) {
   let bad = 0;
   for (const f of files) {
     try {
-      const r = checkRsrProfile(readFileSync(f, "utf8"), f);
+      const r = checkRsrProfile(readDeed(f), f);
       console.log(`OK   ${f} (${r === null ? "no (rsr-profile …)" : `role ${r.role ?? "unset"}${r.preset ? `, preset ${r.preset}` : ""}, ${r.capabilities.length} capabilities${r.layout.length ? `, ${r.layout.length} layout binding(s)` : ""}`})`);
     } catch (e) {
       if (!(e instanceof LintError) && e.code === undefined) throw e;
@@ -3488,7 +3514,7 @@ function choraLanguageFiles(files) {
   let bad = 0;
   for (const f of files) {
     try {
-      const r = checkChoraLanguage(readFileSync(f, "utf8"), f);
+      const r = checkChoraLanguage(readDeed(f), f);
       console.log(`OK   ${f} (${r === null ? "no (language …) or :thesis" : `${r.language ? "(language …)" : "no (language …)"}, ${r.thesis !== null ? ":thesis" : "no :thesis"}`})`);
     } catch (e) {
       if (!(e instanceof LintError) && e.code === undefined) throw e;
@@ -3707,7 +3733,7 @@ function choraCladeFiles(files, opts) {
   let bad = 0;
   for (const f of files) {
     try {
-      const r = checkChoraClade(readFileSync(f, "utf8"), f, opts);
+      const r = checkChoraClade(readDeed(f), f, opts);
       for (const w of (r && r.warnings) || []) console.log(`WARN ${f}: ${w}`);
       console.log(`OK   ${f} (${r === null ? "no (clade …)" : r.form === "flat" ? "flat form" : `${r.placements.length} placement(s)`})`);
     } catch (e) {
@@ -3840,7 +3866,7 @@ function ecosystemFiles(files, root, strict) {
   let bad = 0;
   for (const f of files) {
     try {
-      const text = readFileSync(f, "utf8");
+      const text = readDeed(f);
       let chora;
       if (root) {
         chora = rootChora(root, { needName: true });
@@ -3888,7 +3914,7 @@ function ecosystemFixtures(d) {
       let err = "";
       try {
         const chora = rootChora(dir, { needName: true });
-        const r = checkEcosystem(readFileSync(f, "utf8"), f, {
+        const r = checkEcosystem(readDeed(f), f, {
           repoUuid: chora && chora.uuid, choraName: chora && chora.name, strict: existsSync(join(dir, "STRICT")), today: FIXTURE_TODAY,
         });
         if (r === null) throw new EcosystemError("not ECOSYSTEM.deed");
@@ -4044,7 +4070,7 @@ function descriptileFiles(files, root, strict, { name, Err, check, summary }) {
   let bad = 0;
   for (const f of files) {
     try {
-      const text = readFileSync(f, "utf8");
+      const text = readDeed(f);
       let chora;
       if (root) {
         chora = rootChora(root);
@@ -4093,7 +4119,7 @@ function descriptileFixtures(d, { name, Err, check }) {
       let err = "";
       try {
         const chora = rootChora(dir);
-        const r = check(readFileSync(f, "utf8"), f, {
+        const r = check(readDeed(f), f, {
           repoUuid: chora && chora.uuid, choraClauses: chora && chora.clauses, strict: existsSync(join(dir, "STRICT")), today: FIXTURE_TODAY,
         });
         if (r === null) throw new Err(`not ${name}`);
@@ -4577,7 +4603,7 @@ function edictFiles(files) {
   for (const f of files) {
     let text;
     try {
-      text = readFileSync(f, "utf8");
+      text = readDeed(f);
     } catch (e) {
       bad += 1;
       console.log(`FAIL ${f}: cannot read the file (${e.code || e.message})`);
@@ -4625,7 +4651,7 @@ function edictFixtures(d) {
       let got = true;
       let err = "";
       try {
-        checkEdict(readFileSync(f, "utf8"), f);
+        checkEdict(readDeed(f), f);
       } catch (e) {
         if (!(e instanceof LintError)) throw e;
         got = false;
@@ -4663,7 +4689,7 @@ function profileFixtures(d, check) {
       let got = true;
       let err = "";
       try {
-        check(readFileSync(f, "utf8"), f, { template: n.startsWith("template-") });
+        check(readDeed(f), f, { template: n.startsWith("template-") });
       } catch (e) {
         if (!(e instanceof LintError)) throw e;
         got = false;
@@ -4682,7 +4708,7 @@ function anchorFiles(files, opts = {}) {
   for (const f of files) {
     let text;
     try {
-      text = readFileSync(f, "utf8");
+      text = readDeed(f);
     } catch (e) {
       // One unreadable path is that file's failure, not the end of the batch.
       bad += 1;
@@ -4740,7 +4766,7 @@ function fixtures(d) {
       const f = join(d, sub, n);
       let got, err;
       try {
-        [got, err] = tryValidate(readFileSync(f, "utf8"), f);
+        [got, err] = tryValidate(readDeed(f), f);
       } catch (e) {
         got = false;
         err = String(e.message);
@@ -4815,7 +4841,7 @@ function readChora(root) {
   const choras = readdirSync(root).filter((n) => n.endsWith("_chora.deed") && n !== "estate_chora.deed");
   if (choras.length !== 1) throw new Error(`expected one <repo>_chora.deed at ${root}, found ${choras.length}`);
   const file = join(root, choras[0]);
-  const text = readFileSync(file, "utf8");
+  const text = readDeed(file);
   const [, items] = validate(text, file);
   const b = items.find((it) => it[0] === "field" && it[1] === "beholding-chora");
   if (!b) throw new Error(`${choras[0]} has no :beholding-chora`);
@@ -4867,7 +4893,7 @@ export function generateContractileRegistry(root, owner, prior = null, priorFile
   const current = [];
   for (const verb of Object.keys(CONTRACTILE_VERBS)) {
     const p = join(root, contractilePaths(verb).declaration);
-    const r = checkEdict(readFileSync(p, "utf8"), p);
+    const r = checkEdict(readDeed(p), p);
     for (const rule of r.rules) {
       const id = `contractile/${verb}/${rule.id}`;
       if (retired.has(id)) throw new Error(`${id} was retired; a retired id is never reused (A5 3.2)`);
@@ -4908,9 +4934,10 @@ function registryMain(argv) {
     return 2;
   }
   const out = o.out || join(o.root, REGISTRY_OUT);
-  const prior = existsSync(out) ? readFileSync(out, "utf8") : null;
+  let prior;
   let text;
   try {
+    prior = existsSync(out) ? readDeed(out) : null;
     text = generateContractileRegistry(o.root, o.owner, prior, out);
     validate(text, out);
   } catch (e) {
@@ -4958,7 +4985,7 @@ function main(argv) {
     }
     const file = argv[1];
     try {
-      console.log(JSON.stringify(readProofReceipt(readFileSync(file, "utf8"), file)));
+      console.log(JSON.stringify(readProofReceipt(readDeed(file), file)));
       return 0;
     } catch (e) {
       console.error("FAIL " + file + ": " + (e instanceof LintError ? e.toString() : e.message));
@@ -4972,7 +4999,7 @@ function main(argv) {
     }
     const file = argv[1];
     try {
-      console.log(JSON.stringify(readMustfileChecks(readFileSync(file, "utf8"), file)));
+      console.log(JSON.stringify(readMustfileChecks(readDeed(file), file)));
       return 0;
     } catch (e) {
       console.error("FAIL " + file + ": " + (e instanceof LintError ? e.toString() : e.message));
@@ -4993,7 +5020,7 @@ function main(argv) {
     }
     const file = rest[1];
     try {
-      const [head, items] = validate(readFileSync(file, "utf8"), file, { lineLength: !noLen });
+      const [head, items] = validate(readDeed(file), file, { lineLength: !noLen });
       console.log(JSON.stringify({ head, items }));
       return 0;
     } catch (e) {
@@ -5061,7 +5088,7 @@ function main(argv) {
     }
     let registry;
     try {
-      registry = readCladeRegistry(readFileSync(join(d, "registry_praxis.deed"), "utf8"), join(d, "registry_praxis.deed"));
+      registry = readCladeRegistry(readDeed(join(d, "registry_praxis.deed")), join(d, "registry_praxis.deed"));
     } catch (e) {
       console.log(`ERROR ${join(d, "registry_praxis.deed")}: ${e instanceof LintError ? e.toString() : e.code || e.message}`);
       return 2;
@@ -5087,7 +5114,7 @@ function main(argv) {
     let registry;
     if (seed !== undefined) {
       try {
-        registry = readCladeRegistry(readFileSync(seed, "utf8"), seed);
+        registry = readCladeRegistry(readDeed(seed), seed);
       } catch (e) {
         console.log(`ERROR ${seed}: ${e instanceof LintError ? e.toString() : e.code || e.message}`);
         return 2;
@@ -5392,7 +5419,7 @@ function main(argv) {
   let bad = 0;
   for (const f of files) {
     try {
-      validate(readFileSync(f, "utf8"), f);
+      validate(readDeed(f), f);
       console.log(`OK   ${f}`);
     } catch (e) {
       bad += 1;

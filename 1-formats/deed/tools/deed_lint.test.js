@@ -327,6 +327,39 @@ function cli(...args) {
   return { code: r.exitCode, out: r.stdout.toString() + r.stderr.toString() };
 }
 
+// A deed is UTF-8, and deed.abnf spells out the byte sequences. The files are
+// written here, not committed: a tool that decodes loosely would misread them.
+describe("a file that is not valid UTF-8 is refused", () => {
+  const dir = mkdtempSync(join(tmpdir(), "deed-utf8-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const lint = (name, parts, ...flags) => {
+    const file = join(dir, `${name}_chora.deed`);
+    writeFileSync(file, Buffer.concat(parts.map((p) => Buffer.from(p))));
+    return cli(...flags, file);
+  };
+  const inString = (bytes) => [HDR + '(repo-deed :schema-version "1.0.0"\n  :a "', bytes, '")\n'];
+  const bad = {
+    "stray-ff": [0xff], "lone-continuation": [0x80], "overlong-slash": [0xc0, 0xaf], "overlong-three": [0xe0, 0x80, 0xaf],
+    "surrogate": [0xed, 0xa0, 0x80], "above-10ffff": [0xf4, 0x90, 0x80, 0x80], "cut-short": [0xe2, 0x82],
+  };
+  for (const [name, bytes] of Object.entries(bad)) {
+    test(`${name} in a string, at its line`, () => {
+      const r = lint(name, inString(bytes));
+      expect(r.code).toBe(1);
+      expect(r.out).toMatch(/line 3: the file is not valid UTF-8/);
+    });
+  }
+  test("in an SPDX line, in a comment, and under a profile flag", () => {
+    const form = '(repo-deed :schema-version "1.0.0")\n';
+    expect(lint("spdx", [";; SPDX-License-Identifier: ", [0xff], "\n", form]).out).toMatch(/line 1: the file is not valid UTF-8/);
+    expect(lint("comment", [HDR, "; ", [0xff], "\n", form]).out).toMatch(/line 2: the file is not valid UTF-8/);
+    expect(lint("profile", inString([0xff]), "--egress").code).toBe(1);
+  });
+  test("two, three and four byte characters and U+FFFD itself still pass", () => {
+    expect(lint("good", inString(Buffer.from("é€😀\uFFFD"))).code).toBe(0);
+  });
+});
+
 describe("Mustfile check profile", () => {
   const one = '(check :id alpha :severity critical :discharge run :body "false")';
   const doc = (clauses) => HDR + '(praxis-deed :schema-version "1" ' + clauses + ')';

@@ -243,6 +243,54 @@ for (const [dir, clause] of [["valid", null], ["heads/valid", null], ["bang/vali
     }
   }
 }
+// One reading. apg-js takes the first parse it finds, so it cannot see that a
+// text has two. This counts every parse, over the opcodes apg-js compiled. A
+// deed must have exactly one: with two, which lines are its header, or which
+// separator a space belongs to, would depend on the parser.
+{
+  const ALT = 1, CAT = 2, REP = 3, RNM = 4, TRG = 5, TBS = 6;
+  const parses = (start, text) => {
+    const s = Buffer.from(text, "utf8");
+    const memo = new Map();
+    const add = (m, end, n) => m.set(end, (m.get(end) ?? 0) + n);
+    // Where the opcode k of a rule can end when it starts at i, and in how many ways.
+    const at = (ops, k, i) => {
+      const o = ops[k];
+      const out = new Map();
+      if (o.type === ALT) for (const c of o.children) for (const [e, n] of at(ops, c, i)) add(out, e, n);
+      else if (o.type === CAT || o.type === REP) {
+        const seq = o.type === CAT;
+        let ends = new Map([[i, 1]]);
+        if (!seq && o.min === 0) add(out, i, 1);
+        for (let t = 0; ends.size > 0 && t < (seq ? o.children.length : o.max); t++) {
+          const next = new Map();
+          for (const [e, n] of ends) for (const [f, m] of at(ops, seq ? o.children[t] : k + 1, e)) if (seq || f > e) add(next, f, n * m);
+          ends = next;
+          if (!seq && t + 1 >= o.min) for (const [e, n] of ends) add(out, e, n);
+        }
+        if (seq) return ends;
+      } else if (o.type === RNM) {
+        const key = o.index * (s.length + 1) + i;
+        if (!memo.has(key)) memo.set(key, at(grammar.rules[o.index].opcodes, 0, i));
+        return memo.get(key);
+      } else if (o.type === TRG) { if (i < s.length && s[i] >= o.min && s[i] <= o.max) add(out, i + 1, 1); }
+      else if (o.string.every((c, j) => s[i + j] === c || (o.type !== TBS && s[i + j] === c - 32 && c >= 97 && c <= 122))) add(out, i + o.string.length, 1);
+      return out;
+    };
+    return at(grammar.rules.find((r) => r.name === start).opcodes, 0, 0).get(s.length) ?? 0;
+  };
+  const one = (start, text, name) => {
+    const n = parses(start, text);
+    if (n !== 1) fail(`deed.abnf reads a text in ${n} ways, not one`, `${name} as ${start}`);
+  };
+  for (const h of [";; SPDX-A\n", ";; SPDX-A\n;; SPDX-B\n", ";; SPDX-A\n;; SPDX-B\n; c\n\n;; SPDX-C\n"]) one("deed", `${h}(repo-deed :schema-version "1" :a '( ) (c :b (  x ) ) )\n`, JSON.stringify(h));
+  for (const l of ["()", "( )", "(  )", "(\n)", "( ;c\n )", "( a )", "((  ) ( ))"]) one("list", l, JSON.stringify(l));
+  for (const l of ["()", "( )", "(  )", '( "a" )']) { one("str-list", l, l); one("endpoints-field", `:endpoints ${l.replace("a", "a.example:443")}`, l); }
+  for (const l of ["()", "( )", "( a  b )"]) one("symbol-list", l, l);
+  for (const dir of ["valid", "heads/valid", "bang/valid"]) {
+    for (const name of readdirSync(join(FIXTURES, dir)).sort()) one("deed", readFileSync(join(FIXTURES, dir, name), "utf8"), `${dir}/${name}`);
+  }
+}
 for (const name of ANCHOR_GRAMMAR_REJECTS) {
   const text = readFileSync(join(FIXTURES, "anchor/invalid", name), "utf8");
   if (!grammarAccepts(grammar, "deed", text)) fail("anchor invalid fixture is not a valid deed", name);
