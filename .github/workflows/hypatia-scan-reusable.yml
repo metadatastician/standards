@@ -152,10 +152,13 @@ jobs:
       verdict: ${{ steps.grid.outputs.state }}
       advisory: ${{ steps.grid.outputs.advisory }}
     steps:
+      # This job holds a real secret, so it is hardened first (Hypatia RE001 /
+      # ruling D131). Audit mode records outbound traffic and blocks none.
       - name: Harden runner (egress audit)
         uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
         with:
           egress-policy: audit
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

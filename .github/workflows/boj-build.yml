@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
-# Set BOJ_SERVER_URL as a repository secret or variable to enable notification.
+# Set BOJ_SERVER_URL as a repository variable to enable notification. It is an address, not a
+# credential, so it is read only as a variable and this job holds no secret (Hypatia RE001).
 name: BoJ Server Build Trigger
 
 on:
@@ -19,16 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      BOJ_URL: ${{ secrets.BOJ_SERVER_URL || vars.BOJ_SERVER_URL }}
+      BOJ_URL: ${{ vars.BOJ_SERVER_URL }}
     steps:
-      - name: Harden runner (egress block)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
-        with:
-          # Runs on a protected-branch push (RE002): block, not audit.
-          # BOJ_SERVER_URL is unset here, so the notify step skips and
-          # this job makes no network call. Whoever sets it must list its
-          # host under allowed-endpoints, or the notification fails loudly.
-          egress-policy: block
       - name: Trigger BoJ Server (Casket/ssg-mcp)
         if: env.BOJ_URL != ''
         env:

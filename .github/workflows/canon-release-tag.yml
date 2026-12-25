@@ -7,8 +7,8 @@
 # cannot diverge. All logic and tests live in scripts/release-canon-tag.sh
 # (scripts/tests/release-canon-tag-test.sh).
 #
-# Hypatia: this job holds the signing key, so it runs harden-runner first (owner ruling D131,
-# estate decision #941), in audit mode: it records egress and blocks nothing.
+# Hypatia RE001: this job holds the signing key, so harden-runner is its first step, in block
+# mode, and standards_chora.deed declares its secrets and egress (ruling D131, ADR-009).
 #
 # OWNER PREREQUISITES (the workflow fails red until they exist; it never falls
 # back to an unsigned or API-created tag):
@@ -55,10 +55,17 @@ jobs:
        github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     steps:
-      - name: Harden runner (egress audit)
+      # This job holds the tag-signing key and a bypass-actor App token, so it
+      # is hardened first (Hypatia RE001 / ruling D131). Checkout, the token
+      # mint, git fetch and git push reach only GitHub; the rest is blocked.
+      - name: Harden runner (egress block)
         uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0

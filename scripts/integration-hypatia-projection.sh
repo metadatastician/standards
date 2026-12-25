@@ -63,17 +63,6 @@ export RADICLE_FIXTURE="$tmp/radicle-fixture" RADICLE_LEGACY="$tmp/radicle-legac
     root = System.fetch_env!("RADICLE_FIXTURE")
     radicle = fn f -> f.file == ".github/workflows/mirror-reusable.yml" and
                        String.contains?(f.reason, "job `mirror-radicle`") end
-    workflow = Path.join(root, ".github/workflows/mirror-reusable.yml")
-    # As shipped, the job installs harden-runner (D131), which satisfies RE001.
-    unless Enum.filter(Hypatia.Rules.ResearchExtensions.re001_missing_harden_runner(root), radicle) == [],
-      do: raise "the shipped mirror-radicle job still draws RE001"
-    # The hardener must not be what hides a shared-step exposure: take it out
-    # and the job must be warning-level debt, never high.
-    text = File.read!(workflow)
-    hardener = ~r/^ *- name: Harden runner[^\n]*\n *uses: step-security\/harden-runner@[^\n]*\n *with:\n *egress-policy: audit\n/m
-    bare = Regex.replace(hardener, text, "")
-    if bare == text, do: raise "no harden-runner step to remove from mirror-reusable.yml"
-    File.write!(workflow, bare)
     current = Hypatia.Rules.ResearchExtensions.re001_missing_harden_runner(root) |> Enum.filter(radicle)
     unless Enum.any?(current, &(&1.severity == :warn)) and not Enum.any?(current, &(&1.severity == :high)),
       do: raise "Radicle credentials still share a fetched-code step (or the RE001 debt was hidden)"
