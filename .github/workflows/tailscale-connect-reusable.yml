@@ -46,6 +46,13 @@ on:
         required: false
         type: boolean
         default: false
+    secrets:
+      TS_OAUTH_CLIENT_ID:
+        description: 'Tailscale OAuth client id; without it the job skips, or fails with `require`'
+        required: false
+      TS_OAUTH_SECRET:
+        description: 'Tailscale OAuth client secret; without it the job skips, or fails with `require`'
+        required: false
 
 permissions:
   contents: read

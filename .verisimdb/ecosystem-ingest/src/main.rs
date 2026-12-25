@@ -29,8 +29,8 @@ const TOOL_VERSION: &str = env!("CARGO_PKG_VERSION");
 struct Edge {
     source_repo: String,
     target_repo: String,
-    link_type: String,  // cargo-dep, deno-import, mix-dep, action-ref, build-ref
-    strength: u8,       // 0-100 (avoid floats for Ord)
+    link_type: String, // cargo-dep, deno-import, mix-dep, action-ref, build-ref
+    strength: u8,      // 0-100 (avoid floats for Ord)
     evidence_file: String,
     evidence_line: u32,
 }
@@ -77,7 +77,9 @@ fn parse_args(args: &[String]) -> Result<(PathBuf, Option<PathBuf>, Option<PathB
         match args[i].as_str() {
             "--out" => {
                 i += 1;
-                out = Some(PathBuf::from(args.get(i).ok_or("missing value after --out")?));
+                out = Some(PathBuf::from(
+                    args.get(i).ok_or("missing value after --out")?,
+                ));
             }
             "--aliases" => {
                 i += 1;
@@ -217,11 +219,7 @@ fn scan_repo(
 
 /// Depth-limited search for a filename.
 fn find_first(dir: &Path, name: &str, max_depth: usize) -> Option<PathBuf> {
-    for e in WalkDir::new(dir)
-        .max_depth(max_depth)
-        .into_iter()
-        .flatten()
-    {
+    for e in WalkDir::new(dir).max_depth(max_depth).into_iter().flatten() {
         if e.file_type().is_file() && e.file_name() == name {
             return Some(e.path().to_path_buf());
         }
@@ -241,7 +239,11 @@ fn parse_cargo_toml(
     out: &mut Vec<Edge>,
 ) {
     // Find [dependencies] sections and read `name = ...` lines until next [
-    let sections = ["[dependencies]", "[dev-dependencies]", "[build-dependencies]"];
+    let sections = [
+        "[dependencies]",
+        "[dev-dependencies]",
+        "[build-dependencies]",
+    ];
     for section in &sections {
         if let Some(start) = text.find(section) {
             let after = &text[start + section.len()..];
@@ -336,14 +338,22 @@ fn normalise_deno_target(raw: &str) -> Option<String> {
         let scoped = rest.starts_with('@');
         let body = if scoped { &rest[1..] } else { rest };
         let base = body.split('@').next()?;
-        let out = if scoped { format!("@{base}") } else { base.to_string() };
+        let out = if scoped {
+            format!("@{base}")
+        } else {
+            base.to_string()
+        };
         return Some(format!("jsr:{out}"));
     }
     if let Some(rest) = raw.strip_prefix("npm:") {
         let scoped = rest.starts_with('@');
         let body = if scoped { &rest[1..] } else { rest };
         let base = body.split('@').next()?;
-        let out = if scoped { format!("@{base}") } else { base.to_string() };
+        let out = if scoped {
+            format!("@{base}")
+        } else {
+            base.to_string()
+        };
         return Some(format!("npm:{out}"));
     }
     if let Some(rest) = raw.strip_prefix("https://") {
@@ -446,7 +456,10 @@ fn name_looks_sane(n: &str) -> bool {
 }
 
 fn resolve(name: &str, aliases: &BTreeMap<String, String>) -> String {
-    aliases.get(name).cloned().unwrap_or_else(|| format!("pkg:{name}"))
+    aliases
+        .get(name)
+        .cloned()
+        .unwrap_or_else(|| format!("pkg:{name}"))
 }
 
 fn display(p: &Path) -> String {
@@ -489,10 +502,7 @@ fn render_octads(edges: &[Edge]) -> String {
         s.push_str(&format!("source_repo: {}\n", e.source_repo));
         s.push_str(&format!("target_repo: {}\n", e.target_repo));
         s.push_str(&format!("link_type: {}\n", e.link_type));
-        s.push_str(&format!(
-            "strength: {:.2}\n",
-            (e.strength as f32) / 100.0
-        ));
+        s.push_str(&format!("strength: {:.2}\n", (e.strength as f32) / 100.0));
         s.push_str("@end\n");
         s.push_str("@modality(name=\"Temporal\"):\n");
         s.push_str(&format!("first_seen: {now}\n"));
@@ -557,7 +567,13 @@ tokio = "1.0"
 proptest = "1"
 "#;
         let mut out = Vec::new();
-        parse_cargo_toml(src, Path::new("Cargo.toml"), "demo", &BTreeMap::new(), &mut out);
+        parse_cargo_toml(
+            src,
+            Path::new("Cargo.toml"),
+            "demo",
+            &BTreeMap::new(),
+            &mut out,
+        );
         let names: Vec<&str> = out.iter().map(|e| e.target_repo.as_str()).collect();
         assert!(names.contains(&"pkg:serde"));
         assert!(names.contains(&"pkg:walkdir"));
@@ -576,7 +592,13 @@ proptest = "1"
   }
 }"#;
         let mut out = Vec::new();
-        parse_deno_json(src, Path::new("deno.json"), "demo", &BTreeMap::new(), &mut out);
+        parse_deno_json(
+            src,
+            Path::new("deno.json"),
+            "demo",
+            &BTreeMap::new(),
+            &mut out,
+        );
         let targets: Vec<&str> = out.iter().map(|e| e.target_repo.as_str()).collect();
         assert!(targets.iter().any(|t| t.contains("jsr:@std/path")));
         assert!(targets.iter().any(|t| t.contains("npm:lodash")));
@@ -594,7 +616,13 @@ defp deps do
 end
 "#;
         let mut out = Vec::new();
-        parse_mix_exs(src, Path::new("mix.exs"), "demo", &BTreeMap::new(), &mut out);
+        parse_mix_exs(
+            src,
+            Path::new("mix.exs"),
+            "demo",
+            &BTreeMap::new(),
+            &mut out,
+        );
         let names: Vec<&str> = out.iter().map(|e| e.target_repo.as_str()).collect();
         assert!(names.contains(&"pkg:phoenix"));
         assert!(names.contains(&"pkg:ecto"));
