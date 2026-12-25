@@ -125,8 +125,7 @@
   # run_defaults
   #
   # Default runner behaviour. Verb runners merge this with verb-specific
-  # overrides using Nickel's `&`. That merge is symmetric, not right-biased: a
-  # value here can be overridden only because it is marked `| default`.
+  # overrides using Nickel's `&` (right-priority merge).
   #
   # Most verbs override on_any_fail:
   #   "exit-nonzero"          : hard gate  (must, trust, bust, adjust-gating)
@@ -134,9 +133,9 @@
   #   "continue"              : never gate (intend — covers both intents and wishes)
   # -------------------------------------------------------------------------
   run_defaults = {
-    on_pass | default = "continue",
-    on_any_fail | default = "exit-nonzero",
-    report_format | default = "a2ml",
-    emit_summary | default = true,
+    on_pass = "continue",
+    on_any_fail = "exit-nonzero",
+    report_format = "a2ml",
+    emit_summary = true,
   },
 }
