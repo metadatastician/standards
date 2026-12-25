@@ -56,6 +56,8 @@ step 'out=$(scripts/x.sh)';               expect 1 "inside \$( )" "runs scripts/
 step 'if true; then scripts/x.sh; fi';    expect 1 "after then" "runs scripts/x.sh directly"
 step 'FOO=1 BAR=$BAZ scripts/x.sh';       expect 1 "after VAR=value assignments" "runs scripts/x.sh directly"
 step 'exec scripts/x.sh';                 expect 1 "after exec" "runs scripts/x.sh directly"
+step '"./scripts/x.sh" --flag';           expect 1 "in double quotes" "runs scripts/x.sh directly"
+step "'scripts/x.sh'";                    expect 1 "in single quotes" "runs scripts/x.sh directly"
 step 'scripts/x.sh; scripts/x.sh'
 expect 1 "each direct run is counted" "2 direct run(s) of a script without +x"
 rm "$WORK/r/.github/workflows/w.yml"; mkdir -p "$WORK/r/.github/actions/a"
@@ -66,7 +68,8 @@ echo "passed: not a direct run, or tracked 100755"
 fresh -x; step 'bash scripts/x.sh';       expect 0 "run with bash" "OK, 0 direct run(s)"
 step 'status=$(bash scripts/x.sh --q)';   expect 0 "an assignment of \$(bash ...) is not a direct run" "OK, 0"
 step '# then scripts/x.sh';               expect 0 "a comment line" "OK, 0"
-step 'true # then scripts/x.sh';          expect 0 "a trailing comment" "OK, 0"
+step 'true # note; scripts/x.sh';          expect 0 "a trailing comment" "OK, 0"
+step '# note; scripts/x.sh';                expect 0 "a comment line holding a separator" "OK, 0"
 step 'shellcheck scripts/x.sh';           expect 0 "an argument of another command" "OK, 0"
 step 'echo canon/scripts/x.sh';           expect 0 "a longer path that ends the same way" "OK, 0"
 step 'scripts/y.sh'
@@ -76,11 +79,19 @@ printf 'on: push\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - u
 expect 0 "a sparse-checkout entry is not a command" "OK, 0"
 fresh +x; step 'scripts/x.sh && ./scripts/x.sh'
 expect 0 "a direct run of a 100755 script" "OK, 2 direct run(s) of tracked scripts, all 100755"
+fresh -x; printf '#!/bin/sh\nbash "$1"\n' > "$WORK/r/scripts/w.sh"; git -C "$WORK/r" add scripts/w.sh; git -C "$WORK/r" update-index --chmod=+x scripts/w.sh
+step 'scripts/w.sh scripts/x.sh'
+expect 0 "a script path passed as an argument is not a direct run" "OK, 1 direct run(s) of tracked scripts, all 100755"
 
 echo "cannot look: exit 2"
 printf '#!/bin/sh\necho "yq 0.0.0"\n' > "$WORK/fakeyq"; chmod +x "$WORK/fakeyq"
 YQ="$WORK/fakeyq" "$SCRIPT" "$WORK/r" >"$WORK/out" 2>&1 && got=0 || got=$?
 if [ "$got" = 2 ] && grep -qF 'needs the Go yq' "$WORK/out"; then ok "a yq that is not the Go yq"; else bad "a yq that is not the Go yq (got $got)"; fi
+# A yq that parses but fails the run-text query must not read as "no commands".
+fresh -x; step 'scripts/x.sh'
+printf '#!/bin/sh\ncase "$*" in *--version*) echo "yq (https://github.com/mikefarah/yq/) version v4.54.1";; *-0*) exit 1;; *) exit 0;; esac\n' > "$WORK/failyq"; chmod +x "$WORK/failyq"
+YQ="$WORK/failyq" "$SCRIPT" "$WORK/r" >"$WORK/out" 2>&1 && got=0 || got=$?
+if [ "$got" = 2 ] && grep -qF 'cannot parse .github/workflows/w.yml' "$WORK/out"; then ok "a failed run-text query"; else bad "a failed run-text query (got $got)"; fi
 printf 'jobs: [unclosed\n' > "$WORK/r/.github/workflows/w.yml"
 expect 2 "a workflow yq cannot parse" "cannot parse .github/workflows/w.yml"
 rm -rf "$WORK/nogit"; mkdir -p "$WORK/nogit"

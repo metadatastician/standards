@@ -13,19 +13,22 @@
 #
 # What is read: the `run:` text of every step in .github/workflows/*.y{a,}ml
 # and .github/actions/*/action.y{a,}ml, parsed as YAML (a path listed under
-# another key, such as `sparse-checkout:`, is not a command). Command position
-# is the start of a line, or after ; & | && || $( ` ( { then do else, after
-# any VAR=value assignments (a value holding ( or a backquote is a command
-# substitution, read on its own) and an exec, env, sudo or time prefix. A path
-# inside a quoted string that follows a | is read as a command too: the check
-# errs towards asking for +x, which is harmless.
+# another key, such as `sparse-checkout:`, is not a command). Each line is cut
+# into commands at ; & | && || $( ` ( {, and a command is read from its start:
+# an optional then, do or else, any VAR=value assignments (a value holding ( or
+# a backquote is a command substitution, read on its own), an optional exec,
+# env, sudo or time, then the script path, bare or in ' or " quotes. Only the
+# first word of a command is read, so a script path passed as an argument
+# (`scripts/wrapper.sh scripts/x.sh`) is not a direct run. A path inside a
+# quoted string that follows a | is read as a command too: the check errs
+# towards asking for +x, which is harmless.
 # A path git does not track (a script checked out from another repository) is
 # not checked.
 #
 # Exit 0: every directly-run script is tracked 100755. Exit 1: at least one is
 # not; each is named. Exit 2: the check could not run (no Go yq, a file yq
-# cannot parse, REPO not a git work tree). A gate that cannot look must not
-# report a pass.
+# cannot parse or query, REPO not a git work tree). A gate that cannot look
+# must not report a pass.
 set -euo pipefail
 
 REPO="${1:-.}"
@@ -41,16 +44,22 @@ yqv="$("$YQ" --version 2>/dev/null || true)"
 shopt -s nullglob
 cd "$REPO"
 files=(.github/workflows/*.yml .github/workflows/*.yaml .github/actions/*/action.yml .github/actions/*/action.yaml)
+runs="$(mktemp)"; trap 'rm -f "$runs"' EXIT
 
-# Command position, then the script path. ERE, matched per line of run text.
-pre='(^|[;&|`({]|\$\(|(^|[[:space:]])(then|do|else))[[:space:]]*'
+# One command, read from its start: keyword, assignments, wrapper, then a
+# script path, bare or quoted, ending the word.
+kw='((then|do|else)[[:space:]]+)?'
 assign='([A-Za-z_][A-Za-z0-9_]*=[^[:space:]`(]*[[:space:]]+)*'
 wrap='((exec|env|sudo|time)[[:space:]]+)?'
-path='(\./)?(scripts/[A-Za-z0-9_./-]+\.sh)'
-re="${pre}${assign}${wrap}${path}"
+path="[\"']?(\\./)?scripts/[A-Za-z0-9_./-]+\\.sh[\"']?([[:space:];&|)}\`]|\$)"
+re="^[[:space:]]*${kw}${assign}${wrap}${path}"
+nl=$'\n'
 bad=0 seen=0
 for f in "${files[@]}"; do
-  "$YQ" '.' "$f" >/dev/null 2>&1 || die "cannot parse $f"
+  # Write the run text to a file first, so a failed query stops the check
+  # instead of reading as a workflow with no commands.
+  "$YQ" -0 '(.jobs[]?.steps[]?, .runs.steps[]?) | select(has("run")) | .run' "$f" >"$runs" 2>/dev/null \
+    || die "cannot parse $f"
   while IFS= read -r -d '' run; do
     while IFS= read -r line; do
       # A shell comment: from a # that starts a word to the end of the line.
@@ -58,10 +67,12 @@ for f in "${files[@]}"; do
       # hide a direct run after it, a gap kept for a readable rule.)
       [[ "$line" =~ ^[[:space:]]*# ]] && continue
       line="${line%%[[:space:]]#*}"
-      while [[ "$line" =~ $re ]]; do
-        hit="${BASH_REMATCH[0]}"
-        line="${line#*"$hit"}"
-        [[ "$hit" =~ scripts/[A-Za-z0-9_./-]+\.sh$ ]]
+      for sep in '$(' '&&' '||' ';' '|' '&' '`' '(' '{'; do
+        line="${line//"$sep"/"$sep$nl"}"
+      done
+      while IFS= read -r cmd; do
+        [[ "$cmd" =~ $re ]] || continue
+        [[ "${BASH_REMATCH[0]}" =~ scripts/[A-Za-z0-9_./-]+\.sh ]]
         p="${BASH_REMATCH[0]}"
         mode="$(git ls-files -s -- "$p" | awk 'NR==1{print $1}')"
         [ -n "$mode" ] || continue
@@ -70,9 +81,9 @@ for f in "${files[@]}"; do
           bad=$((bad+1))
           printf 'NOT EXECUTABLE %s runs %s directly, but git tracks it %s\n' "$f" "$p" "$mode"
         fi
-      done
+      done <<<"$line"
     done <<<"$run"
-  done < <("$YQ" -0 '(.jobs[]?.steps[]?, .runs.steps[]?) | select(has("run")) | .run' "$f")
+  done <"$runs"
 done
 if [ "$bad" -gt 0 ]; then
   printf 'check-script-exec-mode: %d direct run(s) of a script without +x. Fix with: git update-index --chmod=+x <path> (or run it with bash)\n' "$bad"
