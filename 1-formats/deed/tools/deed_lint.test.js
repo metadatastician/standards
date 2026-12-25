@@ -71,6 +71,27 @@ const EXPECTED = [
   ["invalid-unbalanced", false],
 ];
 
+// The specification's table of clause modules says each module's version and
+// status, so a reader need not open seventeen files. It must not drift from
+// what each header says of itself.
+describe("clause module status table (DEED-GRAMMAR-SPEC.adoc)", () => {
+  const SPEC = join(import.meta.dir, "../spec");
+  const table = readFileSync(join(SPEC, "DEED-GRAMMAR-SPEC.adoc"), "utf8").split("[[clause-modules]]")[1]?.split("\n|===")[1] ?? "";
+  const rows = new Map([...table.matchAll(/^\| `([a-z-]+\.abnf)` ([0-9.]+)\n\| (\S+)/gm)].map((m) => [m[1], { version: m[2], status: m[3] }]));
+  const modules = readdirSync(join(SPEC, "abnf/clauses")).filter((n) => n.endsWith(".abnf")).sort();
+  test("one row for each module, and no other", () => {
+    expect([...rows.keys()].sort()).toEqual(modules);
+  });
+  for (const m of modules) {
+    test(`${m}: version and DRAFT mark as in its header`, () => {
+      const title = readFileSync(join(SPEC, "abnf/clauses", m), "utf8").split("\n").slice(3, 7).join(" ");
+      const [, version, rest] = /, v([0-9.]+)(.*?)(?:; Prose|; Where|$)/.exec(title);
+      expect(rows.get(m)?.version).toBe(version);
+      expect(rows.get(m)?.status === "DRAFT").toBe(/DRAFT/.test(rest));
+    });
+  }
+});
+
 describe("embedded self-test cases", () => {
   test("14 cases, names and order match the Python", () => {
     expect(SELF_TEST_CASES.map((c) => [c.name, c.expectOk])).toEqual(EXPECTED);
@@ -95,7 +116,11 @@ const RULE = {
   "inescape-u_chora.deed": /illegal escape/,
   "inhead_chora.deed": /invalid doc-head/,
   "inmissing-schema_chora.deed": /exactly one :schema-version/,
+  "inschema-nested_chora.deed": /exactly one :schema-version STRING field \(found 0\)/,
+  "inschema-symbol_chora.deed": /:schema-version must be a STRING value/,
+  "inschema-twice_chora.deed": /exactly one :schema-version STRING field \(found 2\)/,
   "inno-header_chora.deed": /at least one SPDX header/,
+  "inheader-empty_chora.deed": /SPDX header line is empty/,
   "insection_chora.deed": /expected field/,
   "intab_chora.deed": /HTAB \(tab\)/,
   "intrailing_chora.deed": /trailing content/,
@@ -105,6 +130,7 @@ const RULE = {
   "inu7_chora.deed": /unrecognised #-form/,
   "inu8-empty-domain_chora.deed": /uuid8 domain '' must be non-empty/,
   "inu8-no-colon_chora.deed": /has no ":"/,
+  "inu8-space-domain_chora.deed": /uuid8 domain .gv clade. must be non-empty printable ASCII/,
   "inu8-no-string_chora.deed": /uuid8 must be followed immediately by a string/,
   "inuuid-uppercase_chora.deed": /uuid literal body .* must be 8-4-4-4-12 lowercase hex/,
   "inuuid-short_chora.deed": /must be 8-4-4-4-12 lowercase hex/,
