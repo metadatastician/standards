@@ -29,12 +29,20 @@
 #   jobs:
 #     codeql:
 #       uses: metadatastician/standards/.github/workflows/codeql-reusable.yml@<sha>
+#       permissions:
+#         actions: read
+#         contents: read
+#         security-events: write
 #       # defaults to language=javascript-typescript, build-mode=none
 #
 #   # Rust-only:
 #   jobs:
 #     codeql:
 #       uses: metadatastician/standards/.github/workflows/codeql-reusable.yml@<sha>
+#       permissions:
+#         actions: read
+#         contents: read
+#         security-events: write
 #       with:
 #         language: rust
 #
@@ -42,12 +50,24 @@
 #   jobs:
 #     codeql-js:
 #       uses: metadatastician/standards/.github/workflows/codeql-reusable.yml@<sha>
+#       permissions:
+#         actions: read
+#         contents: read
+#         security-events: write
 #     codeql-actions:
 #       uses: metadatastician/standards/.github/workflows/codeql-reusable.yml@<sha>
+#       permissions:
+#         actions: read
+#         contents: read
+#         security-events: write
 #       with:
 #         language: actions
 #     codeql-rust:
 #       uses: metadatastician/standards/.github/workflows/codeql-reusable.yml@<sha>
+#       permissions:
+#         actions: read
+#         contents: read
+#         security-events: write
 #       with:
 #         language: rust
 

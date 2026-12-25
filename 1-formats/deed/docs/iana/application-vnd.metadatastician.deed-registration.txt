@@ -31,14 +31,14 @@ counts: DEED-GRAMMAR-SPEC.adoc is marked DRAFT, draft A2 is not
 ratified (Security considerations (d)), and the two k9 registrations
 ahead of it are not yet filed.
 
-Submission Date: NOT YET SUBMITTED (Revision 5, prepared 2026-11-12)
+Submission Date: NOT YET SUBMITTED (Revision 7, prepared 2026-12-24)
 Prepared By: Jonathan D.A. Jewell <jonathan@metadatastician.art>
 
-Every link below is pinned to commit e880a2d0c2832f4965dac528f454438083577c5c
+Every link below is pinned to commit 833d6e2339742f507776950d9d27243935727cbc
 of metadatastician/standards, so that it keeps resolving to the text that
-this registration describes.  It is the merge of
-metadatastician/standards#1476, which carries the 2026-11-12 rulings
-(subtype names, line limit).
+this registration describes.  It is the head of main on 2026-12-24, where
+the specification is v0.3.1 and the ABNF is v2.0.0.  Pin again, as the last
+step before filing, if either has changed.
 
 ---
 
@@ -63,16 +63,17 @@ Optional parameters:
     :schema-version field inside the document itself.
 
 Encoding considerations:
-  8bit
+  binary
 
-  DEED documents are UTF-8 text.  Unlike application/vnd.a2ml, DEED has
-  no opaque binary payload construct, so the encoding is 8bit rather
-  than binary.
+  DEED documents are UTF-8 text; a file that is not valid UTF-8 does not
+  conform.  The label is "binary" because a line may end
+  in a bare LF.  In 8bit data CR and LF occur only as CRLF (RFC 2045
+  Section 2.8; RFC 6838 Section 4.8).  "binary" describes transport
+  only: a deed holds no opaque payload, and a NUL octet is invalid.
 
   No line is longer than 998 octets, not counting the CR and LF that
   end it (owner ruling I4, 2026-11-12; DEED-GRAMMAR-SPEC.adoc,
-  lexical rules).  A document with a longer line does not conform, so
-  the 8bit label is exact.
+  lexical rules).  A document with a longer line does not conform.
 
   Line endings are LF (U+000A) by convention; parsers MUST accept
   CR+LF (U+000D U+000A) as well and normalise to LF internally.  A bare
@@ -80,12 +81,26 @@ Encoding considerations:
 
 Security considerations:
   DEED is a declarative s-expression format for repository and estate
-  identity, provenance and praxis declarations.  It is not executable
-  and contains no active content: the grammar admits no code block, no
-  include directive, no evaluation form and no opaque payload.  It
-  uses no compression and no container format.  It links to other
-  resources only by URL or name inside string values, and a processor
-  does not fetch them as part of parsing.
+  identity, provenance and praxis declarations.  The format itself is
+  not executable: the grammar admits no code block, no include
+  directive, no evaluation form and no opaque payload, and parsing a
+  deed runs nothing.  It uses no compression and no container format.
+  It links to other resources only by URL or name inside string
+  values, and a processor does not fetch them as part of parsing.
+
+  SOME DEEDS CARRY COMMANDS.  A string in a deed can hold the text of
+  a shell command that a tool is meant to run.  One use is known: a
+  deed of repository checks, in which a clause (check ... :discharge
+  run :body "...") names a command, and a separate runner passes the
+  :body string to a shell.  The format gives no sandbox, no list of
+  safe commands and no signature.  Therefore:
+
+    - A parser or validator MUST NOT run any part of a deed.
+    - A processor MUST NOT run a command from a deed unless it trusts
+      the source of that deed as it would trust a script from the same
+      source, and running commands was asked for.
+    - A processor that does run one SHOULD do so with the least
+      privilege that the check needs, without credentials in reach.
 
   DEED documents are nevertheless consumed by automated agents to make
   decisions about repositories, so the following apply:
@@ -101,10 +116,14 @@ Security considerations:
       form and :canonical-name together, with the filename used only as
       a dispatch hint.
 
-  (c) DEED carries attestation blocks.  Implementations that verify
-      attestations MUST validate signature correctness against the
-      stated public key, timestamp freshness, and public-key trust.
-      Documents without attestation SHOULD be treated as unverified.
+  (c) DEED defines no signature, no public-key field and no other
+      integrity or authenticity service.  A deed on its own is
+      unauthenticated.  Where its origin or integrity matters, the
+      protection MUST come from outside the document: for example a
+      signed commit or release in the repository that holds it, or a
+      detached signature, together with a secure transport such as TLS.
+      A deed needs no confidentiality service, because it is meant to
+      be public (see "Privacy considerations").
 
   (d) Deviations.  A deed may declare a deviation: a named exception
       to a policy that would otherwise apply to the repository.  The
@@ -118,7 +137,7 @@ Security considerations:
       other in a deed (see (a)): it lets a document ask for a different
       policy, so it is security-relevant to every processor.  Draft A2
       is a DRAFT, not yet ratified, and the construct is not in
-      DEED-GRAMMAR-SPEC.adoc v0.2.5 or deed.abnf v1.3.0.  This
+      DEED-GRAMMAR-SPEC.adoc v0.3.1 or deed.abnf v2.0.0.  This
       registration is filed only after A2 is ratified (owner ruling
       I3, 2026-11-12).
 
@@ -159,11 +178,11 @@ Published specification:
   The specification is a DRAFT and is NOT ratified.  Nothing in it is
   deployed.
 
-  Primary specification (v0.2.5, DRAFT, not ratified):
-  https://github.com/metadatastician/standards/blob/e880a2d0c2832f4965dac528f454438083577c5c/1-formats/deed/spec/DEED-GRAMMAR-SPEC.adoc
+  Primary specification (v0.3.1, DRAFT, not ratified):
+  https://github.com/metadatastician/standards/blob/833d6e2339742f507776950d9d27243935727cbc/1-formats/deed/spec/DEED-GRAMMAR-SPEC.adoc
 
-  Formal grammar (ABNF v1.3.0, normative for parsing):
-  https://github.com/metadatastician/standards/blob/e880a2d0c2832f4965dac528f454438083577c5c/1-formats/deed/spec/abnf/deed.abnf
+  Formal grammar (ABNF v2.0.0, normative for parsing):
+  https://github.com/metadatastician/standards/blob/833d6e2339742f507776950d9d27243935727cbc/1-formats/deed/spec/abnf/deed.abnf
 
 Applications which use this media type:
   - DEED validators and CI gates (the validate-action composite action)
@@ -174,7 +193,7 @@ Applications which use this media type:
     with application/vnd.metadatastician.k9 (which enforces)
 
   Reference implementation:
-  https://github.com/metadatastician/standards/tree/e880a2d0c2832f4965dac528f454438083577c5c/1-formats/deed
+  https://github.com/metadatastician/standards/tree/833d6e2339742f507776950d9d27243935727cbc/1-formats/deed
 
 Fragment identifier considerations:
   None defined at this revision.  DEED documents are whole-document
@@ -204,10 +223,11 @@ Additional information:
 
     DEED has no fixed byte magic.  It is identified by file extension
     together with content detection: a conforming document begins with
-    one or more SPDX header lines, followed by "(" and one of the four
-    head tokens "estate-deed", "repo-deed", "estate-atlas-deed" or
-    "praxis-deed".  The absence of "=" as an assignment form is a
-    reliable negative signal.  DEED does not use the "K9!" magic of
+    one or more SPDX header lines, then optional spaces, line ends and
+    comments, then "(" and one of the six head tokens "estate-deed",
+    "repo-deed", "estate-atlas-deed", "praxis-deed",
+    "contractile-deed" or "descriptile-deed".  The absence of "=" as an
+    assignment form is a reliable negative signal.  DEED does not use the "K9!" magic of
     application/vnd.metadatastician.k9 and
     application/vnd.metadatastician.k9.coordination.
 
@@ -220,6 +240,14 @@ Additional information:
       <stem>_praxis.deed       -> praxis-deed
       <stem>_chora.deed        -> repo-deed
       0-AI-MANIFEST.deed       -> repo-deed
+      <Verb>file.deed          -> contractile-deed
+      <NAME>.deed              -> descriptile-deed
+
+    <stem> is one or more ASCII letters, digits, "-", "." or "_".
+    <Verb> is Intent, Must, Trust, Adjust, Dust or Bust.  <NAME> is
+    META, STATE, ECOSYSTEM, AGENTIC, NEUROSYM, PLAYBOOK, CLADE,
+    INTENT, MUST, TRUST, ADJUST, DUST or BUST.  Names are
+    case-sensitive, and no other name is a conforming one.
 
   Macintosh file type code(s):
     N/A
@@ -267,15 +295,15 @@ References:
 [2] RFC 3629 - UTF-8, a transformation format of ISO 10646
     https://www.rfc-editor.org/rfc/rfc3629.html
 
-[3] DEED Grammar Specification (v0.2.5, DRAFT, not ratified)
-    https://github.com/metadatastician/standards/blob/e880a2d0c2832f4965dac528f454438083577c5c/1-formats/deed/spec/DEED-GRAMMAR-SPEC.adoc
+[3] DEED Grammar Specification (v0.3.1, DRAFT, not ratified)
+    https://github.com/metadatastician/standards/blob/833d6e2339742f507776950d9d27243935727cbc/1-formats/deed/spec/DEED-GRAMMAR-SPEC.adoc
 
-[4] DEED ABNF grammar (v1.3.0)
-    https://github.com/metadatastician/standards/blob/e880a2d0c2832f4965dac528f454438083577c5c/1-formats/deed/spec/abnf/deed.abnf
+[4] DEED ABNF grammar (v2.0.0)
+    https://github.com/metadatastician/standards/blob/833d6e2339742f507776950d9d27243935727cbc/1-formats/deed/spec/abnf/deed.abnf
 
 [5] application/vnd.metadatastician.k9 registration (companion
     enforcement format)
-    https://github.com/metadatastician/standards/blob/e880a2d0c2832f4965dac528f454438083577c5c/1-formats/k9/docs/iana/application-vnd.metadatastician.k9-registration.txt
+    https://github.com/metadatastician/standards/blob/833d6e2339742f507776950d9d27243935727cbc/1-formats/k9/docs/iana/application-vnd.metadatastician.k9-registration.txt
 
 ---
 
@@ -336,8 +364,39 @@ Change Log:
             which adds the 998-octet line limit, so the version labels
             are updated.  Not yet
             filed.
+2026-12-24: Revision 6 -- facts brought up to the current grammar; no
+            ruling is changed.  Every link is re-pinned to commit
+            833d6e2, where the specification is v0.3.1 and the ABNF
+            v2.0.0 (Revision 5 cited v0.2.5 and v1.3.0).  Content
+            detection names six head tokens, not four:
+            contractile-deed and descriptile-deed were added in ABNF
+            v1.4.0.  The file name table gains their nineteen exact
+            names.  Draft A2 deviations re-checked: still in neither
+            file.  Items 2 to 5 are added under "Open before
+            submission": parts of the text above that the current
+            format or its tools contradict, left for the owner because
+            each needs a choice of words or of design.  Not yet
+            filed.
+2026-12-24: Revision 7 -- applies the owner rulings of 2026-12-24.
+            Encoding is "binary", not 8bit: a bare LF may end a line.
+            Security considerations now say that some deeds carry
+            commands, and what a processor must do about it.  Item (c)
+            no longer says that DEED carries attestation blocks, since
+            none is defined; it says where integrity must come from.
+            Items 2 to 4 of "Open before submission" are answered.
+            Item 5 stays open.  Not yet filed.
 
 ---
+
+SETTLED BY OWNER RULING, 2026-12-24:
+
+  * Encoding label: "binary".  A bare LF may end a line, so 8bit was
+    wrong.  Ruling I4 (998 octets) stands as a rule of the format; it
+    no longer has the label as its reason.
+  * Commands: the registration says plainly that some deeds carry
+    commands, and that they are not to be run from an untrusted source.
+  * Attestation blocks: the claim is removed, because no grammar file
+    or specification defines one.
 
 SETTLED BY OWNER RULING, 2026-11-12:
 
@@ -390,7 +449,9 @@ SETTLED BY OWNER RULING, 2026-09-14:
     The other two expansions are to be corrected wherever they appear.
 
 OPEN BEFORE SUBMISSION (owner action, not blocking this file).
-Item 1 is answered by ruling I3 above; its text is kept as the record:
+Item 1 is answered by ruling I3, and items 2 to 4 by the rulings of
+2026-12-24.  Their text is kept as the record; "the text above" in them
+is Revision 6.  Only item 5 is open:
 
   1. An override mechanism (@trust_override / @adjust_override, narrow +
      named + justified + expiring + countable, loosening only) has been
@@ -404,3 +465,31 @@ Item 1 is answered by ruling I3 above; its text is kept as the record:
      overrides land in the normative grammar, this registration needs a
      change request, because an override construct is security-relevant
      to any processor consuming a deed.
+
+  2. ENCODING LABEL.  The text above says the 8bit label is exact.  It
+     is not, while a bare LF may end a line.  In 8bit data, RFC
+     2045 Section 2.8 says, "CR and LF octets only occur as part of
+     CRLF line separation sequences".  RFC 6838 Section 4.8 defines 8bit as
+     "CRLF-delimited 8bit text", and the IANA form (read 2026-12-24)
+     asks: "Can CR and/or LF octets appear outside of CRLF sequence?
+     If yes, then encoding is 'binary.'"  Deeds are written with bare
+     LF by convention.  The 998-octet limit does not repair this.
+     Either the label becomes "binary", or the canonical form for
+     transport is stated to use CRLF.  Ruling I4 rests on the label.
+
+  3. ACTIVE CONTENT.  The text above says DEED contains no active
+     content.  The grammar has no code form, but
+     scripts/run-mustfile.sh runs the :body string of each
+     (check ... :discharge run ...) clause of a Mustfile deed with
+     bash.  RFC 6838 Section 4.6 asks the registration to say whether
+     a type carries content that acts on the recipient, and what an
+     application must do about it.
+
+  4. ATTESTATION.  Security considerations (c) says DEED carries
+     attestation blocks, with a signature and a public key.  Neither
+     deed.abnf v2.0.0, nor any of its 17 clause modules, nor the
+     specification defines one.
+
+  5. SCHEMA-VERSION.  The optional parameter above requires
+     major.minor.patch.  The :schema-version field it copies may be
+     any string; the validator accepts "" and "nonsense".

@@ -1,0 +1,132 @@
+; SPDX-FileCopyrightText: © 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
+; SPDX-License-Identifier: MPL-2.0
+; SPDX-License-Identifier: CC-BY-SA-4.0
+;
+; DEED clause profile: (lattice …), v1.0.0 — DRAFT
+; Prose and rationale: 01-node-edge-semantics.md and
+; 02-lattice-clause-admission.md (deed-fundamentals packet,
+; 24/12/2026). Ruling: PENDING owner ruling on name collision
+; (estate type lattice vs repo provenance graph); see admission
+; proposal options A/B/C. Until ruled, this module is a proposal,
+; not canon.
+;
+; A CLAUSE PROFILE, not a new grammar. Every lattice-clause below
+; is also a `clause` of deed.abnf v2.0.0, so a deed carrying one
+; still passes deed_lint unchanged. This profile narrows that
+; clause. Rules it borrows (string, symbol, token-sep) are
+; deed.abnf's, unchanged. Requires RFC 7405 (%s"..." case-sensitive
+; string literals).
+;
+; What the lattice is: a dated census of what a repo is connected
+; to — typed nodes, provenance-bearing edges, recorded absences.
+; What it is NOT: identity (the chora's :repo-uuid), a promise
+; (contractiles), or the estate vocabulary lattice of
+; estate_chora.deed. Placement plus :schema disambiguate.
+;
+; Where it appears: at most one (lattice …) clause, at the top
+; level of a repo-deed (<repo>_chora.deed). SEMANTIC: a validator
+; MUST reject a (lattice …) clause nested inside any other clause,
+; or in any other head, and MUST reject a second lattice clause.
+;
+; DRAFT scope: CI gates only this profile's own fixtures until the
+; owner ratifies; lattice rules do not run over a caller's
+; committed deeds before ratification.
+
+lattice-clause  = "(" %s"lattice" 1*(token-sep lattice-member)
+                  [token-sep] ")"
+                ; SEMANTIC: :schema, :canonical-name, :repo,
+                ; :repo-head and :generated each appear EXACTLY
+                ; once; node and edge clauses repeat; no member
+                ; outside this list.
+lattice-member  = schema-field / name-field / repo-field
+                / head-field / generated-field
+                / node-clause / edge-clause
+
+schema-field    = %s":schema" token-sep DQUOTE
+                  %s"hyperpolymath.lattice/1" DQUOTE
+                ; The profile major. A reader refuses a major it
+                ; does not know. /1 is the only major defined.
+name-field      = %s":canonical-name" token-sep string
+repo-field      = %s":repo" token-sep string
+                ; INFORMATIVE ONLY. It never identifies the repo;
+                ; the chora's :repo-uuid does that.
+head-field      = %s":repo-head" token-sep string
+                ; The tree the census was taken at. Short or full
+                ; commit id as written by the maintainer; the
+                ; validator checks presence, not resolution.
+generated-field = %s":generated" token-sep string
+                ; SEMANTIC: a real calendar date YYYY-MM-DD.
+
+node-clause     = "(" %s"node" 1*(token-sep node-field)
+                  [token-sep] ")"
+                ; SEMANTIC: :id, :kind and :label each EXACTLY
+                ; once. Field sets by kind:
+                ;   repository     :head optional, no :digest
+                ;   registry       no :digest
+                ;   image          :digest REQUIRED (exact shape
+                ;                  sha256: + 64 lower-case hex),
+                ;                  plus :role :pin :stance :arch
+                ;                  :uid :reference :tag-observed
+                ;                  :status :recipe :controls
+                ;   absent-project :status REQUIRED, no :digest
+                ; Unknown fields are refused in /1. Node ids are
+                ; unique within the clause and kind-prefixed
+                ; (repo: / registry: / image: / absent:).
+node-field      = id-field / kind-field / label-field
+                / node-head-field / role-field / pin-field
+                / stance-field / arch-field / uid-field
+                / reference-field / digest-field
+                / tag-field / status-field / recipe-field
+                / controls-field
+
+id-field        = %s":id" token-sep string
+kind-field      = %s":kind" token-sep DQUOTE node-kind DQUOTE
+node-kind       = %s"repository" / %s"registry"
+                / %s"image" / %s"absent-project"
+                ; Closed in /1. A new kind is a profile version
+                ; with semantics prose first.
+label-field     = %s":label" token-sep string
+node-head-field = %s":head" token-sep string
+role-field      = %s":role" token-sep string
+pin-field       = %s":pin" token-sep string
+stance-field    = %s":stance" token-sep string
+arch-field      = %s":arch" token-sep string
+uid-field       = %s":uid" token-sep string
+reference-field = %s":reference" token-sep string
+                ; Digest-pinned reference. A tag-only reference
+                ; does not satisfy the image identity rule.
+digest-field    = %s":digest" token-sep DQUOTE
+                  %s"sha256:" 64hex-lc DQUOTE
+64hex-lc        = 64( DIGIT / %s"a" / %s"b" / %s"c"
+                  / %s"d" / %s"e" / %s"f" )
+tag-field       = %s":tag-observed" token-sep string
+                ; Observation, never identity. Tags move.
+status-field    = %s":status" token-sep string
+recipe-field    = %s":recipe" token-sep string
+controls-field  = %s":controls" token-sep string
+
+edge-clause     = "(" %s"edge" 1*(token-sep edge-field)
+                  [token-sep] ")"
+                ; SEMANTIC: :from, :to, :rel and :provenance each
+                ; EXACTLY once, no other fields. Both endpoints
+                ; MUST be declared node ids. :provenance MUST be
+                ; non-empty and name a checkable thing.
+                ; Direction by rel:
+                ;   defines-recipe        repository -> image
+                ;   published-in          image -> registry
+                ;   not-yet-published-in  image -> registry
+                ;   does-not-contain      repository ->
+                ;                         absent-project
+                ; Per image x registry, exactly one of the two
+                ; publication rels may hold.
+edge-field      = from-field / to-field / rel-field
+                / provenance-field
+from-field      = %s":from" token-sep string
+to-field        = %s":to" token-sep string
+rel-field       = %s":rel" token-sep DQUOTE rel-name DQUOTE
+rel-name        = %s"defines-recipe" / %s"published-in"
+                / %s"not-yet-published-in"
+                / %s"does-not-contain"
+                ; Closed in /1. A new rel is a profile version
+                ; with assert/falsify semantics written first.
+provenance-field = %s":provenance" token-sep string

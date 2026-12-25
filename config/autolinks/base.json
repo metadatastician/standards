@@ -29,5 +29,13 @@
       "is_alphanumeric": false
     }
   ],
-  "adr_note": "ADR files are named ADR-<num>-<slug>.adoc (standards: ADR-003-workflow-pin-staleness-window.adoc), so the live template .../docs/decisions/ADR-<num>.adoc returns 404 on every repo (verified 2026-09-02: ADR-003.adoc = HTTP 404). The search URL resolves to the slugged file; code search needs a signed-in viewer, which every issue/PR reader is."
+  "adr_note": "ADR files are named ADR-<num>-<slug>.adoc (standards: ADR-003-workflow-pin-staleness-window.adoc), so the live template .../docs/decisions/ADR-<num>.adoc returns 404 on every repo (verified 2026-09-02: ADR-003.adoc = HTTP 404). The search URL resolves to the slugged file; code search needs a signed-in viewer, which every issue/PR reader is.",
+  "pending": [
+    {
+      "key_prefix": "CLADE-",
+      "url_template": "https://CLADE-WORKER-DOMAIN/c/<num>",
+      "is_alphanumeric": true,
+      "reason": "The chora-registry resolver has no public domain yet. No applier may create this autolink while it is listed here."
+    }
+  ]
 }

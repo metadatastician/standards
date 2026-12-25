@@ -191,6 +191,7 @@ Once certificate is active:
 # 3. Click Save
 ----
 
+// hypatia: allow content_patterns/http_in_docs -- plain HTTP on purpose: the sentence describes the redirect to HTTPS
 *Result*: `http://axel-protocol.org` redirects to `https://axel-protocol.org`
 
 == Step 5: Add www Redirect (Optional)

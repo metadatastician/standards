@@ -2,25 +2,28 @@
 # SPDX-License-Identifier: MPL-2.0
 # SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
 #
-# Differential property test for the merge-queue `if:` evaluator in
-# scripts/check-required-contexts.sh (if_expr_skips_merge_group): the real function
-# is run over seeded random expressions and compared with an independent reference.
+# Differential property test for the merge-queue `if:` classifier in
+# scripts/check-required-contexts.sh (mg_if_classify, the SAFE grammar of
+# docs/MERGE-QUEUE-IF-GRAMMAR.adoc): the real function is run over seeded random
+# SAFE expressions and near misses and compared with an independent reference.
 #
-# Why this exists: three review rounds on standards#1833 each found a case the
-# previous fix missed (an exclusion read as an alternative, an alternative read as
-# an exclusion, an unknown negated to a definite skip). Example fixtures cannot end
-# that pattern; a generator compared with an oracle can.
+# Why this exists: nine review rounds on standards#1833 each found a case the
+# previous fix missed. The grammar is now closed, so the test can be exact: inside
+# SAFE the classifier must agree with the reference on every expression, and every
+# near miss must come out UNSAFE (the guard's MQ-UNVERIFIED), never RUN or SKIP.
+# Writing it already found one real bug (`!a == b` read as `!(a == b)`).
 #
 # Pieces (plain awk and bash, no other runtime):
-#   mg-if-eval-gen.awk    seeded generator (same expressions under every awk)
-#   mg-if-eval-ref.awk    the independent reference, from GitHub's grammar and
-#                         Kleene's three-valued tables; also prints sub-terms to shrink
+#   mg-if-eval-gen.awk    seeded generator: SAFE expressions, near misses, repairs
+#   mg-if-eval-ref.awk    the independent reference (text rewriting, not a parser);
+#                         also prints shrink candidates
 #   mg-if-eval-check.awk  the properties P1..P4 (read its header)
 #
 #   1. The real function must satisfy every property under each awk flavour that is
 #      installed (gawk, mawk), at a fixed seed.
-#   2. Each historical mutant in fixtures/mg-if-eval-mutants must be CAUGHT, so the
-#      property is shown to be able to fail.
+#   2. Each mutant must be CAUGHT, so the properties are shown able to fail: the
+#      historical evaluators in fixtures/mg-if-eval-mutants (Codex rounds on #1833)
+#      and mutations of the live classifier made on the fly (each checked to differ).
 #   3. A violation is shrunk greedily to a minimal expression before it is printed.
 #
 # Usage: mg-if-eval-property-test.sh                      the full test (what CI runs)
@@ -62,31 +65,38 @@ TOOL="${flavours[0]}"   # generator, reference and checker run here; the guard r
 
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 
-# extract_fn FILE OUT: the evaluator and its function, from the first of
-# MG_EVAL_VERDICT= / MG_EVAL_AWK= / the function line, to the function's closing brace.
+# extract_fn FILE OUT: the classifier (MG_IF_VERDICT=, MG_CLASS_AWK=, mg_if_classify)
+# from the script, or the single function of a legacy mutant fixture.
 extract_fn() {
   awk '
     { line[NR] = $0 }
     END {
-      for (i = 1; i <= NR; i++) if (line[i] == "if_expr_skips_merge_group() {") { fn = i; break }
+      for (i = 1; i <= NR; i++) {
+        if (line[i] == "mg_if_classify() {") { fn = i; kind = "new"; break }
+        if (line[i] == "if_expr_skips_merge_group() {") { fn = i; kind = "legacy"; break }
+      }
       if (!fn) exit 1
       for (i = fn + 1; i <= NR; i++) if (line[i] == "}") { end = i; break }
       first = fn
-      for (i = 1; i < fn; i++) if (line[i] == "MG_EVAL_VERDICT=\"\"" || index(line[i], "MG_EVAL_AWK=") == 1) { first = i; break }
+      if (kind == "new") for (i = 1; i < fn; i++) if (line[i] == "MG_IF_VERDICT=\"\"") { first = i; break }
       for (i = first; i <= end; i++) print line[i]
     }' "$1" >"$2"
 }
 
-# guard_batch FN_FILE FLAVOUR IN OUT: one "rc<TAB>verdict" per input line, from the
-# real function run under the chosen awk flavour.
+# guard_batch FN_FILE FLAVOUR IN OUT: one verdict (RUN | SKIP | UNSAFE) per input line,
+# from the real function under the chosen awk. A legacy fixture answers by return code
+# (0 = skip, 1 = runs) and never says UNSAFE.
 guard_batch() {
   mkdir -p "$tmp/shim-$2"; ln -sf "$(command -v "$2")" "$tmp/shim-$2/awk"
   PATH="$tmp/shim-$2:$PATH" bash -c '
     source "$1"
-    while IFS= read -r l; do
-      if_expr_skips_merge_group "$l"
-      printf "%s\t%s\n" "$?" "${MG_EVAL_VERDICT:-NA}"
-    done <"$2"' _ "$1" "$3" >"$4"
+    if declare -F mg_if_classify >/dev/null; then
+      while IFS= read -r l; do mg_if_classify "$l"; printf "%s\n" "$MG_IF_VERDICT"; done <"$2"
+    else
+      while IFS= read -r l; do
+        if if_expr_skips_merge_group "$l"; then echo SKIP; else echo RUN; fi
+      done <"$2"
+    fi' _ "$1" "$3" >"$4"
 }
 
 # analyze FN FLAVOUR TAGGED OUT: TAG X C RC VERDICT EXPRESSION for each TAG<TAB>EXPRESSION line.
@@ -94,14 +104,13 @@ analyze() {
   cut -f2- "$3" >"$tmp/exprs.txt"
   "$TOOL" -v MODE=eval -f "$T/mg-if-eval-ref.awk" "$tmp/exprs.txt" >"$tmp/ref.txt"
   guard_batch "$1" "$2" "$tmp/exprs.txt" "$tmp/guard.txt"
-  paste "$tmp/ref.txt" "$tmp/guard.txt" >"$tmp/rg.txt"
-  cut -f1 "$3" | paste - "$tmp/rg.txt" "$tmp/exprs.txt" >"$4"
+  cut -f1 "$3" | paste - "$tmp/ref.txt" "$tmp/guard.txt" "$tmp/exprs.txt" >"$4"
 }
 
 # shrink FN FLAVOUR TAG EXPRESSION: greedy minimisation over sub-terms.
 shrink() {
   local fn="$1" fl="$2" tag="$3" cur="$4" cand first
-  [ "$tag" = J ] && { printf '... && %s' "${cur##* && }"; return; }
+  [ "$5" = P1 ] || { printf '%s' "$cur"; return; }   # only a disagreement shrinks to something meaningful
   for _ in $(seq 1 40); do
     printf '%s\n' "$cur" | "$TOOL" -v MODE=subs -f "$T/mg-if-eval-ref.awk" | sort -u |
       awk -v n="${#cur}" 'length($0) < n { print length($0) "\t" $0 }' | sort -n | cut -f2- >"$tmp/cands.txt"
@@ -121,7 +130,7 @@ shrink() {
 VIOLATIONS=0
 run_property() {
   local script="$1" fl="$2" count="$3" seed="$4" quiet="$5" t0="$SECONDS" stats cls shown line c msg e tag mn
-  extract_fn "$script" "$tmp/fn.sh" || { echo "no if_expr_skips_merge_group in $script"; return 1; }
+  extract_fn "$script" "$tmp/fn.sh" || { echo "no classifier in $script"; return 1; }
   "$TOOL" -v SEED="$seed" -v COUNT="$count" -v DEPTH="$DEPTH" -f "$T/mg-if-eval-gen.awk" >"$tmp/tagged.txt"
   analyze "$tmp/fn.sh" "$fl" "$tmp/tagged.txt" "$tmp/rows.txt"
   stats="$("$TOOL" -v REPORT=stats -f "$T/mg-if-eval-check.awk" "$tmp/rows.txt")"
@@ -143,7 +152,7 @@ run_property() {
         [ "$c" = "$cls" ] || continue
         [ "$shown" -lt 2 ] || break
         tag="$(sed -n "${line}p" "$tmp/tagged.txt" | cut -f1)"
-        mn="$(shrink "$tmp/fn.sh" "$fl" "$tag" "$e")"
+        mn="$(shrink "$tmp/fn.sh" "$fl" "$tag" "$e" "$cls")"
         printf '    %s %s\n      minimal:  %s\n      original: %s\n' "$cls" "$msg" "$mn" "$e"
         shown=$((shown + 1))
       done <"$tmp/viol.txt"
@@ -168,17 +177,37 @@ done
 
 echo "== mutants: each must be caught"
 caught=0; total=0
+try_mutant() { # NAME FILE
+  total=$((total + 1))
+  if run_property "$2" "${flavours[0]}" 800 "$SEED" "q"; then
+    echo "FAIL mutant SURVIVED the property: $1"; fail=$((fail + 1))
+  else
+    caught=$((caught + 1)); echo "  caught  $1: $VIOLATIONS of 800 expressions violate a property"
+  fi
+}
 for m in "$MUTANTS"/*.fixture; do
   [ -f "$m" ] || continue
-  total=$((total + 1)); name="$(basename "$m" .fixture)"
-  if run_property "$m" "${flavours[0]}" 1500 "$SEED" "q"; then
-    echo "FAIL mutant SURVIVED the property: $name"; fail=$((fail + 1))
-  else
-    caught=$((caught + 1)); echo "  caught  $name: $VIOLATIONS of 1500 expressions violate a property"
-  fi
+  try_mutant "$(basename "$m" .fixture)" "$m"
 done
+# Mutations of the live classifier. Each sed must change the file, or the mutant would
+# be the original and "survive" for the wrong reason.
+extract_fn "$SCRIPT" "$tmp/live.sh" || { echo "FAIL no classifier in $SCRIPT"; exit 1; }
+mutate() { # NAME SED-EXPRESSION
+  sed -e "$2" "$tmp/live.sh" >"$tmp/mut-$1.sh"
+  if cmp -s "$tmp/live.sh" "$tmp/mut-$1.sh"; then echo "FAIL mutation $1 changed nothing (its pattern no longer matches the classifier)"; fail=$((fail + 1)); total=$((total + 1)); return; fi
+  try_mutant "live-$1" "$tmp/mut-$1.sh"
+}
+mutate always-false       's/return (w == "W:always") ? 1 : 0/return (w == "W:always") ? 0 : 1/'
+mutate not-no-negation    's/v = p_fac(); return v ? 0 : 1/v = p_fac(); return v/'
+mutate neq-as-eq          's/return (op == "==") ? v : (v ? 0 : 1)/return v/'
+mutate any-literal-true   's/(substr(tk\[pos + 2\], 3) == "merge_group") ? 1 : 0/1/'
+mutate false-alt-rescues  's/if (strict(P\[k\]) \&\& RES)/if (strict(P[k]))/'
+mutate quote-blind-split  "s/if (c == \"'\") { q = 1; piece = piece c; continue }//"
+mutate not-binds-compare  's/if (tk\[pos\] == "W:github.event_name") { bad = 1; return 0 } //'
+mutate cancelled-true     's/return (w == "W:always") ? 1 : 0/return 1/'
+mutate unknown-is-run     's/^  print "UNSAFE"$/  print "RUN"/'
 echo "mutants caught: $caught of $total"
-[ "$total" -ge 3 ] || { echo "FAIL fewer than 3 mutant fixtures ($total)"; fail=$((fail + 1)); }
+[ "$total" -ge 12 ] || { echo "FAIL fewer than 12 mutants ($total)"; fail=$((fail + 1)); }
 
 if [ "$fail" -eq 0 ]; then echo "mg-if-eval-property-test: ok"; exit 0; fi
 echo "mg-if-eval-property-test: $fail failure(s)"; exit 1

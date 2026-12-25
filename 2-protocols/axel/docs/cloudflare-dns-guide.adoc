@@ -186,6 +186,7 @@ curl -I https://axel-protocol.org
 [source,bash]
 ----
 # Test HTTP redirect
+# hypatia: allow content_patterns/http_in_docs -- plain HTTP on purpose: this command tests the redirect to HTTPS
 curl -I http://axel-protocol.org
 
 # Expected: 301 redirect to https://

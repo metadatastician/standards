@@ -74,6 +74,9 @@
     (must "tests must not be deleted or weakened")
     (must "generated code in generated/ directory only")
     (must "no introduction of OWASP top 10 vulnerabilities")
+    ; Probe: scripts/check-outbound-requests.sh. It covers only the request
+    ; shapes listed in 3-practice/HTTP-METHOD-POLICY.adoc; the rest of the
+    ; Top 10 is checked by review, not by a gate (#1089).
 
     ; ABI/FFI (if applicable)
     (must "no modification of ABI contracts without proof update")

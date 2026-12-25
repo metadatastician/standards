@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= ci-gate golden profile
+
+`rsr-template-repo.json` is the byte-exact suite profile
+`profiles/ci-gate/hyperpolymath/rsr-template-repo.json` at commit
+`a0760cea695a815a96b3944f3d03ee015da856d0` of
+`hyperpolymath/proven-cicd-and-workflows`, the suite pin of
+`rsr-template-repo`. JSON has no comments, so its source is recorded here.
+
+`deed_lint.test.js` requires `deed_lint.js --ci-gate-profile
+valid/template-14_chora.deed hyperpolymath/rsr-template-repo` to reproduce it
+byte for byte, and `--ci-gate-drift` to find no drift between the two. Do not
+edit it by hand: update it from a newer suite commit and say which in this file.
