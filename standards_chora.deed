@@ -171,7 +171,7 @@
       :job "live-policy"
       :secrets ("HYPATIA_SCAN_PAT")
       :endpoints ()
-      :enforcement none
+      :enforcement harden-runner-audit
       :reason "Reads the live Actions allowlist through the GitHub API with gh; reaches only GitHub.")
     (job
       :workflow ".github/workflows/instant-sync.yml"
