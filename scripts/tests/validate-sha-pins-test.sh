@@ -129,5 +129,33 @@ ck "uses: text inside a run: body is not a ref" 0 ".github/workflows/decoy.yml"
 ck "unparseable workflow FAILS closed" 1 ".github/workflows/broken.yml"
 ck "quote-swallowed workflow with no jobs FAILS closed" 1 ".github/workflows/swallowed.yml"
 
+# #913: a `uses:` that climbs out of its directory is invalid syntax. GitHub kills
+# the workflow at startup, with no job and no log. The old exemption for local
+# paths let through any ref starting with `.` or `/`, so these passed.
+printf 'name: up\non: push\njobs:\n  a:\n    steps:\n      - uses: ../../.github/actions/x\n' \
+  > "$T/.github/workflows/parent.yml"
+printf 'name: upq\non: push\njobs:\n  a:\n    steps:\n      - { uses: "../x" }\n' \
+  > "$T/.github/workflows/parent-quoted.yml"
+printf 'name: abs\non: push\njobs:\n  a:\n    steps:\n      - uses: /actions/x\n' \
+  > "$T/.github/workflows/absolute.yml"
+printf 'name: dollar\non: push\njobs:\n  a:\n    steps:\n      - uses: $/.github/actions/x\n' \
+  > "$T/.github/workflows/dollar.yml"
+ck "parent-relative ../ ref FAILS" 1 ".github/workflows/parent.yml"
+printf 'name: upsha\non: push\njobs:\n  a:\n    uses: ../x/.github/workflows/y.yml@%s\n' "$S40" \
+  > "$T/.github/workflows/parent-pinned.yml"
+ck "a SHA does not excuse a ../ ref" 1 ".github/workflows/parent-pinned.yml"
+ck "quoted flow-style ../ ref FAILS" 1 ".github/workflows/parent-quoted.yml"
+ck "absolute /path ref FAILS" 1 ".github/workflows/absolute.yml"
+ck "\$/ ref FAILS" 1 ".github/workflows/dollar.yml"
+# The vendored mirror is excused from pinning, not from syntax: the 76 refs of
+# #913 were in seeds that other repositories copy.
+for shape in parent dollar; do
+  V="$T/vend-$shape/rhodium-standard-repositories/satellites/x/.github/workflows"
+  mkdir -p "$V"; cp "$T/.github/workflows/$shape.yml" "$V/a.yml"
+  ckf "vendored mirror: $shape ref FAILS" 1 "$T/vend-$shape"
+done
+# The hook runs only on a developer's machine, so CI holds the tree here.
+ckf "this repository's own tree is clean" 0 "$(cd "$(dirname "$0")/../.." && pwd)"
+
 printf '\n%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

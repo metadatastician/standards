@@ -681,7 +681,7 @@ the fault is in the downstream's coupling decision.
 Especially `echidna` consumers; any repo importing `katagoria::Discipline` once
 that exists; `gitbot-shared-context` consumers.
 
-**Concrete gap today:** Echidna's `src/rust/main.rs` had three exhaustive matches
+**Concrete gap today:** `echidna/src/rust/main.rs` had three exhaustive matches
 over `ProverKind` that were silently wrong before the TypeDiscipline transition
 (they never covered the 12 original HP ecosystem variants) and broke loudly the
 moment 28 more were added. Nobody noticed for weeks.
@@ -694,8 +694,8 @@ every variant — not just a hand-picked subset. Run in both directions where
 both are exposed.
 
 **Where:** The originating crate's `tests/ffi_roundtrip.rs`, generated from the
-enum's `ALL` const (see reference implementation in echidna
-`src/rust/disciplines/mod.rs`).
+enum's `ALL` const (see reference implementation in
+`echidna/src/rust/disciplines/mod.rs`).
 
 **Why single-repo misses it:** When a table only tests the variants the author
 remembers, it silently tolerates missing entries. echidna's `kind_from_u8` was
@@ -801,7 +801,7 @@ A, export to format F, re-import to prover B, re-check T. Must hold across
 minimum.
 
 **Where:** `echidna/tests/proof_exchange_roundtrip.rs` with the heavy lifting
-delegated to the `src/rust/exchange/` module. Parallel suite in any future
+delegated to the `echidna/src/rust/exchange/` module. Parallel suite in any future
 proof-exchange host.
 
 **Why single-repo misses it:** The exchange module has unit tests for each
