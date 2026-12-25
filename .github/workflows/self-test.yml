@@ -101,6 +101,15 @@ jobs:
           echo "8e34fc298390875de416e6a4afcb8cabeceb25d9aa8506c1a2f9353cf702ea5f  $RUNNER_TEMP/lock-tools/yq" | sha256sum --check
           chmod u+x "$RUNNER_TEMP/lock-tools/yq"
           echo "$RUNNER_TEMP/lock-tools" >> "$GITHUB_PATH"
+      # scripts/tests/check-script-exec-mode-test.sh parses run: text with shfmt
+      # (mvdan/sh); it exits 2 without it. The hash is the one in the release's
+      # own sha256sums.txt.
+      - name: Install pinned shell parser
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --retry 3 https://github.com/mvdan/sh/releases/download/v3.12.0/shfmt_v3.12.0_linux_amd64 -o "$RUNNER_TEMP/lock-tools/shfmt"
+          echo "d9fbb2a9c33d13f47e7618cf362a914d029d02a6df124064fff04fd688a745ea  $RUNNER_TEMP/lock-tools/shfmt" | sha256sum --check
+          chmod u+x "$RUNNER_TEMP/lock-tools/shfmt"
       - name: Install test dependencies
         run: |
           sudo apt-get update -qq
@@ -247,6 +256,14 @@ jobs:
       # another leaves (the count-only exemption ratchet misses that swap).
       # On a pull request the base is the PR base; on main it is the previous
       # commit. fetch-depth: 0 above makes both resolvable.
+      # Every canonical grammar keeps the deed layout (owner ruling
+      # 2026-12-24): a live *.abnf has no version in its name and states its
+      # version on its title line, earlier versions sit in archive/ under
+      # their true versions, and no live file names a versioned grammar.
+      # scripts/tests/check-grammar-layout-test.sh proves the gate.
+      - name: Grammars keep the deed layout
+        run: bash scripts/check-grammar-layout.sh .
+
       - name: A2ML stays archived
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}

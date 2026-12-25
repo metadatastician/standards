@@ -150,7 +150,7 @@ def corpus_items(results; expected; ledger; growth; changed; require_files):
            else item("live corpus"; "not_applicable"; "No tracked K9 contracts or routing files.") end ]
        else [] end);
 
-# coordination.k9 files, validated against coordination-k9-grammar_v1.2.abnf by
+# coordination.k9 files, validated against coordination-k9.abnf by
 # 2-protocols/k9-coordination/tools/validate. Records: {file, verdict: pass|fail,
 # message}. Present only when the lane supplied coordination evidence or the K9
 # validator routed a file there; a routed file with no record is indeterminate,
@@ -178,13 +178,13 @@ def coord_items(coord; results; ledger; growth; changed):
           | if .verdict == "pass" then
               (if $listed then item(.file; "fail"; "Stale debt exemption: this file now conforms.") else item(.file; "pass"; "") end)
             else
-              item(.file; "fail"; (.message // "does not conform to coordination-k9-grammar_v1.2.abnf"); ($listed and (($changed[.file] // false) | not)))
+              item(.file; "fail"; (.message // "does not conform to coordination-k9.abnf"); ($listed and (($changed[.file] // false) | not)))
             end
         end ]
     + [ results[] | select((type == "object") and (.verdict // "") == "routed" and ((.file | type) == "string") and (($count[.file] // 0) == 0))
         | item(.file; "indeterminate"; "Routed to the coordination dialect but no coordination.k9 validator result was supplied.") ];
 
-def titles: { typecheck: "K9 contract typecheck", selftest: "K9 validator self-test", corpus: "K9 live corpus (L0–L2)", coord: "coordination.k9 (v1.2 ABNF)" };
+def titles: { typecheck: "K9 contract typecheck", selftest: "K9 validator self-test", corpus: "K9 live corpus (L0–L2)", coord: "coordination.k9 (coordination-k9.abnf)" };
 
 # Group item rows with their display title, counts and aggregate verdict.
 def category(id; items): { id: id, title: titles[id], items: items, counts: (items | counts), state: (items | state) };
@@ -312,7 +312,7 @@ def render(prev):
          + ([ $f[0:20][] | "- **\(.id | esc | .[0:240])** — \(.status | esc)\(if .advisory then " (advisory)" else "" end): \(.reason | esc | .[0:280])\n" ] | add // "")
          + (if ($f | length) > 20 then "- \(($f | length) - 20) more; see the structured report and logs in the artifact.\n" else "" end)
          + "\n</details>\n" ] | add // "")
-  + "\nScope: K9 components L0–L2 against contract v1.0.0 at the named standards commit. L3 signature verification is not certified. coordination.k9 files are graded in their own category against the v1.2 ABNF grammar and its schema rule. Green is limited to this scope. Orange is missing evidence; yellow is grandfathered debt or warnings; grey is an explicit scope exclusion. report.json, badge.json and the validator logs are in the k9-grid artifact on the linked run.\n"
+  + "\nScope: K9 components L0–L2 against contract v1.0.0 at the named standards commit. L3 signature verification is not certified. coordination.k9 files are graded in their own category against coordination-k9.abnf and its schema rules. Green is limited to this scope. Orange is missing evidence; yellow is grandfathered debt or warnings; grey is an explicit scope exclusion. report.json, badge.json and the validator logs are in the k9-grid artifact on the linked run.\n"
   + (if $base != null and $base.sha != null then "\nBase: \($base.sha[0:12] | esc) (the PR's merge base, or the commit a push replaced), graded by this revision's checker.\n" else "" end)
   + "\n<!-- k9-baseline:\({schema: $r.schema, profile: $r.profile, pr: $r.pr, sha: $r.sha,
         categories: [$r.categories[] | {id, counts}]} | tojson | @base64) -->\n";

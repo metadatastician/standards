@@ -1,0 +1,99 @@
+; SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
+; SPDX-License-Identifier: MPL-2.0
+;
+; K9 Envelope Grammar, v1.0.0
+; Normative for the K9 file envelope: the bytes a reader checks before it
+; reads a body (K9-CONTRACT-SPEC section 3, "File envelope", and section 4.3,
+; "K9-E005, the discriminator"). Where the prose and this grammar disagree
+; about the envelope, this grammar wins and the prose is an erratum (owner
+; ruling 2026-12-24, as D308 for deed.abnf).
+; Prose specification: ../K9-CONTRACT-SPEC.adoc
+;
+; SCOPE (owner ruling 2026-12-24, narrowing D173): this grammar covers only
+; what K9 itself owns: the magic line, the licence line and the dialect
+; dispatch. It does NOT grammar a body. A component or library body is a
+; Nickel term, normative by reference to Nickel (section 3.5); a
+; coordination body is governed by
+; ../../../2-protocols/k9-coordination/spec/abnf/coordination-k9.abnf.
+; D173 ("K9 needs a Nickel contract, not an ABNF") stands for bodies.
+;
+; Uses the RFC 5234 Appendix B core rules (ALPHA, DIGIT, DQUOTE, SP, HTAB,
+; LF) and RFC 7405 (%s"..." case-sensitive string literals). Every
+; repetition is written so that a greedy parser (apg-js) and RFC 5234
+; semantics accept the same strings.
+;
+; CONFORMANCE (a conjunction; ABNF has no intersection, so it is stated
+; here). A file has a conforming K9 envelope when ALL of these hold:
+;   1. it matches `k9-lines`             (K9-E002 no NUL, K9-E003 no CR);
+;   2. it matches `k9-licence-head`      (K9-E004 SPDX in lines 1 to 5);
+;   3. it matches `k9-file`              (K9-E001 magic, K9-E005 dialect);
+;   4. no line is longer than 998 octets, not counting the LF that ends it
+;      (K9-E006, owner ruling I4, 2026-11-12; validator-enforced, because
+;      ABNF has no compact way to bound a line);
+;   5. it is UTF-8 (K9-E002 prose). SIDE CONDITION, stated for
+;      completeness: the canonical validator does not check it yet.
+; The alternative of `k9-file` that matches is the file's dialect:
+; component-file, coordination-file or library-file. A file that matches
+; none is unclaimed, the K9-E005 defect. K9-E001 needs no rule of its own:
+; a line 1 that is a near miss of the magic (`K9`, `k9!`, `K9! `) is neither
+; ignorable nor a body start, so such a file matches no alternative.
+; The library rules K9-S012 and K9-S014 look past the envelope and are the
+; contract's, not this grammar's.
+;
+; CORRESPONDENCE: 1-formats/k9/tools/k9-envelope.test.js checks that this
+; grammar and `k9-validate.sh --layer L0` give the same verdict and the
+; same dialect on every fixture, every K9 file in this repository and a set
+; of mutants. That agreement is tested, not proved.
+
+; ---- 1. lines (K9-E002, K9-E003) ----------------------------------------
+k9-lines        = *line-char *(LF *line-char)
+
+; Any octet but NUL, LF and CR.
+line-char       = %x01-09 / %x0B-0C / %x0E-FF
+
+; ---- 2. licence head (K9-E004) ------------------------------------------
+; One of the first five lines starts "#", then optional space, then the
+; case-sensitive tag. Written right-recursively, one line at a time, so a
+; greedy parser tries the licence line before it skips a line.
+k9-licence-head = spdx-line tail / *line-char LF licence-head-4
+licence-head-4  = spdx-line tail / *line-char LF licence-head-3
+licence-head-3  = spdx-line tail / *line-char LF licence-head-2
+licence-head-2  = spdx-line tail / *line-char LF licence-head-1
+licence-head-1  = spdx-line tail
+spdx-line       = "#" *pspace %s"SPDX-License-Identifier:" *line-char
+
+; ---- 3. dialect dispatch (K9-E001, K9-E005) -----------------------------
+k9-file           = component-file / coordination-file / library-file
+
+; K9-E001: line 1 is exactly the three octets 0x4B 0x39 0x21.
+magic-line        = %x4B.39.21
+component-file    = magic-line LF *ignorable nickel-start tail-of-line
+coordination-file = magic-line LF *ignorable yaml-start tail-of-line
+library-file      = *ignorable nickel-start tail-of-line
+
+; Comment and blank lines before the first significant line.
+ignorable       = (comment-line / blank-line) LF
+comment-line    = *pspace "#" *line-char
+blank-line      = *pspace
+
+; A Nickel term starts with "{", "[", "(", a string, "let" and a space, or
+; an `identifier =` binding (a binding sequence is a Nickel defect, judged
+; at L1/L2, not here).
+nickel-start    = "{" / "[" / "(" / DQUOTE / %s"let" pspace / binding-start
+binding-start   = ident-start *(ident-char / DQUOTE) *pspace "="
+
+; The coordination dialect starts with a `key:` line, or with "---", which
+; is routed so that coordination-k9.abnf rejects it (ruling D318).
+yaml-start      = "---" / key-start
+key-start       = ident-start *ident-char ":"
+
+ident-start     = ALPHA / "_"
+ident-char      = ALPHA / DIGIT / "_" / "." / "-"
+
+; The space class the validator's readers use (POSIX [[:space:]] less the
+; line ends, which rule 1 excludes).
+pspace          = SP / HTAB / %x0B / %x0C
+
+; The rest of the current line, then the rest of the file.
+tail-of-line    = *line-char tail
+tail            = *(LF *line-char)

@@ -181,7 +181,7 @@ gaps = Star (Ref "gap")
 optSection : String -> Expr
 optSection name = Opt (seq [Ref name, gaps])
 
-||| coordination-k9-grammar_v1.1.abnf, rule `body`.
+||| spec/abnf/archive/coordination-k9.abnf_v1.1.1, rule `body`.
 public export
 bodyV11 : List Expr
 bodyV11 =
@@ -196,7 +196,7 @@ bodyV11 =
   , optSection "coordination-section"
   ]
 
-||| coordination-k9-grammar_v1.2.abnf, rule `body`.
+||| spec/abnf/archive/coordination-k9.abnf_v1.2.0, rule `body`.
 public export
 bodyV12 : List Expr
 bodyV12 =

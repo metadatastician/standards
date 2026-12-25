@@ -2,48 +2,25 @@
 ; SPDX-License: MPL-2.0
 ; SPDX-License-Identifier: MPL-2.0
 ;
-; K9 Coordination File Grammar, v1.2.0
-; Normative for parsing coordination.k9 files
-; Prose specification: ../COORDINATION-K9-SPEC.adoc
+; K9 Coordination File Grammar, v1.1.1
+;
+; ARCHIVED (deed layout, owner ruling 2026-12-24): this is v1.1.1 under its
+; true version. It is not normative. The sole normative coordination grammar
+; is ../coordination-k9.abnf (v1.3.0), which derives every string this one
+; derives. It is kept because the validator self-test checks that each
+; version extends the one before (tools/validate, GrammarExtension.idr).
+;
+; Was normative for parsing coordination.k9 files until v1.2.0
+; Prose specification: ../../COORDINATION-K9-SPEC.adoc
 ;
 ; K9 is YAML-like but NOT standard YAML. It is a domain-specific
 ; coordination language with strict schema validation.
 ;
 ; Requires RFC 7405 (%s"..." case-sensitive string literals).
 ;
-; LINE-LENGTH CONSTRAINT (normative; owner ruling I4, 2026-11-12):
-;   No line of a k9-file is longer than 998 octets, not counting the
-;   line-end (CR and LF) that closes it. A file with a longer line does
-;   not conform even if it matches k9-file below. ABNF has no compact
-;   way to bound a line, so the constraint is stated here and enforced
-;   by the validator (spec "Validation Rules", rule 14). It is the
-;   RFC 5322 Section 2.1.1 bound and makes the registered "8bit"
-;   encoding label exact. The rules below are unchanged by it.
-;
-; CHANGELOG (v1.1.1 -> v1.2.0), owner ruling 2026-10-13:
-;   - Two optional sections, additive: every string the v1.1.1 grammar
-;     derives, the v1.2.0 grammar derives. Since 2026-11-12 the
-;     998-octet line constraint above also applies, so a v1.1.1 file
-;     with a longer line is not a conforming v1.2.0 file.
-;     build_commands (after project): the commands an agent may run,
-;     each with its purpose. innervation (after architecture): the
-;     signals the repo emits (afferent), responds to (efferent) and the
-;     local guards it enforces (reflex).
-;   - indent4 (8 spaces) for the consumer lists inside innervation.
-;   - Comments are ASCII, as RFC 5234 requires, apart from the SPDX
-;     copyright line (the earlier files also carried
-;     non-ASCII arrows and comparison signs).
-;   - Editorial, 2026-11-09 (the language is unchanged):
-;     * deed-filename is right-recursive. As 1*(... / ".") %s".deed",
-;       a greedy repetition also consumed ".deed", so no deed_ref ever
-;       validated under apg-js. The new form denotes the same strings:
-;       one or more name characters, then ".deed" (proved in
-;       tools/validate/proofs/GrammarExtension.idr).
-;     * `date` lists iso8601-datetime first. RFC 5234 alternation is
-;       unordered, but ordered-choice parsers such as apg-js take the
-;       first alternative that matches, and the calendar-date prefix of
-;       a date-time matched first, so no date-time was ever accepted
-;       (spec rule 10).
+; EDITORIAL NOTE, 2026-11-09 (the language is unchanged): deed-filename is
+; written right-recursively, as in v1.2, so that a greedy ABNF parser can
+; end it. See the v1.2 changelog; the two forms denote the same strings.
 ;
 ; CHANGELOG (v1.1.0 -> v1.1.1), owner rulings D317 + D318:
 ;   - lang-list items are indented one level under "languages:" (indent2),
@@ -51,7 +28,7 @@
 ;   - Full-line "#" comments are permitted between sections (rule gap);
 ;     still not within a section; "---" separators remain invalid
 ;
-; CHANGELOG (v1.0.0 -> v1.1.0):
+; CHANGELOG (v1.0.0 → v1.1.0):
 ;   - Added %s prefix for case-sensitive literals (RFC 7405)
 ;   - Unified line endings to line-end (CRLF or LF) throughout
 ;   - Added blank-line support between sections
@@ -60,7 +37,7 @@
 ;   - Added escape sequences to strings (\" \\ \n \t)
 ;   - Added indent2 / indent3 aliases for nested indentation
 ;   - Expanded glob-pattern with ?, [], {}
-;   - Required >=1 entry in ecosystem / coordination sections
+;   - Required ≥1 entry in ecosystem / coordination sections
 ;   - Fixed optional sections: explicit order, no duplicates
 
 k9-file       = magic-line line-end header *gap body
@@ -83,11 +60,9 @@ comment-line  = "#" *text-char line-end
 ; Optional sections MUST appear in the order shown; each at most once.
 body          = metadata-section    *gap
                 project-section     *gap
-                [build-commands-section *gap]
                 invariants-section  *gap
                 [protected-section     *gap]
                 [architecture-section  *gap]
-                [innervation-section   *gap]
                 [do-not-create-section *gap]
                 [terminology-section   *gap]
                 [ecosystem-section     *gap]
@@ -129,12 +104,6 @@ severity       = %s"critical" / %s"high" / %s"moderate"
 
 ; --- Optional Sections ---------------------------------------------
 
-build-commands-section = %s"build_commands:" line-end
-                         1*build-command-entry
-
-build-command-entry = indent  "- " %s"command:" SP string line-end
-                      indent2      %s"purpose:" SP string line-end
-
 protected-section = %s"protected:" line-end
                     1*protected-entry
 
@@ -150,33 +119,6 @@ arch-entry     = indent  "- " %s"id:"                  SP symbol line-end
                  [indent2     %s"alternatives_rejected:" line-end alt-list]
 
 alt-list       = 1*(indent3 "- " string line-end)
-
-innervation-section = %s"innervation:" line-end
-                      1*innervation-entry          ; >=1 required
-
-innervation-entry = indent %s"afferent:" line-end afferent-list
-                  / indent %s"efferent:" line-end efferent-list
-                  / indent %s"reflex:"   line-end reflex-list
-
-; Afferent: a signal this repo emits, and who consumes it.
-afferent-list  = 1*(indent2 "- " %s"signal:"      SP string line-end
-                    indent3      %s"description:" SP string line-end
-                    indent3      %s"triggers_on:" SP string line-end
-                    indent3      %s"consumers:"   line-end consumer-list)
-
-consumer-list  = 1*(indent4 "- " symbol line-end)
-
-; Efferent: a signal this repo responds to, and whether it fixes itself.
-efferent-list  = 1*(indent2 "- " %s"signal:"   SP string  line-end
-                    indent3      %s"action:"   SP string  line-end
-                    indent3      %s"auto_fix:" SP boolean line-end)
-
-; Reflex: a local guard that needs no central processing.
-reflex-list    = 1*(indent2 "- " %s"trigger:" SP string line-end
-                    indent3      %s"guard:"   SP string line-end
-                    indent3      %s"action:"  SP string line-end)
-
-boolean        = %s"true" / %s"false"
 
 do-not-create-section = %s"do_not_create:" line-end
                         1*dnc-entry
@@ -196,7 +138,7 @@ term-entry     = indent  "- " %s"correct:"   SP symbol line-end
 incorrect-list = 1*(indent3 "- " symbol line-end)
 
 ecosystem-section = %s"ecosystem:" line-end
-                    1*ecosystem-entry               ; >=1 required
+                    1*ecosystem-entry               ; ≥1 required
 
 ecosystem-entry = indent %s"depends_on:"  line-end dep-list
                 / indent %s"consumed_by:" line-end dep-list
@@ -206,7 +148,7 @@ dep-list       = 1*(indent2 "- " %s"name:" SP symbol line-end
                     indent3      %s"role:" SP string line-end)
 
 coordination-section = %s"coordination:" line-end
-                       1*coordination-entry          ; >=1 required
+                       1*coordination-entry          ; ≥1 required
 
 coordination-entry = indent %s"active:"    line-end active-list
                    / indent %s"completed:" line-end completed-list
@@ -231,7 +173,6 @@ status         = %s"in-progress" / %s"blocked" / %s"paused"
 indent         = "  "                    ; Exactly 2 spaces (not tabs)
 indent2        = indent indent           ; Exactly 4 spaces
 indent3        = indent indent indent    ; Exactly 6 spaces
-indent4        = indent3 indent          ; Exactly 8 spaces
 
 value          = string / symbol / bare-version
 bare-version   = 1*DIGIT *("." 1*DIGIT)  ; e.g., 1.0.0, 2.3, 42
@@ -252,9 +193,8 @@ file-path      = 1*(ALPHA / DIGIT / "-" / "_" / "/" / ".")
 glob-pattern   = 1*(ALPHA / DIGIT / "-" / "_" / "/" / "."
                / "*" / "?" / "[" / "]" / "{" / "}")
 
-date           = iso8601-datetime                ; full RFC 3339 datetime, first:
-               / 4DIGIT "-" 2DIGIT "-" 2DIGIT   ; or ISO 8601 calendar date
-                                                 ; (see the 2026-11-09 changelog note)
+date           = 4DIGIT "-" 2DIGIT "-" 2DIGIT   ; ISO 8601 calendar date
+               / iso8601-datetime                ; or full RFC 3339 datetime
 
 iso8601-datetime = 4DIGIT "-" 2DIGIT "-" 2DIGIT "T"
                    2DIGIT ":" 2DIGIT ":" 2DIGIT
