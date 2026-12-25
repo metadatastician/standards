@@ -881,12 +881,14 @@ jobs:
       - name: Setup Elixir for Hypatia scanner
         if: needs.workflow-staleness.outputs.has_baseline == 'true'
         # OTP 28.x (28.1 to 28.5.0.8) segfaults the Hypatia scanner and oracle
-        # in sweep_off_heap on some trees; OTP 27.3.4.19 is clean on all of them
-        # (rsr-template-repo#333 and #339; hyperpolymath/hypatia#1061).
+        # in sweep_off_heap on some trees (hyperpolymath/hypatia#1061). OTP 27.3.4.19
+        # segfaults it too: the compiler's destructive-update pass miscompiles the
+        # scanner. 27.3.4.21 disables that pass (OTP-20589, CVE-2026-133560).
+        # Do not go back below 27.3.4.21 (rsr-template-repo#333 and #339).
         uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
           elixir-version: '1.19.4'
-          otp-version: '27.3.4.19'
+          otp-version: '27.3.4.21'
 
       - name: Resolve Hypatia scanner commit
         if: needs.workflow-staleness.outputs.has_baseline == 'true'
@@ -923,7 +925,7 @@ jobs:
           # ran against a stale ruleset. No restore-keys on purpose — a partial
           # restore would repopulate ~/hypatia and the guards below would skip
           # the rebuild, reintroducing the staleness.
-          key: hypatia-scanner-v4-${{ runner.os }}-otp27.3.4.19-${{ steps.hypatia-rev.outputs.sha }}
+          key: hypatia-scanner-v4-${{ runner.os }}-otp27.3.4.21-${{ steps.hypatia-rev.outputs.sha }}
 
       - name: Check out resolved Hypatia commit
         if: needs.workflow-staleness.outputs.has_baseline == 'true'
@@ -1023,9 +1025,18 @@ jobs:
           # by design, and under `bash -e` it would abort this step at this line,
           # before the baseline filter (the real gate) ever runs. Tolerate the
           # scan's own exit code…
-          HYPATIA_FORMAT=json "$HOME/hypatia/hypatia-cli.sh" scan . > hypatia-findings.raw.json || true
-          # …but never swallow a genuine scanner crash into a false pass: require a
-          # valid JSON array before trusting the output as "the findings".
+          scan_rc=0
+          HYPATIA_FORMAT=json "$HOME/hypatia/hypatia-cli.sh" scan . > hypatia-findings.raw.json || scan_rc=$?
+          # …but never swallow a genuine scanner crash into a false pass. 0 is a
+          # clean scan and 1 is "findings"; anything else is a crash, even when
+          # the output already on disk parses.
+          if [ "$scan_rc" -gt 1 ]; then
+            how="exit status $scan_rc"
+            if [ "$scan_rc" -gt 128 ]; then how="$how, SIG$(kill -l "$((scan_rc - 128))")"; fi
+            echo "::error::hypatia scan CRASHED ($how): no verdict was produced (scanner error, not a baseline result)"
+            exit 1
+          fi
+          # Require a valid JSON array before trusting the output as "the findings".
           if ! jq -e 'type == "array"' hypatia-findings.raw.json >/dev/null 2>&1; then
             echo "::error::hypatia scan did not produce a valid JSON findings array (scanner error, not a baseline result)"
             exit 1
