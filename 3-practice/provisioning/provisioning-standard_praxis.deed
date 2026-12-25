@@ -130,9 +130,9 @@
     :guix-ci-signing-fpr "A28B F40C 3E55 1372 662D  14F7 41AA E7DC CA3D 8351"
     :guix-ci-base "docker.io/library/debian:trixie-20261104-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2"
     :guix-ci-substitute-urls ("https://ci.guix.gnu.org" "https://bordeaux.guix.gnu.org")
-    :guix-ci-image-digest "sha256:ab0a82b2bce84a93b1e43e901d4b7d56a046a77df997d49bf13078c08de82b57"
-    :guix-ci-built "2026-12-16"
-    :guix-ci-expires "2027-03-16"
+    :guix-ci-image-digest "sha256:92ba6dfb5088e7a6a5dedd7b74eb4e5b9e70d8de083b0a72041530906a6bf3b6"
+    :guix-ci-built "2026-12-25"
+    :guix-ci-expires "2027-03-25"
     :guix-ci-max-age-days 90)
 
   ;; ------------------------------------------------------------- slot tiers
