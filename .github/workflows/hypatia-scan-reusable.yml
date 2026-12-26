@@ -85,7 +85,7 @@ on:
           the default is moved here.
         type: string
         required: false
-        default: adb2f41db34156cf81b2508f6596a10c7f076098
+        default: b7a2357512cf53069af64d1942b231efe85e5435
       panic-ref:
         description: panic-attack commit (40-hex SHA or HEAD for an explicit canary).
         type: string
