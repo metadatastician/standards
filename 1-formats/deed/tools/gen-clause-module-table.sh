@@ -74,7 +74,8 @@ awk 'prev == "| Module and version | Status | Receipt | What checks it" && $0 ==
 
 if [ "$check" = 1 ]; then
   diff -u "$spec" "$tmp/out" || { echo "gen-clause-module-table: the table is stale; run $0" >&2; exit 1; }
-  if sed -n '/^\[\[clause-modules\]\]/,/^== [^C]/p' "$spec" | grep -qx '| TODO'; then
+  section=$(sed -n '/^\[\[clause-modules\]\]/,/^== [^C]/p' "$spec")
+  if grep -qx '| TODO' <<<"$section"; then
     echo "gen-clause-module-table: fill in the TODO cells of the clause module table" >&2; exit 1
   fi
 else
