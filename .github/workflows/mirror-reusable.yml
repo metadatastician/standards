@@ -704,7 +704,7 @@ jobs:
             echo 'configured=false' >> "$GITHUB_OUTPUT"
           fi
       - name: Select runner stable Rust
-        if: steps.radicle.outputs.configured == 'true'
+        if: steps.radicle.outputs.configured == 'true' && vars.RADICLE_RID != ''
         run: |
           set -euo pipefail
           # Fail loudly rather than bootstrap: this reusable runs on GitHub-hosted
@@ -715,25 +715,68 @@ jobs:
           rustc --version
           cargo --version
       - name: Install Radicle
-        if: steps.radicle.outputs.configured == 'true'
+        if: steps.radicle.outputs.configured == 'true' && vars.RADICLE_RID != ''
         run: |
-          cargo install radicle-cli --locked
+          # `rad` needs the node to reach the network and git-remote-rad to push.
+          # Pinned, because the next step hands them a real key.
+          cargo install --locked radicle-cli@0.24.0 radicle-node@0.22.0 radicle-remote-helper@0.18.2
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Mirror to Radicle
-        if: steps.radicle.outputs.configured == 'true'
+        if: steps.radicle.outputs.configured == 'true' && vars.RADICLE_RID != ''
         env:
           RADICLE_KEY: ${{ secrets.RADICLE_KEY }}
+          RID: ${{ vars.RADICLE_RID }}
+          SEED: ${{ vars.RADICLE_SEED }}
+          NODE_ALIAS: ${{ github.repository_owner }}-mirror
         run: |
+          set -euo pipefail
           umask 077
-          mkdir -p ~/.radicle/keys
-          printf "%s\n" "$RADICLE_KEY" > ~/.radicle/keys/radicle
+          export RAD_HOME="$RUNNER_TEMP/radicle"
+          mkdir -p "$RAD_HOME/keys"
+          printf '%s\n' "$RADICLE_KEY" > "$RAD_HOME/keys/radicle"
           unset RADICLE_KEY
-          chmod 600 ~/.radicle/keys/radicle
-          rad sync --announce || echo "Radicle sync attempted"
+          # `rad auth` only creates new keys. A profile for an existing one needs its
+          # public half and a config file.
+          if ! ssh-keygen -y -P '' -f "$RAD_HOME/keys/radicle" > "$RAD_HOME/keys/radicle.pub"; then
+            echo "::error::RADICLE_KEY is not an OpenSSH private key without a passphrase"
+            exit 1
+          fi
+          rad config init --alias "$NODE_ALIAS"
+          if [ -n "$SEED" ]; then
+            jq --arg seed "$SEED" '.node.connect = [$seed]' "$RAD_HOME/config.json" > "$RAD_HOME/config.new"
+            mv "$RAD_HOME/config.new" "$RAD_HOME/config.json"
+          fi
+          rad node start
+          trap 'rad node stop || true' EXIT
+          # A new node first has to hear from its peers which of them hold the
+          # repository, so the first attempts may find none.
+          for attempt in 1 2 3 4 5 6; do
+            if rad seed "$RID" --scope followed --timeout 60s &&
+               rad inspect "$RID" --identity > /dev/null; then break; fi
+            if [ "$attempt" = 6 ]; then
+              echo "::error::Could not fetch $RID from the Radicle network"
+              exit 1
+            fi
+            sleep 10
+          done
+          git remote add radicle "rad://${RID#rad:}/$(rad node status --only nid)"
+          git push --force radicle HEAD:refs/heads/main
+          # A key that is not a delegate of the repository can push, but only to its own
+          # copy; the branch everyone sees does not move.
+          canonical=$(git --git-dir="$RAD_HOME/storage/${RID#rad:}" rev-parse refs/heads/main)
+          if [ "$canonical" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::main of $RID did not move: RADICLE_KEY is not one of its delegates"
+            exit 1
+          fi
+          rad sync --announce "$RID" --timeout 60s
       - name: Skipped (RADICLE_KEY not configured)
         if: steps.radicle.outputs.configured != 'true'
         run: |
           echo "::notice::RADICLE_MIRROR_ENABLED=true but secrets.RADICLE_KEY is empty. Skipping Radicle mirror. Configure the RADICLE_KEY org/repo secret to enable."
+      - name: Skipped (RADICLE_RID not configured)
+        if: steps.radicle.outputs.configured == 'true' && vars.RADICLE_RID == ''
+        run: |
+          echo "::notice::RADICLE_MIRROR_ENABLED=true and RADICLE_KEY is set, but vars.RADICLE_RID is empty. Skipping Radicle mirror. Run \`rad init\` once in this repository with that key, then set the RADICLE_RID repo variable to the rad:z... ID it prints."
 
   mirror-r2-bundle:
     # D303/D304: Cloudflare R2 git-bundle backup with mandatory client-side
