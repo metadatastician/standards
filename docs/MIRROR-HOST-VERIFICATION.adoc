@@ -32,6 +32,25 @@ organisation variable `<FORGE>_SSH_FINGERPRINT` to the approved `SHA256:...`
 value. The six SSH forges support this override. The expected value contains
 one Ed25519 fingerprint, with no surrounding whitespace or key material.
 
+== Radicle
+
+The Radicle job copies `main` to a repository that already exists on the network.
+Set it up once per repository:
+
+. Create a Radicle identity without a passphrase, and store its private key
+  (`~/.radicle/keys/radicle`) as the secret `RADICLE_KEY`.
+. Run `rad init` in the repository with that identity. This publishes it and makes
+  the key its delegate. A key that is not a delegate cannot move `main`, and the
+  job fails.
+. Set the repository variable `RADICLE_RID` to the `rad:z...` ID that it prints.
+  While this is empty, the job skips with a notice.
+. Set `RADICLE_MIRROR_ENABLED` to `true`.
+
+The job finds the repository through Radicle's own bootstrap nodes. To use one
+particular seed instead, set the variable `RADICLE_SEED` to `<node id>@<host>:<port>`.
+
+== Destinations
+
 Mirror organisation selection is `<FORGE>_ORG`, then `MIRROR_ORG`, then the
 GitHub repository owner. This preserves per-forge destinations while allowing
 a shared destination for transferred repositories.
