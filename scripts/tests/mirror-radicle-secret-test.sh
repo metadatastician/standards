@@ -67,7 +67,8 @@ set -euo pipefail
 [ "${RADICLE_KEY+x}" != x ] || { echo 'key leaked as git process environment' >&2; exit 1; }
 echo "git $*" >> "$CALLS"
 case "$*" in
-  'push --force rad://zTEST/z6Mknode HEAD:refs/heads/main') [ "$CASE" != rejected ] ;;
+  'remote add radicle rad://zTEST/z6Mknode') ;;
+  'push --force radicle HEAD:refs/heads/main') [ "$CASE" != rejected ] ;;
   'rev-parse HEAD') echo new ;;
   "--git-dir=$RAD_HOME/storage/zTEST rev-parse refs/heads/main")
     if [ "$CASE" = outsider ]; then echo old; else echo new; fi ;;

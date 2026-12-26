@@ -759,7 +759,8 @@ jobs:
             fi
             sleep 10
           done
-          git push --force "rad://${RID#rad:}/$(rad node status --only nid)" HEAD:refs/heads/main
+          git remote add radicle "rad://${RID#rad:}/$(rad node status --only nid)"
+          git push --force radicle HEAD:refs/heads/main
           # A key that is not a delegate of the repository can push, but only to its own
           # copy; the branch everyone sees does not move.
           canonical=$(git --git-dir="$RAD_HOME/storage/${RID#rad:}" rev-parse refs/heads/main)
