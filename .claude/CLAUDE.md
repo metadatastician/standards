@@ -550,3 +550,9 @@ The rule is `STANDING-RULES.adoc` SR-011, on `main`, and nowhere else. Read it
 before you commit. This section only points there: it adds nothing and is not
 stricter. If another file in this repository disagrees with SR-011, follow
 SR-011 and report the other file.
+
+## Cloud sessions: read before asking the owner
+
+`docs/CLOUD-SESSIONS.adoc` records what is already settled about signing, keys
+and accounts, what a cloud session cannot do, and how to restore this
+repository's ruleset. Do not ask the owner for anything it already answers.
