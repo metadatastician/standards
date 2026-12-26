@@ -1189,7 +1189,8 @@ regenerates the rows, the first two columns and the count.
 | `lattice.abnf` 1.0.0
 | DRAFT
 | None: owner ruling on the name is pending (its header)
-| Nothing: no flag, and no check reads `fixtures/lattice`
+| No flag: `fixtures/lattice` gets only the repo-wide grammar lint, so
+  the profile itself is unchecked
 
 | `meta.abnf` 1.0.0
 | DRAFT
