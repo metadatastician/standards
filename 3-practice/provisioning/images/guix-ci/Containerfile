@@ -35,8 +35,9 @@ RUN set -eu; \
     fpr=$(gpg --batch --with-colons --fingerprint | awk -F: '$1=="fpr"{print $10; exit}'); \
     [ "$fpr" = "$GUIX_SIGNING_FPR" ] || { echo "signer fingerprint $fpr is not the pinned $GUIX_SIGNING_FPR" >&2; exit 1; }; \
     f="guix-binary-${GUIX_VERSION}.${GUIX_ARCH}.tar.xz"; \
-    curl -fsSLO "https://ftp.gnu.org/gnu/guix/$f"; \
-    curl -fsSLO "https://ftp.gnu.org/gnu/guix/$f.sig"; \
+    for u in "$f" "$f.sig"; do \
+      curl -fsSLO --connect-timeout 30 --retry 5 --retry-all-errors "https://ftp.gnu.org/gnu/guix/$u"; \
+    done; \
     echo "${GUIX_SHA256}  $f" | sha256sum -c -; \
     status=$(gpg --batch --status-fd 1 --verify "$f.sig" "$f" 2>/dev/null || true); \
     case "$status" in *"VALIDSIG ${GUIX_SIGNING_FPR} "*) ;; *) echo "no valid signature by ${GUIX_SIGNING_FPR}" >&2; exit 1 ;; esac; \
@@ -80,4 +81,11 @@ RUN getent services https && getent protocols tcp \
  && guix archive --authorize < /usr/local/share/guix-ci/substitute-keys/ci.guix.gnu.org.pub \
  && guix archive --authorize < /usr/local/share/guix-ci/substitute-keys/bordeaux.guix.gnu.org.pub \
  && guix --version
+# Bake the pinned channels in (see guix-ci-prime). XDG_CACHE_HOME keeps the cache
+# findable when a job runner overrides HOME. The build context `channels` is
+# 3-practice/provisioning/templates/guix, the canon copy of the pins.
+ENV XDG_CACHE_HOME=/var/cache/guix-ci
+COPY --from=channels channels.scm /usr/local/share/guix-ci/channels.scm
+COPY --chmod=0755 guix-ci-prime /usr/local/bin/guix-ci-prime
+RUN guix-ci-prime /usr/local/share/guix-ci/channels.scm
 CMD ["bash"]

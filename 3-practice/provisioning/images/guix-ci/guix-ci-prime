@@ -1,0 +1,33 @@
+#!/bin/sh
+# SPDX-License-Identifier: MPL-2.0
+# Run once, at image build: put the channels pinned in channels.scm into Guix's
+# inferior cache, so that `guix time-machine -C channels.scm` in a job fetches no
+# Git history. Guix authenticates every commit against the channel introduction,
+# so it does not matter which server supplied the history.
+# Both pins are full commit ids, so a cache hit reads no checkout; a job whose
+# pin differs from the baked one simply fetches as before.
+set -eu
+channels=${1:?usage: guix-ci-prime channels.scm}
+url=https://codeberg.org/guix/guix.git
+mirror=https://git.savannah.gnu.org/git/guix.git
+grep -qF "\"$url\"" "$channels" || { echo "guix-ci-prime: $channels no longer names $url" >&2; exit 1; }
+
+# Guix names a cached checkout after the base32 SHA-256 of the channel URL.
+work=$(mktemp -d)
+printf %s "$url" > "$work/url"
+dir="$XDG_CACHE_HOME/guix/checkouts/$(guix hash "$work/url")"
+mkdir -p "${dir%/*}"
+if ! git clone --quiet "$url" "$dir"; then
+  echo "guix-ci-prime: $url unreachable, using $mirror" >&2
+  rm -rf -- "$dir"
+  git clone --quiet "$mirror" "$dir"
+  git -C "$dir" remote set-url origin "$url"
+fi
+
+GUIX_CI_DISABLE_CHROOT=1 guix-ci-daemon > "$work/daemon.log" 2>&1 &
+daemon=$!
+for _ in $(seq 1 60); do [ -S /var/guix/daemon-socket/socket ] && break; sleep 1; done
+guix time-machine -C "$channels" -- describe || { tail -n 40 "$work/daemon.log" >&2; exit 1; }
+kill "$daemon"
+wait "$daemon" 2>/dev/null || true
+rm -rf -- "$XDG_CACHE_HOME/guix/checkouts" "$work" /var/guix/daemon-socket/socket
