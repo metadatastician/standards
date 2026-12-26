@@ -337,6 +337,65 @@ options require an explicit, separately reviewed proof profile.
 Prior \`--safe\` or \`--safe --without-K\` successes are historical
 evidence, not receipts for this new combined profile.
 
+==== Agda lanes, danger clause and nuance (2026-12-17)
+
+Principle: a clear rule, with no drift; but do not hug the rule so
+close that nuance is missed. Firm defaults below; exceptions are
+explicit lanes, priced and recorded in the module header and receipt.
+Silent drift is forbidden. Rigid hugging is also a failure: where a
+lane genuinely fits the mathematics better, name it, price it, record
+it, and proceed under review. Do not force the default, and do not
+slip the exception in unnamed.
+
+Receipt commands add `-W error`, so warning-free is machine-enforced:
+
+[source,shell]
+----
+agda --safe --without-K --cubical-compatible -W error <module.agda>
+----
+
+[cols="1,2,2",options="header"]
+|===
+| Lane | Invocation | Use
+
+| Core / library (default, always unless a lane below is named)
+| `--safe --without-K --cubical-compatible -W error`
+| Definitions and theorems cubical code may import; no univalence claim. Bare Agda preferred; library pins recorded per lane.
+
+| Homotopy, no univalence
+| `--safe --cubical=no-glue -W error`
+| Paths/hcomp/transp/HITs where univalence is deliberately not claimed.
+
+| Full cubical / HoTT
+| `--safe --cubical=full -W error`
+| Only where Glue, univalence theorem, funext or truncation HITs are actually used. Cubical is the best form for that work; it is not the default form for core work.
+
+| Two-level (2LTT), priced lane only
+| `--safe --without-K --two-level -W error` (plus the lane's other named flags)
+| Strict versus fibrant levels, strict propositions and `SSet`, where the proof itself must be talked about as an object. Lane-only, never everywhere: `--two-level` is infective on import, so every downstream module inherits the obligation and may need `SSet`. Name it in the module header and receipt, and keep modules that do not need it out of the lane. It is not a substitute for cubical (paths, Glue, univalence), and cubical mode in the Agda binary is not the cubical library installed or imported.
+
+| General estate, non-HoTT
+| `--safe --without-K -W error` minimum
+| Ordinary proofs. `--with-K` only labelled, never imported by a HoTT lane.
+|===
+
+Danger clause, forbidden in any receipt, in every lane:
+`--allow-unsolved-metas`, `--no-termination-check`,
+`--no-positivity-check`, `--allow-incomplete-matches`,
+`--type-in-type`, `--experimental-irrelevance`, and postulates under a
+`--safe` claim. `--lossy-unification` is a local speed hack only, never
+in the OPTIONS pragma of record. `--prop`, `--two-level`, `--erasure`,
+`--guardedness` and `--sized-types` are off by default and enter only
+as named, priced lanes, because several are infective and some change
+what truncation or warrant statements mean.
+
+Consistency mechanism: every Agda module header states its lane, its
+OPTIONS pragma matches that lane, and its receipt records the exact
+command, Agda and library versions, exit code and warning state.
+Funext and univalence are proved (full cubical), passed as explicit
+hypotheses, or isolated in a labelled non-safe module; their price is
+stated where they are spent, never smuggled.
+
 This section fixes how a theory proof *entrypoint* is invoked. It does not
 decide which escape-hatch markers a repository must budget, or how. The
 budgets, dispositions and detection are set by
