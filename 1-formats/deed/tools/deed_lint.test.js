@@ -72,7 +72,7 @@ const EXPECTED = [
 ];
 
 // The specification's table of clause modules says each module's version and
-// status, so a reader need not open seventeen files. It must not drift from
+// status, so a reader need not open every module. It must not drift from
 // what each header says of itself.
 describe("clause module status table (DEED-GRAMMAR-SPEC.adoc)", () => {
   const SPEC = join(import.meta.dir, "../spec");
