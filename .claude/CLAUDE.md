@@ -213,7 +213,7 @@ Each has a normative grammar in this repository:
   2026-11-14). The mapping spec in `1-formats/deed/mappings/` for each former
   A2ML family names its target deeds: `<repo>_chora.deed`, a descriptile such
   as `META.deed` or `STATE.deed`, or a praxis deed. One file can map to more
-  than one deed (a `CLADE.a2ml` sends identity to the chora deed and
+  than one deed (a retired `CLADE.a2ml` sends identity to the chora deed and
   lifecycle to `STATE.deed`). If no mapping spec covers a file, keep it and
   report it to the owner. Delete an `.a2ml` file only when all three of these
   hold:
