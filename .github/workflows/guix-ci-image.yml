@@ -17,6 +17,7 @@ on:
     branches: [main]
     paths:
       - "3-practice/provisioning/images/guix-ci/**"
+      - "3-practice/provisioning/templates/guix/channels.scm"
   workflow_dispatch:
 
 permissions:
@@ -54,6 +55,7 @@ jobs:
           set -euo pipefail
           tag="build-${GITHUB_RUN_ID}"
           docker build --pull \
+            --build-context channels=3-practice/provisioning/templates/guix \
             -f 3-practice/provisioning/images/guix-ci/Containerfile \
             -t "$IMAGE:$tag" \
             3-practice/provisioning/images/guix-ci
