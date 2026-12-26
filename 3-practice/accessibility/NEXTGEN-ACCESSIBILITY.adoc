@@ -1,0 +1,80 @@
+= Next-generation accessibility (DRAFT proposal)
+:toc: auto
+:icons: font
+
+Status: DRAFT proposal under the repository Change Procedure. Not a ratified
+standard. Nothing here is claimed proven beyond the evidence table below.
+
+== Problem
+
+Accessibility that only machines can check is the slice optimisation already
+rewards. When AI adapts content for a reader, the risk moves: the adaptation
+may change what the work says while looking accessible. This draft addresses
+adaptation fidelity, not markup alone.
+
+Adaptation is bounded drift from the source. Accessibility and drift control
+are therefore the same discipline seen from two sides, and ADJUST
+(Accessibility & Digital Justice for Universal Software & Technology) is the
+candidate contractile for bounding that drift.
+
+== Six principles
+
+. Make every version from the original, never from another version.
+. Declare what must survive adaptation, before adapting.
+. Label what changed: exact, checked, unchecked or withheld, with maker,
+  source and date.
+. The reader chooses the form; the record fixes the substance; the publisher
+  never learns who needed what.
+. Disabled readers decide what "intact" means.
+. Measure outcomes, not just markup.
+
+== Must-survive declaration
+
+Each work declares items that must survive adaptation, weighted critical,
+important or optional. Distortion is never allowed at any weight. Omission
+depends on weight: critical items must not be dropped, important cuts must be
+named in the label, optional items may be dropped silently.
+
+This weighting is also the proposed resolution of the ADJUST authority
+contradiction (hard MUST-subset gate versus advisory runner): critical maps
+to hard gate, important to warn-and-name, optional to advisory.
+
+== Honesty labels
+
+exact:: substance verified identical in effect.
+checked:: externally checked against the must-survive declaration.
+unchecked:: produced but not checked; must not be presented as checked.
+withheld:: adaptation refused rather than risk distortion.
+
+A version cannot award itself a label. Labels are earned by external
+checking, and a chain of adaptations carries the worst label in the chain.
+
+== Pilots
+
+Pilot A (alignment-gap audit): audit article pages plus a planted-barrier
+test page, automated and manual, with a paid disabled tester and agent
+tasks; sort barriers by whom they block.
+
+Pilot B (adaptation fidelity): adapt declared pieces with several tools and
+formats, blind double coding, reader panel of disabled and neurodivergent
+readers, outcomes correctly informed / uninformed / misinformed, with
+decision thresholds fixed before results are seen.
+
+== Evidence status
+
+[cols="1,1",options="header"]
+|===
+|Claim |Status
+|WCAG 2.2 AA is the current baseline |PROVEN (W3C Recommendation)
+|Must-survive declaration format |DESIGNED
+|Honesty labels exact/checked/unchecked/withheld |DESIGNED
+|Pilot A alignment gap |OPEN (not yet run)
+|Pilot B adaptation fidelity |OPEN (not yet run)
+|ADJUST as enforcement contractile |DESIGNED, authority contradiction OPEN
+|===
+
+== Candidates assessed on equal terms
+
+ADJUST is one candidate, assessed against W3C WAI-Adapt, schema.org
+accessibility properties, C2PA provenance, and EARL/OpenACR reporting.
+Adopting this draft does not commit to ADJUST; the pilots do not depend on it.
