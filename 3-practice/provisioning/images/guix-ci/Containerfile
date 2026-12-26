@@ -81,11 +81,12 @@ RUN getent services https && getent protocols tcp \
  && guix archive --authorize < /usr/local/share/guix-ci/substitute-keys/ci.guix.gnu.org.pub \
  && guix archive --authorize < /usr/local/share/guix-ci/substitute-keys/bordeaux.guix.gnu.org.pub \
  && guix --version
-# Bake the pinned channels in (see guix-ci-prime). XDG_CACHE_HOME keeps the cache
+# The pinned channels are baked in after the build, by running guix-ci-prime in a
+# privileged container and committing it: guix-daemon calls personality(2), which
+# the docker build sandbox refuses. XDG_CACHE_HOME keeps the cache
 # findable when a job runner overrides HOME. The build context `channels` is
 # 3-practice/provisioning/templates/guix, the canon copy of the pins.
 ENV XDG_CACHE_HOME=/var/cache/guix-ci
 COPY --from=channels channels.scm /usr/local/share/guix-ci/channels.scm
 COPY --chmod=0755 guix-ci-prime /usr/local/bin/guix-ci-prime
-RUN guix-ci-prime /usr/local/share/guix-ci/channels.scm
 CMD ["bash"]
