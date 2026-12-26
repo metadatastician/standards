@@ -188,7 +188,10 @@ jobs:
         if: ${{ env.GITLAB_KEY != '' }}
         run: |
           set -euo pipefail
-          eval "$(ssh-agent -s)" >/dev/null
+          SSH_AUTH_SOCK="$(mktemp -d)/agent.sock"
+          export SSH_AUTH_SOCK
+          agent_out="$(ssh-agent -a "$SSH_AUTH_SOCK")"
+          SSH_AGENT_PID="$(sed -n 's/^SSH_AGENT_PID=\([0-9]*\);.*/\1/p' <<<"$agent_out")"
           # Load every PEM block in the secret (key rotation may concatenate several).
           added=0
           while IFS= read -r -d '' block; do
@@ -277,7 +280,10 @@ jobs:
         if: ${{ env.BITBUCKET_KEY != '' }}
         run: |
           set -euo pipefail
-          eval "$(ssh-agent -s)" >/dev/null
+          SSH_AUTH_SOCK="$(mktemp -d)/agent.sock"
+          export SSH_AUTH_SOCK
+          agent_out="$(ssh-agent -a "$SSH_AUTH_SOCK")"
+          SSH_AGENT_PID="$(sed -n 's/^SSH_AGENT_PID=\([0-9]*\);.*/\1/p' <<<"$agent_out")"
           # Load every PEM block in the secret (key rotation may concatenate several).
           added=0
           while IFS= read -r -d '' block; do
@@ -360,7 +366,10 @@ jobs:
         if: ${{ env.CODEBERG_KEY != '' }}
         run: |
           set -euo pipefail
-          eval "$(ssh-agent -s)" >/dev/null
+          SSH_AUTH_SOCK="$(mktemp -d)/agent.sock"
+          export SSH_AUTH_SOCK
+          agent_out="$(ssh-agent -a "$SSH_AUTH_SOCK")"
+          SSH_AGENT_PID="$(sed -n 's/^SSH_AGENT_PID=\([0-9]*\);.*/\1/p' <<<"$agent_out")"
           # Load every PEM block in the secret (key rotation may concatenate several).
           added=0
           while IFS= read -r -d '' block; do
@@ -443,7 +452,10 @@ jobs:
         if: ${{ env.SOURCEHUT_KEY != '' }}
         run: |
           set -euo pipefail
-          eval "$(ssh-agent -s)" >/dev/null
+          SSH_AUTH_SOCK="$(mktemp -d)/agent.sock"
+          export SSH_AUTH_SOCK
+          agent_out="$(ssh-agent -a "$SSH_AUTH_SOCK")"
+          SSH_AGENT_PID="$(sed -n 's/^SSH_AGENT_PID=\([0-9]*\);.*/\1/p' <<<"$agent_out")"
           # Load every PEM block in the secret (key rotation may concatenate several).
           added=0
           while IFS= read -r -d '' block; do
@@ -526,7 +538,10 @@ jobs:
         if: ${{ env.DISROOT_KEY != '' }}
         run: |
           set -euo pipefail
-          eval "$(ssh-agent -s)" >/dev/null
+          SSH_AUTH_SOCK="$(mktemp -d)/agent.sock"
+          export SSH_AUTH_SOCK
+          agent_out="$(ssh-agent -a "$SSH_AUTH_SOCK")"
+          SSH_AGENT_PID="$(sed -n 's/^SSH_AGENT_PID=\([0-9]*\);.*/\1/p' <<<"$agent_out")"
           # Load every PEM block in the secret (key rotation may concatenate several).
           added=0
           while IFS= read -r -d '' block; do
@@ -612,7 +627,10 @@ jobs:
         if: ${{ env.GITEA_KEY != '' && env.GITEA_MIRROR_HOST != '' }}
         run: |
           set -euo pipefail
-          eval "$(ssh-agent -s)" >/dev/null
+          SSH_AUTH_SOCK="$(mktemp -d)/agent.sock"
+          export SSH_AUTH_SOCK
+          agent_out="$(ssh-agent -a "$SSH_AUTH_SOCK")"
+          SSH_AGENT_PID="$(sed -n 's/^SSH_AGENT_PID=\([0-9]*\);.*/\1/p' <<<"$agent_out")"
           # Load every PEM block in the secret (key rotation may concatenate several).
           added=0
           while IFS= read -r -d '' block; do
