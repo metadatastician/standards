@@ -1124,7 +1124,7 @@ legitimately has no identity of its own.
 [[clause-modules]]
 == Clause modules and their status
 
-`abnf/clauses/` holds 17 modules. Each narrows `clause` or `field` for one
+`abnf/clauses/` holds 19 modules. Each narrows `clause` or `field` for one
 use; none changes `deed.abnf`. *DRAFT* means not ratified: such a module gates
 only its own fixtures, and no text may cite it as a conformance requirement.
 *PROPOSED* means the header carries no DRAFT mark but the prose specification
@@ -1145,6 +1145,13 @@ version and the DRAFT mark to each header.
 | DRAFT
 | None: A7 is not ratified
 | `--anchor`; fixtures in CI
+
+| `ci-gate.abnf` 1.0.0
+| PROPOSED
+| Owner ruling 2026-12-01; link:./CI-GATE-CLAUSE-SPEC.adoc[its prose] is
+  marked proposed
+| `--ci-gate`, `--ci-gate-fixtures`, `--ci-gate-profile`, `--ci-gate-drift`;
+  fixtures in CI
 
 | `common.abnf` 1.0.0
 | DRAFT
@@ -1178,6 +1185,11 @@ version and the DRAFT mark to each header.
 | DRAFT
 | None
 | `--chora-language`; fixtures in CI
+
+| `lattice.abnf` 1.0.0
+| DRAFT
+| None: name-collision ruling pending (its header); proposal, not canon
+| Fixtures in `tools/fixtures/lattice/`; no `--lattice` flag found
 
 | `meta.abnf` 1.0.0
 | DRAFT
