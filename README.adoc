@@ -400,12 +400,7 @@ standards/
 |   +-- pre-commit             # Language policy enforcement
 |   +-- validate-*.sh          # Validation scripts
 +-- 1-formats/templates/            # Retired A2ML file templates (history only)
-|   +-- STATE.a2ml.template
-|   +-- META.a2ml.template
-|   +-- ECOSYSTEM.a2ml.template
-|   +-- AGENTIC.a2ml.template
-|   +-- NEUROSYM.a2ml.template
-|   +-- PLAYBOOK.a2ml.template
+|   +-- (STATE, META, ECOSYSTEM, AGENTIC, NEUROSYM, PLAYBOOK)
 +-- standards-update/          # Standards update tooling
 |   +-- README.adoc
 +-- 1-formats/SATELLITES.a2ml            # Retired satellite registry (history only)

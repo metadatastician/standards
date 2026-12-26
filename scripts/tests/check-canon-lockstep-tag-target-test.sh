@@ -12,7 +12,9 @@ git -C "$ROOT" worktree add -q --detach "$W/wt" HEAD || { echo "cannot create wo
 cd "$W/wt" || exit 2
 cp "$ROOT/scripts/check-canon-lockstep.sh" scripts/
 cp "$ROOT/canon.lock" canon.lock
-git config user.email t@t; git config user.name t; git config commit.gpgsign false
+# The worktree shares this repository's config, so `git config` here would
+# leave the fixture identity, with signing off, on the real checkout.
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 pass=0; fail=0
 ok()  { echo "PASS: $1"; pass=$((pass+1)); }
 bad() { echo "FAIL: $1"; fail=$((fail+1)); }
@@ -21,7 +23,7 @@ gate() { bash scripts/check-canon-lockstep.sh --canon "$W/wt" --spine /nonexiste
 case_() { # label, lines-to-add, expected-grep, want(1=message present,0=absent)
   sed -i '/^tag_target[[:space:]]*=/d' canon.lock
   [ -n "$2" ] && sed -i "s|^tag  *= \"canon-v[0-9.]*\"|&\n$2|" canon.lock
-  printf "# case: %s\n" "$1" >>canon.lock; git commit -qam "$1"; out="$(gate)"
+  printf "# case: %s\n" "$1" >>canon.lock; git -c commit.gpgsign=false commit -qam "$1"; out="$(gate)"
   if grep -qE "$3" <<<"$out"; then [ "$4" = 1 ] && ok "$1" || bad "$1 (unexpected: $3)"
   else [ "$4" = 0 ] && ok "$1" || bad "$1 (missing: $3)"; fi
 }
