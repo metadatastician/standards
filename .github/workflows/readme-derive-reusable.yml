@@ -75,7 +75,18 @@ jobs:
           echo "Reading declaration from: $ECO"
 
           # Extract the flat [publishing.readme] table into KEY=VALUE lines.
-          eval "$(
+          # The values come from a file in the repository being processed, so they
+          # are read as data and never evaluated by the shell.
+          DECL_CANONICAL="" DECL_DERIVE="" DECL_FORMAT="" DECL_PATH="" DECL_CONSUMER=""
+          while IFS='=' read -r key value; do
+            case "$key" in
+              canonical) DECL_CANONICAL="$value" ;;
+              derive) DECL_DERIVE="$value" ;;
+              format) DECL_FORMAT="$value" ;;
+              path) DECL_PATH="$value" ;;
+              consumer) DECL_CONSUMER="$value" ;;
+            esac
+          done < <(
             awk '
               /^[[:space:]]*\[/ { inblk = ($0 ~ /^[[:space:]]*\[publishing\.readme\][[:space:]]*$/) ? 1 : 0; next }
               inblk && /=/ {
@@ -84,10 +95,10 @@ jobs:
                 sub(/[[:space:]]*(#.*)?$/, "", val)          # strip trailing comment/space
                 gsub(/^"|"$/, "", val)                        # strip surrounding quotes
                 if (key ~ /^(canonical|derive|format|path|consumer)$/)
-                  printf "DECL_%s=%s\n", toupper(key), val
+                  printf "%s=%s\n", key, val
               }
             ' "$ECO"
-          )"
+          )
 
           if [ "${DECL_DERIVE:-false}" != "true" ]; then
             echo "[publishing.readme] absent or derive != true — repo not opted in."
