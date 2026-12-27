@@ -59,6 +59,12 @@ jobs:
             -f 3-practice/provisioning/images/guix-ci/Containerfile \
             -t "$IMAGE:$tag" \
             3-practice/provisioning/images/guix-ci
+          # guix-daemon needs privileges docker build does not give (see the
+          # Containerfile), so prime the Guix cache in a container and commit it.
+          docker run --privileged --name prime "$IMAGE:$tag" \
+            guix-ci-prime /usr/local/share/guix-ci/channels.scm
+          docker commit --change 'CMD ["bash"]' prime "$IMAGE:$tag"
+          docker rm prime
           echo "TAG=$tag" >> "$GITHUB_ENV"
 
       - name: Smoke test (version, then daemon and a dry-run build)
@@ -74,6 +80,15 @@ jobs:
           docker run --rm --privileged "$IMAGE:$TAG" bash -euc '
             guix-ci-daemon & sleep 5
             guix build --dry-run --no-substitutes hello'
+
+      - name: Offline check (the pinned channels need no Git server)
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --privileged --network none "$IMAGE:$TAG" bash -euc '
+            guix-ci-daemon & sleep 5
+            HOME=/tmp/job timeout 600 guix time-machine --no-substitutes \
+              -C /usr/local/share/guix-ci/channels.scm -- describe'
 
       - name: Log in to GHCR
         shell: bash

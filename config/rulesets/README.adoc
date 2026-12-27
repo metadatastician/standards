@@ -16,6 +16,12 @@ mislead every future reader. The floor is `deletion` + `non_fast_forward` with
 single-rule rulesets on `~DEFAULT_BRANCH`: the enforcement half of
 link:../../docs/SIGNING-POLICY.adoc[SIGNING-POLICY] (D215–D218).
 
+== Repository rulesets
+
+`repo/` holds recorded copies of rulesets that belong to one repository, for the
+owner to import if one is lost. They are not templates and no script applies them.
+See link:../../docs/CLOUD-SESSIONS.adoc[CLOUD-SESSIONS].
+
 == Aspect rulesets
 
 `aspects/` holds one ruleset per concern (`Aspect-<Scope>-<Concern>`), each

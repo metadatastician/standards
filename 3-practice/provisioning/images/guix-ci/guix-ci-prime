@@ -12,10 +12,12 @@ url=https://codeberg.org/guix/guix.git
 mirror=https://git.savannah.gnu.org/git/guix.git
 grep -qF "\"$url\"" "$channels" || { echo "guix-ci-prime: $channels no longer names $url" >&2; exit 1; }
 
-# Guix names a cached checkout after the base32 SHA-256 of the channel URL.
+# Guix names a cached checkout after the SHA-256 of the channel URL in RFC base32
+# ((guix git) url-cache-directory), not in the nix-base32 that `guix hash` prints
+# by default.
 work=$(mktemp -d)
 printf %s "$url" > "$work/url"
-dir="$XDG_CACHE_HOME/guix/checkouts/$(guix hash "$work/url")"
+dir="$XDG_CACHE_HOME/guix/checkouts/$(guix hash -f base32 "$work/url")"
 mkdir -p "${dir%/*}"
 if ! git clone --quiet "$url" "$dir"; then
   echo "guix-ci-prime: $url unreachable, using $mirror" >&2
