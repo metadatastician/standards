@@ -1,0 +1,16 @@
+;; SPDX-License-Identifier: MPL-2.0
+; INVALID: lattice nested in another clause. Rule: top level of repo-deed only.
+(repo-deed
+  :schema-version "1.0.0"
+  :canonical-name "fixture"
+  (status :phase active
+  (lattice
+    :schema "hyperpolymath.lattice/1"
+    :canonical-name "fixture-lattice"
+    :repo "example/fixture"
+    :repo-head "abc1234"
+    :generated "2026-12-24"
+    (node :id "repo:example/fixture" :kind "repository" :label "example/fixture" :head "abc1234")
+  )
+  )
+)
