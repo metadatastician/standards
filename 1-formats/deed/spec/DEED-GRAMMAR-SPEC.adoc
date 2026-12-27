@@ -1149,9 +1149,10 @@ regenerates the rows, the first two columns and the count.
 
 | `ci-gate.abnf` 1.0.0
 | PROPOSED
-| Owner ruling 2026-12-01 on the clause;
-  link:./CI-GATE-CLAUSE-SPEC.adoc[its prose] is marked proposed
-| `--ci-gate`; fixtures in CI
+| Owner ruling 2026-12-01; link:./CI-GATE-CLAUSE-SPEC.adoc[its prose] is
+  marked proposed
+| `--ci-gate`, `--ci-gate-fixtures`, `--ci-gate-profile`, `--ci-gate-drift`;
+  fixtures in CI
 
 | `common.abnf` 1.0.0
 | DRAFT
@@ -1188,9 +1189,8 @@ regenerates the rows, the first two columns and the count.
 
 | `lattice.abnf` 1.0.0
 | DRAFT
-| None: owner ruling on the name is pending (its header)
-| No flag: `fixtures/lattice` gets only the repo-wide grammar lint, so
-  the profile itself is unchecked
+| None: name-collision ruling pending (its header); proposal, not canon
+| Fixtures in `tools/fixtures/lattice/`; no `--lattice` flag found
 
 | `meta.abnf` 1.0.0
 | DRAFT
