@@ -328,7 +328,7 @@ proved.
 
 | The observations are right: planted faults are refused, sound proofs that look suspicious are kept, a broken toolchain is NOT CHECKED
 | tested-only
-| The same test, parts 2 to 5. Measured 2026-12-28 with Idris2 0.7.0: 35 of 35 faults, 7 of 7 sound proofs, 16 of 16 on this repository's proofs with and without a fault added, 7 of 7 toolchain cases
+| The same test, parts 2 to 5. Measured 2026-12-28 with Idris2 0.7.0: 36 of 36 faults, 7 of 7 sound proofs, 16 of 16 on this repository's proofs with and without a fault added, 7 of 7 toolchain cases
 | `scripts/tests/idris2/`
 | Bounded by the kinds of fault planted. Idris2 0.7.0 accepts `Type : Type`, so PROVED means accepted by Idris2 with no way round it found.
 |===

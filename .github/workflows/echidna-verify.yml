@@ -105,7 +105,7 @@ jobs:
             echo "::warning::the changed files could not be listed, so the proofs are checked"
             echo "proofs=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          if printf '%s\n' "$changed" | grep -qE '^(lol/proofs/|2-protocols/avow/avow-lib/src/abi/.*\.idr$|1-formats/k9/spec/proofs/|2-protocols/k9-coordination/tools/validate/proofs/|3-practice/fork-governance/proofs/|3-practice/pin-verify/proofs/|3-practice/proof-gate/proofs/|scripts/idris2-proof-gate\.sh$|scripts/tests/idris2/|3-practice/provisioning/templates/guix/channels\.scm$|3-practice/provisioning/provisioning-standard_praxis\.deed$|3-practice/provisioning/images/guix-ci/|\.github/workflows/echidna-verify\.yml$)'; then
+          if grep -qE '^(lol/proofs/|2-protocols/avow/avow-lib/src/abi/.*\.idr$|1-formats/k9/spec/proofs/|2-protocols/k9-coordination/tools/validate/proofs/|3-practice/fork-governance/proofs/|3-practice/pin-verify/proofs/|3-practice/proof-gate/proofs/|scripts/idris2-proof-gate\.sh$|scripts/tests/idris2/|3-practice/provisioning/templates/guix/channels\.scm$|3-practice/provisioning/provisioning-standard_praxis\.deed$|3-practice/provisioning/images/guix-ci/|\.github/workflows/echidna-verify\.yml$)' <<<"$changed"; then
             echo "proofs=true" >> "$GITHUB_OUTPUT"
           else
             echo "proofs=false" >> "$GITHUB_OUTPUT"
@@ -361,7 +361,7 @@ jobs:
             printf '%s\n' "$out" | tee -a idris2-standards.log
             # idris2 exits 0 on some errors: a missing Prelude did, measured
             # 2026-11-09. Any reported error fails the check.
-            if printf '%s\n' "$out" | grep -q '^Error'; then
+            if grep -q '^Error' <<<"$out"; then
               echo "::error file=$dir/$file::idris2 reported an error but exited 0"; exit 1
             fi
           done

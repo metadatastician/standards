@@ -139,7 +139,7 @@ for entry in "$@"; do
     if [ $rc -ge 124 ]; then
       gap check "idris2 was stopped (status $rc, limit ${LIMIT}s)"; facts+=(u u); continue
     fi
-    if [ $rc -ne 0 ] || printf '%s\n' "$out" | grep -qiE '^([a-z]+ )?error'; then
+    if [ $rc -ne 0 ] || grep -qiE '^([a-z]+ )?error' <<<"$out"; then
       printf '%s\n' "$out" | head -n 20 | sed 's/^/    | /'; fault check "idris2 --check --total refused it"; facts+=(n)
       continue # what a module that did not load says about its holes means nothing
     fi

@@ -133,6 +133,11 @@ for d in "$T"/fake/*/; do
   out=$(IDRIS2_PROOF_GATE_TIMEOUT=2 PATH="$d:$PATH" bash "$GATE" --want "$WANT" "$P" 2>&1); rc=$?
   expect toolchain "$(basename "$d")" 2 "$rc" "$out"
 done
+# An error in the first line of a long answer, with status 0, is still seen.
+fake long-answer <<< '[ "$1" = --version ] && { echo "Idris 2, version 0.7.0"; exit; }
+case " $* " in *" --check "*) echo "Error: planted"; yes "1/1: Building P (P.idr)" | head -n 200000 ;; *) echo "P> No holes" ;; esac'
+out=$(PATH="$T/fake/long-answer:$PATH" bash "$GATE" --want "$WANT" "$P" 2>&1); rc=$?
+expect faults error-before-a-long-answer 1 "$rc" "$out"
 gate; expect toolchain no-proofs-named 2 "$rc" "$out"
 # A fault is still reported when the toolchain is broken.
 out=$(PATH="$T/fake/broken:$PATH" bash "$GATE" --want "$WANT" "$T/bad/believe-me:P.idr" 2>&1); rc=$?
