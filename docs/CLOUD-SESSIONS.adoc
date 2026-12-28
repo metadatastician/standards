@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Cloud agent sessions: what is settled, and what they cannot do
+:toc:
+
+Read this before you ask the owner about signing, keys, accounts or repository
+rules. The owner has answered these questions many times. Do not ask them again.
+
+== Settled: do not ask the owner
+
+* *Signing in a cloud session needs nothing from the owner.* The container
+  already has a signer. Commit normally, push, then run the check in
+  link:../STANDING-RULES.adoc[STANDING-RULES] SR-011.
+* *A missing `CLAUDE_SIGNING_KEY` does not matter* if that check passes. Never
+  ask for this key, a new key, or any private key.
+* *The owner's second account, `HoTT-stuff`, already exists.* It is for the
+  owner's reviews. No agent uses it.
+* *The owner's merge is the approval.* Do not ask them to confirm each commit.
+
+SR-011 is the rule. If this page disagrees with it, follow SR-011.
+
+== What a cloud session cannot do
+
+|===
+| Action | What happens | What to do instead
+
+| Create, change or delete a ruleset
+| The session's GitHub proxy answers 403: "Write access to this GitHub API path is
+  not permitted through this proxy". Creating one was refused on 2026-12-23 and
+  2026-12-26. Changing and deleting are assumed to be the same, not tested.
+| Do not retry, and do not ask for another key, token or account: the proxy
+  refuses the path whatever `permissions.admin` says. Give the owner a file to
+  import (<<restore>>).
+
+| Read a ruleset's history
+| 403 (2026-12-26).
+| Read `repos/OWNER/REPO/rulesets/rule-suites` and each suite's detail. Rules from
+  a deleted ruleset show there as `"enforcement": "deleted ruleset"`, which dates
+  the deletion.
+
+| Read the organisation audit log
+| Not available to the session.
+| Ask the owner once, with a link filtered to the event, for the actor's name.
+
+| Reach a repository not attached to the session
+| Refused.
+| Attach it if the task needs it. Otherwise say its state is unknown.
+|===
+
+[[restore]]
+== Restoring the ruleset on `metadatastician/standards`
+
+`Standards main review and secret scanning` makes three secret scans block a
+merge to `main`: `scan / rust-secrets`, `scan / shell-secrets` and
+`scan / gitleaks`. It was found deleted on 2026-12-26. Its last recorded state
+(2026-12-24) is
+link:../config/rulesets/repo/standards-main-review-and-secret-scanning.json[this JSON file].
+
+To restore it, the owner:
+
+. downloads that file;
+. opens https://github.com/metadatastician/standards/settings/rules, then
+  New ruleset -> Import a ruleset, and picks the file;
+. checks that it is active, then creates it.
+
+An agent can then check it. No output from `diff` means it matches:
+
+[source,bash]
+----
+R=repos/metadatastician/standards
+F=config/rulesets/repo/standards-main-review-and-secret-scanning.json
+ID=$(gh api "$R/rulesets?includes_parents=false" \
+  --jq '.[] | select(.name == "Standards main review and secret scanning") | .id')
+diff <(jq -S . "$F") <(gh api "$R/rulesets/$ID" |
+  jq -S '{name, target, enforcement, conditions, bypass_actors, rules}')
+----
+
+A restored ruleset gets a new ID. `scripts/spine/verify-required-checks-live.sh`
+still names the old one, 29063488, and fails until it is updated.
+
+If the owner changes this ruleset on purpose, update the JSON file in the same
+week, or a later restore will undo the change.
+
+== Keeping this page true
+
+Add a row when a cloud session meets a new block, with the date and the exact
+message. Remove a row when a test shows the block has gone.

@@ -7,6 +7,14 @@ Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
 Canonical policy for how JSON and JSON Lines are *written* across all
 hyperpolymath and metadatastician repositories.
 
+*Route clarification (2026-10-25):* JSON and its variants migrate through
+kyq to the estate profile implemented by
+https://github.com/hyperpolymath/ijson-jcs[hyperpolymath/ijson-jcs]. kyq owns
+exactly TOML, Dhall, KYAML and I-JSON/JCS; wider projection belongs to kyX.
+Direct CLI calls below remain transitional enforcement. The implementation
+repository must track standards through tested, immutable update proposals.
+See link:DATA-FORMAT-ROUTING.adoc[Estate data-format routing].
+
 Ruled by the owner on 2026-10-06 as D306 (recorded on `standards#787`). As in
 `YAML-POLICY.adoc`, every rule below says whether it is *in force*, and what
 enforces it. A rule with no tool behind it is labelled as such.

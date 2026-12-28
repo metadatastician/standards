@@ -2533,10 +2533,23 @@ jobs:
           # and it has no fallback if the counter is missing — deliberately.
           cp .standards-checkout/scripts/check-exemption-ratchet.sh \
              .standards-checkout/scripts/count-ledger-entries.sh \
-             .standards-checkout/scripts/check-baseline-expiry.sh "$RUNNER_TEMP/"
+             .standards-checkout/scripts/check-baseline-expiry.sh \
+             .standards-checkout/scripts/check-mode-drop-ratchet.sh "$RUNNER_TEMP/"
           rm -rf .standards-checkout
           bash "$RUNNER_TEMP/check-exemption-ratchet.sh" \
             "${{ github.event.pull_request.base.sha }}"
+
+      # A tracked file that loses +x in this pull request needs a reason in a
+      # `Ratchet-exception: <path> — <why>` line (a commit message or the PR
+      # body). #1875 dropped +x on a script that CI ran directly and turned
+      # main red; check-script-exec-mode.sh only sees runs from workflows, and
+      # this sees the drop wherever the file is run from. Its own step, so a
+      # failing ledger ratchet above does not hide it, and the other way round.
+      - name: Executable-bit ratchet
+        if: ${{ !cancelled() }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash "$RUNNER_TEMP/check-mode-drop-ratchet.sh" "$BASE_SHA"
 
       # The ratchet stops NEW undated debt; this reports the debt already
       # there. They are different jobs on purpose: the ratchet is a gate and

@@ -184,6 +184,15 @@ Never hand-edit the comment, and never reorder the sections.
 
 ## Machine-Readable Artefacts
 
+**Estate data route (owner clarification, 2026-10-25):** kyq handles gates,
+queries and migration for exactly **TOML, Dhall, KYAML, I-JSON/JCS**. Preserve
+TOML/Dhall; YAML/YML migrates to KYAML, and JSON variants to the estate profile
+in **hyperpolymath/ijson-jcs** through kyq. kyX owns wider projection. This is
+the estate route, not a Kubernetes-only tool recommendation. Read
+`3-practice/DATA-FORMAT-ROUTING.adoc` for boundaries, current implementation
+blockers and the standards-update contract. Never equate planned support or
+placeholder validator success with a deployed gate.
+
 **A2ML is retired** (owner rulings D99, D269c, D312, D313). Never create,
 restore, regenerate or extend a `.a2ml` file, and never write a "new" A2ML
 file in a different shape. Machine-readable repo metadata has three forms.
@@ -213,7 +222,7 @@ Each has a normative grammar in this repository:
   2026-11-14). The mapping spec in `1-formats/deed/mappings/` for each former
   A2ML family names its target deeds: `<repo>_chora.deed`, a descriptile such
   as `META.deed` or `STATE.deed`, or a praxis deed. One file can map to more
-  than one deed (a `CLADE.a2ml` sends identity to the chora deed and
+  than one deed (a retired `CLADE.a2ml` sends identity to the chora deed and
   lifecycle to `STATE.deed`). If no mapping spec covers a file, keep it and
   report it to the owner. Delete an `.a2ml` file only when all three of these
   hold:
@@ -550,3 +559,9 @@ The rule is `STANDING-RULES.adoc` SR-011, on `main`, and nowhere else. Read it
 before you commit. This section only points there: it adds nothing and is not
 stricter. If another file in this repository disagrees with SR-011, follow
 SR-011 and report the other file.
+
+## Cloud sessions: read before asking the owner
+
+`docs/CLOUD-SESSIONS.adoc` records what is already settled about signing, keys
+and accounts, what a cloud session cannot do, and how to restore this
+repository's ruleset. Do not ask the owner for anything it already answers.
