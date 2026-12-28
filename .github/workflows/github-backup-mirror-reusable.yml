@@ -245,8 +245,8 @@ jobs:
           # so it is never written into a remote URL or into .git/config
           # (HTTP-METHOD-POLICY.adoc HM-7). persist-credentials: false above keeps
           # the job token's extraheader from answering first.
-          git config --local --replace-all credential.https://github.com.helper ''
-          git config --local --add credential.https://github.com.helper '!f() { if [ "$1" = get ]; then printf "username=x-access-token\npassword=%s\n" "$MIRROR_TOKEN"; fi; }; f'
+          git config --local --replace-all credential.https://github.com/.helper ''
+          git config --local --add credential.https://github.com/.helper '!f() { if [ "$1" = get ]; then printf "username=x-access-token\npassword=%s\n" "$MIRROR_TOKEN"; fi; }; f'
           DEST_URL="https://github.com/${DEST_SLUG}.git"
           git remote add backup "$DEST_URL" 2>/dev/null || git remote set-url backup "$DEST_URL"
 
@@ -315,8 +315,8 @@ jobs:
           DEST_BRANCH: ${{ inputs.destination-branch }}
         run: |
           set -euo pipefail
-          git config --local --replace-all credential.https://github.com.helper ''
-          git config --local --add credential.https://github.com.helper '!f() { if [ "$1" = get ]; then printf "username=x-access-token\npassword=%s\n" "$MIRROR_TOKEN"; fi; }; f'
+          git config --local --replace-all credential.https://github.com/.helper ''
+          git config --local --add credential.https://github.com/.helper '!f() { if [ "$1" = get ]; then printf "username=x-access-token\npassword=%s\n" "$MIRROR_TOKEN"; fi; }; f'
           DEST_URL="https://github.com/${DEST_SLUG}.git"
           git remote add backup "$DEST_URL" 2>/dev/null || git remote set-url backup "$DEST_URL"
 
