@@ -130,8 +130,9 @@ The rule would sit next to SR-001 in `STANDING-RULES.adoc`, with its own id.
 The advisor's change is in `thread-steward`, with a statement in its existing
 Agda model that Archive implies a declared `none`. No new proof route.
 
-== Decisions for the owner
+== Owner's answers (28 Dec, by question selector)
 
-. Which option to test: A, B, C or D.
-. Whether chores count, as above. The test report used that as a default, not
-a ruling.
+. *Test option B first:* the hook in the repository template and named repositories. Which repositories is not yet chosen.
+. *Chores count* as owed.
+
+These choose what to test. They do not adopt the rule.
