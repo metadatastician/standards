@@ -330,8 +330,8 @@ cut -f1 "$SC/calls" | LC_ALL=C sort -u | while read -r k; do
       kowner="${k%%/*}"; krest="${k#*/}"; kname="${krest%%@*}"; kref="${k#*@}"
       rowner="${r%%/*}"; rrest="${r#*/}"; rname="${rrest%%@*}"; rref="${r#*@}"
       if [ "$(printf '%s/%s' "$kowner" "$kname" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s/%s' "$rowner" "$rname" | tr '[:upper:]' '[:lower:]')" ] \
-         && printf '%s' "$kref" | grep -qxE '[0-9a-f]{40}' \
-         && ! printf '%s' "$rref" | grep -qxE '[0-9a-f]{40}'; then
+         && [[ "$kref" =~ ^[0-9a-f]{40}$ ]] \
+         && [[ ! "$rref" =~ ^[0-9a-f]{40}$ ]]; then
         tsha=$("$GH_BIN" api "repos/$rowner/$rname/commits/tags/$(uri "$rref")" --jq .sha 2>/dev/null) || tsha=""
         if [ "$tsha" = "$kref" ]; then r="$k"; fi
       fi
