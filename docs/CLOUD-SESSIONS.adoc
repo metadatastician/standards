@@ -52,7 +52,7 @@ SR-011 is the rule. If this page disagrees with it, follow SR-011.
 `Standards main review and secret scanning` makes three secret scans block a
 merge to `main`: `scan / rust-secrets`, `scan / shell-secrets` and
 `scan / gitleaks`. It was found deleted on 2026-12-26. Its last recorded state
-(2026-12-24) is
+(2026-12-24), restored on 2026-12-28, is
 link:../config/rulesets/repo/standards-main-review-and-secret-scanning.json[this JSON file].
 
 To restore it, the owner:
@@ -62,7 +62,11 @@ To restore it, the owner:
   New ruleset -> Import a ruleset, and picks the file;
 . checks that it is active, then creates it.
 
-An agent can then check it. No output from `diff` means it matches:
+Do not pipe the file through Windows PowerShell 5 to `gh api`: on 2026-12-28 that was
+reported to re-encode it, and GitHub answered "Problems parsing JSON" (HTTP 400). Use the import page.
+
+An agent can then check it with `scripts/spine/verify-required-checks-live.sh`, which
+finds the ruleset by name. To compare by hand, no output from `diff` means it matches:
 
 [source,bash]
 ----
@@ -74,8 +78,7 @@ diff <(jq -S . "$F") <(gh api "$R/rulesets/$ID" |
   jq -S '{name, target, enforcement, conditions, bypass_actors, rules}')
 ----
 
-A restored ruleset gets a new ID. `scripts/spine/verify-required-checks-live.sh`
-still names the old one, 29063488, and fails until it is updated.
+A restored ruleset gets a new ID, so never hard-code one. The original was 29063488.
 
 If the owner changes this ruleset on purpose, update the JSON file in the same
 week, or a later restore will undo the change.
