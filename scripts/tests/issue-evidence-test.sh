@@ -535,10 +535,10 @@ verdict "decide from the ledger: reopen at the parent (regression)" [ "$OUT" = '
 echo "=== render-comment ==="
 ledger "$(row 1405 '[{"kind":"grep-absent","path":"scripts/helper.sh","pattern":"eval"}]')"
 LINE="$(cat "$L")"
-HASH="$(printf '%s' "$LINE" | sha256sum | cut -d' ' -f1)"
+HASH="$(printf '%s' "$LINE" | openssl dgst -sha3-512 -r | cut -d' ' -f1)"
 run bash "$IE" render-comment --issue 1405 --action close --ref "$C2" "$L"
 last="$(printf '%s\n' "$OUT" | tail -1)"
-verdict "close comment ends with the row-hash marker" rc0_and [ "$last" = "<!-- issue-evidence-bot: row-sha256=$HASH -->" ]
+verdict "close comment ends with the row-hash marker" rc0_and [ "$last" = "<!-- issue-evidence-bot: row-sha3-512=$HASH -->" ]
 verdict "close comment names the evaluated commit" out_has "commit $C2"
 run bash "$IE" render-comment --issue 1405 --action reopen --ref "$C1" "$L"
 verdict "reopen comment marks the failing check" out_has '[0] no line of the file "scripts/helper.sh" matches the regular expression "eval" - DOES NOT HOLD'
