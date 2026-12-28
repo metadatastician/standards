@@ -6,6 +6,13 @@
 # so it does not matter which server supplied the history.
 # Both pins are full commit ids, so a cache hit reads no checkout; a job whose
 # pin differs from the baked one simply fetches as before.
+#
+# Then build Idris2 from the pinned channel into /opt/idris2-guix, so the image
+# ships the checker and a proof job downloads and builds nothing (PROOF-POLICY §8,
+# "Isolated"). It is built here, with --disable-chroot, and not in a job: Idris2
+# writes its launcher with `#!/bin/sh`, which a chrooted Guix build does not have,
+# so there the build stops at "build/exec/idris2: No such file or directory". The
+# lasting fix is in the channel's recipe; this step needs no change when it lands.
 set -eu
 channels=${1:?usage: guix-ci-prime channels.scm}
 url=https://codeberg.org/guix/guix.git
@@ -30,6 +37,12 @@ GUIX_CI_DISABLE_CHROOT=1 guix-ci-daemon > "$work/daemon.log" 2>&1 &
 daemon=$!
 for _ in $(seq 1 60); do [ -S /var/guix/daemon-socket/socket ] && break; sleep 1; done
 guix time-machine -C "$channels" -- describe || { tail -n 40 "$work/daemon.log" >&2; exit 1; }
+guix time-machine -C "$channels" -- package -p /opt/idris2-guix -i idris2 || {
+  # Guix prints only where the build log is; show why it failed.
+  for log in /var/log/guix/drvs/*/*idris2*.drv.gz; do echo "== $log"; gzip -dc "$log" | tail -n 60; done >&2
+  exit 1
+}
+/opt/idris2-guix/bin/idris2 --version
 kill "$daemon"
 wait "$daemon" 2>/dev/null || true
 rm -rf -- "$XDG_CACHE_HOME/guix/checkouts" "$work" /var/guix/daemon-socket/socket

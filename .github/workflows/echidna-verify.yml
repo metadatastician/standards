@@ -10,9 +10,9 @@
 #   - 2-protocols/k9-coordination/tools/validate/proofs/*.idr (this repo's own; idris2-standards)
 #
 # Proof-corpus status (issue #748, updated 2026-09-17): the lol and AVOW
-# corpora are EVICTED from this repo — and their jobs keep the presence
-# Guard from #828 (honest green, no toolchain spend; they verify again
-# unchanged if a corpus ever returns). The A2ML corpus will NEVER return:
+# corpora are EVICTED from this repo. Their jobs are skipped while the corpus
+# is absent (grey, not green: nothing was checked, and no toolchain is
+# installed), and verify again unchanged if a corpus ever returns. The A2ML corpus will NEVER return:
 # the a2ml project is OFFICIALLY RETIRED (owner ruling, 2026-09-17), so
 # the idris2-a2ml job is EVICTED, not merely guarded. Verified before
 # evicting: no live ruleset pins its check context (org ruleset
@@ -36,6 +36,9 @@ on:
       - '2-protocols/k9-coordination/tools/validate/proofs/**'
       - '3-practice/fork-governance/proofs/**'
       - '3-practice/pin-verify/proofs/**'
+      - '3-practice/proof-gate/proofs/**'
+      - 'scripts/idris2-proof-gate.sh'
+      - 'scripts/tests/idris2/**'
       - '.github/workflows/echidna-verify.yml'
       - '3-practice/provisioning/templates/guix/channels.scm'
       - '3-practice/provisioning/provisioning-standard_praxis.deed'
@@ -44,10 +47,8 @@ on:
   # `Idris2 - a2ml proofs` was recorded as a REQUIRED context; that is STALE —
   # verified 2026-09-17 against the live org ruleset: no ruleset pins any
   # proof context, and the a2ml job itself is now evicted (retired project).
-  # The always-on shape is kept even so: the surviving jobs are second-level
-  # presence Guards, and this workflow doubles as the repo's proof-hygiene
-  # canary — letting proof-irrelevant PRs skip it would silently un-exercise
-  # the Guards.
+  # The always-on shape is kept even so: this workflow doubles as the repo's
+  # proof-hygiene canary, and `Detect proof changes` decides what runs.
   pull_request:
   merge_group:
     types: [checks_requested]
@@ -75,11 +76,20 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       proofs: ${{ steps.check.outputs.proofs }}
+      agda: ${{ steps.corpora.outputs.agda }}
+      avow: ${{ steps.corpora.outputs.avow }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Which corpora does this repository hold?
+        id: corpora
+        shell: bash
+        run: |
+          [ -d lol/proofs ] && agda=true || agda=false
+          [ -d 2-protocols/avow/avow-lib ] && avow=true || avow=false
+          printf 'agda=%s\navow=%s\n' "$agda" "$avow" | tee -a "$GITHUB_OUTPUT"
       - name: Did this change touch any proof source?
         id: check
         shell: bash
@@ -90,8 +100,12 @@ jobs:
           fi
           base="${{ github.event.pull_request.base.sha }}"
           head="${{ github.event.pull_request.head.sha }}"
-          changed=$(git diff --name-only "$base" "$head" 2>/dev/null || true)
-          if printf '%s\n' "$changed" | grep -qE '^(lol/proofs/|2-protocols/avow/avow-lib/src/abi/.*\.idr$|1-formats/k9/spec/proofs/|2-protocols/k9-coordination/tools/validate/proofs/|3-practice/fork-governance/proofs/|3-practice/pin-verify/proofs/|3-practice/provisioning/templates/guix/channels\.scm$|3-practice/provisioning/provisioning-standard_praxis\.deed$|3-practice/provisioning/images/guix-ci/|\.github/workflows/echidna-verify\.yml$)'; then
+          # If the change cannot be read, verify: an unread change is not "no proofs".
+          if ! changed=$(git diff --name-only "$base" "$head"); then
+            echo "::warning::the changed files could not be listed, so the proofs are checked"
+            echo "proofs=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if grep -qE '^(lol/proofs/|2-protocols/avow/avow-lib/src/abi/.*\.idr$|1-formats/k9/spec/proofs/|2-protocols/k9-coordination/tools/validate/proofs/|3-practice/fork-governance/proofs/|3-practice/pin-verify/proofs/|3-practice/proof-gate/proofs/|scripts/idris2-proof-gate\.sh$|scripts/tests/idris2/|3-practice/provisioning/templates/guix/channels\.scm$|3-practice/provisioning/provisioning-standard_praxis\.deed$|3-practice/provisioning/images/guix-ci/|\.github/workflows/echidna-verify\.yml$)' <<<"$changed"; then
             echo "proofs=true" >> "$GITHUB_OUTPUT"
           else
             echo "proofs=false" >> "$GITHUB_OUTPUT"
@@ -100,7 +114,7 @@ jobs:
   agda-lol:
     name: Agda — lol/proofs
     needs: detect-proof-changes
-    if: needs.detect-proof-changes.outputs.proofs == 'true'
+    if: needs.detect-proof-changes.outputs.proofs == 'true' && needs.detect-proof-changes.outputs.agda == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -109,23 +123,7 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Guard — proofs are evicted from this repo
-        id: guard
-        run: |
-          # Same honesty guard idris2-avow got (see its Type-check step),
-          # placed BEFORE the toolchain install so the weekly cron stops
-          # spending minutes bootstrapping for a directory that does not
-          # exist. lol/proofs moved to the lol repository; if the corpus ever
-          # returns here, this job verifies again, unchanged (issue #748).
-          if [ ! -d lol/proofs ]; then
-            echo "::notice title=Agda proofs::lol/proofs is absent here — proofs were evicted to the lol repository. Nothing to type-check; remaining steps skipped."
-            echo "present=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Install Agda
-        if: steps.guard.outputs.present == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y agda agda-stdlib
@@ -133,7 +131,6 @@ jobs:
 
       - name: Type-check proofs
         id: typecheck
-        if: steps.guard.outputs.present == 'true'
         run: |
           set -eo pipefail
           echo "=== Agda proofs under lol/proofs ==="
@@ -154,7 +151,6 @@ jobs:
           fi
 
       - name: Postulate audit
-        if: steps.guard.outputs.present == 'true'
         run: |
           echo "=== Postulate usage in lol/proofs ==="
           grep -rn "postulate" lol/proofs/theories/ || echo "No postulates found"
@@ -170,13 +166,14 @@ jobs:
   idris2-avow:
     name: Idris2 — AVOW consent proofs
     needs: detect-proof-changes
-    if: needs.detect-proof-changes.outputs.proofs == 'true'
+    if: needs.detect-proof-changes.outputs.proofs == 'true' && needs.detect-proof-changes.outputs.avow == 'true'
     runs-on: ubuntu-latest
     # The estate Guix CI image, pinned by digest (canon: the :guix-ci-* keys of
     # 3-practice/provisioning/provisioning-standard_praxis.deed). `container:` is
     # evaluated before checkout, so the digest is a literal here;
     # scripts/check-guix-ci-image-pin.sh fails when it disagrees with the deed.
-    # --privileged: guix-daemon builds in a chroot, which needs CAP_SYS_ADMIN.
+    # The image ships Idris2 in /opt/idris2-guix, so the job starts no daemon,
+    # downloads and builds nothing, and needs no privileges.
     container:
       image: ghcr.io/metadatastician/guix-ci@sha256:cb61e4b4cbb142bfbe2464810eea2aad8d1db45472effb7d357a1c305caf2960
       options: --privileged
@@ -187,63 +184,15 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Start the Guix daemon and install Idris2 0.7.0 from the estate channel (fail-closed)
-        # Toolchain route (PROOF-POLICY §6 deviation, 3-practice/PROOF-STATUS.adoc):
-        # this job runs in the estate Guix CI image (3-practice/provisioning/images/guix-ci),
-        # pinned by digest; the digest is recorded in the canon deed (:guix-ci-image-digest)
-        # and checked by scripts/check-guix-ci-image-pin.sh. Idris2 0.7.0 comes from the
-        # estate channel, module (estate packages idris), through `guix time-machine`
-        # at the pin in the provisioning template; the pin, introduction commit and
-        # OpenPGP fingerprint are read from that template (the single source of
-        # truth) and none is copied here. `guix time-machine -C` authenticates every
-        # channel against its introduction, so an unauthenticated or unreachable
-        # channel fails this step. There is deliberately NO fallback to pack: a
-        # fallback would turn a failed authentication into a green job on an
-        # unpinned tool. The daemon is started in this same step so that it lives
-        # as long as the commands that need it.
+      - name: Use the Idris2 the image ships
         shell: bash
-        env:
-          CHANNELS: 3-practice/provisioning/templates/guix/channels.scm
-          IDRIS2_WANT: "0.7.0"
-          PROFILE_DIR: /opt/idris2-guix
         run: |
           set -euo pipefail
-          [ -f "$CHANNELS" ] || { echo "::error file=$CHANNELS::channels template is missing"; exit 1; }
-          guix --version | head -n 1
-          guix-ci-daemon > "$RUNNER_TEMP/guix-daemon.log" 2>&1 &
-          for _ in $(seq 1 30); do
-            [ -S /var/guix/daemon-socket/socket ] && break
-            sleep 1
-          done
-          if [ ! -S /var/guix/daemon-socket/socket ]; then
-            cat "$RUNNER_TEMP/guix-daemon.log"
-            echo "::error::guix-daemon did not start"
-            exit 1
-          fi
-          # Spec as in provision-lib.sh lang_guix idris2.
-          guix time-machine -C "$CHANNELS" -- package -p "$PROFILE_DIR" \
-            -i idris2 chez-scheme gmp gcc-toolchain
-          got=$("$PROFILE_DIR/bin/idris2" --version)
-          echo "$got"
-          case "$got" in
-            *"$IDRIS2_WANT"*) ;;
-            *) echo "::error::expected Idris2 $IDRIS2_WANT from the estate channel, got: $got"; exit 1 ;;
-          esac
-          echo "$PROFILE_DIR/bin" >> "$GITHUB_PATH"
+          /opt/idris2-guix/bin/idris2 --version
+          echo /opt/idris2-guix/bin >> "$GITHUB_PATH"
 
       - name: Type-check AVOW proofs
         run: |
-          # The per-file `if [ -f ]` guard below was written to tolerate absent
-          # proofs, but the `cd` ahead of it was NOT guarded, so a missing
-          # directory killed the step before the guard could ever run. In this
-          # repo 2-protocols/avow/ holds only BINDING.adoc - the proofs live in the
-          # avow-protocol repository - so the cd always failed and this job was
-          # permanently red. It only became visible once the workflow began
-          # running on pull requests.
-          if [ ! -d 2-protocols/avow/avow-lib ]; then
-            echo "::notice title=AVOW proofs::2-protocols/avow/avow-lib is not present here (this repo carries only the BINDING). Nothing to type-check."
-            exit 0
-          fi
           cd 2-protocols/avow/avow-lib
           for f in src/abi/Consent.idr src/abi/Unsubscribe.idr src/abi/Types.idr; do
             if [ -f "$f" ]; then
@@ -268,11 +217,10 @@ jobs:
     # 2-protocols/overlay/src/abi/OverlayProtocol.idr is deliberately absent:
     # under the overlay's KEEP-SPEC-DEFER-IMPL decision it stays unchecked in
     # CI until a consumer appears (3-practice/PROOF-STATUS.adoc, standards#1436).
-    # Toolchain deviation (PROOF-POLICY section 6), state open until a first green
-    # run is recorded: this job runs in the estate Guix CI image and Idris2 0.7.0 comes from the estate Guix channel
-    # (hyperpolymath/guix-channel), pinned in the provisioning template, not from
-    # pack. The type-check step logs the version and the SHA-256 of the executable it
-    # ran; 3-practice/PROOF-STATUS.adoc carries the full record.
+    # Toolchain deviation (PROOF-POLICY section 6): Idris2 0.7.0 is built into the
+    # estate Guix CI image from the estate channel, not taken from pack. The gate
+    # logs the version and the SHA-256 of the executable it ran;
+    # 3-practice/PROOF-STATUS.adoc carries the full record.
     name: Idris2 — this repository's proofs
     needs: detect-proof-changes
     if: needs.detect-proof-changes.outputs.proofs == 'true'
@@ -281,7 +229,8 @@ jobs:
     # 3-practice/provisioning/provisioning-standard_praxis.deed). `container:` is
     # evaluated before checkout, so the digest is a literal here;
     # scripts/check-guix-ci-image-pin.sh fails when it disagrees with the deed.
-    # --privileged: guix-daemon builds in a chroot, which needs CAP_SYS_ADMIN.
+    # The image ships Idris2 in /opt/idris2-guix, so the job starts no daemon,
+    # downloads and builds nothing, and needs no privileges.
     container:
       image: ghcr.io/metadatastician/guix-ci@sha256:cb61e4b4cbb142bfbe2464810eea2aad8d1db45472effb7d357a1c305caf2960
       options: --privileged
@@ -295,91 +244,31 @@ jobs:
         2-protocols/k9-coordination/tools/validate/proofs:GrammarExtension.idr
         3-practice/fork-governance/proofs:ReportBack.idr
         3-practice/pin-verify/proofs:PinAccept.idr
+        3-practice/proof-gate/proofs:GateVerdict.idr
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Escape-hatch audit (idris2 --check accepts holes, so they are refused here)
+      - name: Use the Idris2 the image ships
         shell: bash
         run: |
           set -euo pipefail
-          bad=0
-          for entry in $PROOFS; do
-            f="${entry%%:*}/${entry#*:}"
-            [ -f "$f" ] || { echo "::error file=$f::proof file is missing"; bad=1; continue; }
-            grep -q '^%default total' "$f" || { echo "::error file=$f::no %default total"; bad=1; }
-            # Comments removed first: the doc comments name what is refused.
-            if sed -E 's/--.*$//; s/\|\|\|.*$//' "$f" \
-               | grep -nE '\b(believe_me|assert_total|assert_smaller|idris_crash|postulate|partial|covering)\b|\?[A-Za-z_]'; then
-              echo "::error file=$f::hole, postulate, believe_me, assert_* or a non-total annotation (lines above)"
-              bad=1
-            fi
-          done
-          exit "$bad"
+          /opt/idris2-guix/bin/idris2 --version
+          echo /opt/idris2-guix/bin >> "$GITHUB_PATH"
 
-      - name: Start the Guix daemon and install Idris2 0.7.0 from the estate channel (fail-closed)
-        # Toolchain route (PROOF-POLICY §6 deviation, 3-practice/PROOF-STATUS.adoc):
-        # this job runs in the estate Guix CI image (3-practice/provisioning/images/guix-ci),
-        # pinned by digest; the digest is recorded in the canon deed (:guix-ci-image-digest)
-        # and checked by scripts/check-guix-ci-image-pin.sh. Idris2 0.7.0 comes from the
-        # estate channel, module (estate packages idris), through `guix time-machine`
-        # at the pin in the provisioning template; the pin, introduction commit and
-        # OpenPGP fingerprint are read from that template (the single source of
-        # truth) and none is copied here. `guix time-machine -C` authenticates every
-        # channel against its introduction, so an unauthenticated or unreachable
-        # channel fails this step. There is deliberately NO fallback to pack: a
-        # fallback would turn a failed authentication into a green job on an
-        # unpinned tool. The daemon is started in this same step so that it lives
-        # as long as the commands that need it.
+      # Exit 1: a fault in a proof. Exit 2: the check could not run. Both fail.
+      - name: Check the proofs
         shell: bash
-        env:
-          CHANNELS: 3-practice/provisioning/templates/guix/channels.scm
-          IDRIS2_WANT: "0.7.0"
-          PROFILE_DIR: /opt/idris2-guix
         run: |
           set -euo pipefail
-          [ -f "$CHANNELS" ] || { echo "::error file=$CHANNELS::channels template is missing"; exit 1; }
-          guix --version | head -n 1
-          guix-ci-daemon > "$RUNNER_TEMP/guix-daemon.log" 2>&1 &
-          for _ in $(seq 1 30); do
-            [ -S /var/guix/daemon-socket/socket ] && break
-            sleep 1
-          done
-          if [ ! -S /var/guix/daemon-socket/socket ]; then
-            cat "$RUNNER_TEMP/guix-daemon.log"
-            echo "::error::guix-daemon did not start"
-            exit 1
-          fi
-          # Spec as in provision-lib.sh lang_guix idris2.
-          guix time-machine -C "$CHANNELS" -- package -p "$PROFILE_DIR" \
-            -i idris2 chez-scheme gmp gcc-toolchain
-          got=$("$PROFILE_DIR/bin/idris2" --version)
-          echo "$got"
-          case "$got" in
-            *"$IDRIS2_WANT"*) ;;
-            *) echo "::error::expected Idris2 $IDRIS2_WANT from the estate channel, got: $got"; exit 1 ;;
-          esac
-          echo "$PROFILE_DIR/bin" >> "$GITHUB_PATH"
+          read -ra proofs <<<"$PROOFS"
+          bash scripts/idris2-proof-gate.sh --want 0.7.0 "${proofs[@]}" 2>&1 | tee idris2-standards.log
 
-      - name: Type-check (fail-closed)
+      - name: The check itself still catches planted faults
         shell: bash
-        run: |
-          set -euo pipefail
-          idris2 --version | tee idris2-standards.log
-          sha256sum "$(readlink -f "$(command -v idris2)")" | tee -a idris2-standards.log
-          for entry in $PROOFS; do
-            dir="${entry%%:*}" file="${entry#*:}"
-            echo "--- $dir/$file ---" | tee -a idris2-standards.log
-            out=$(cd "$dir" && idris2 --check --total "$file" 2>&1) || { printf '%s\n' "$out" | tee -a idris2-standards.log; exit 1; }
-            printf '%s\n' "$out" | tee -a idris2-standards.log
-            # idris2 exits 0 on some errors: a missing Prelude did, measured
-            # 2026-11-09. Any reported error fails the check.
-            if printf '%s\n' "$out" | grep -q '^Error'; then
-              echo "::error file=$dir/$file::idris2 reported an error but exited 0"; exit 1
-            fi
-          done
+        run: bash scripts/tests/idris2/idris2-proof-gate-test.sh
 
       # The renderer is tied to ReportBack.idr by an exhaustive differential
       # test (scripts/tests/report-back-model-test.sh) over the committed case
@@ -413,6 +302,20 @@ jobs:
           fi
           echo "pin-accept-cases.tsv: $(wc -l < pin-accept-cases.tsv) cases, as the model prints them" | tee -a "$GITHUB_WORKSPACE/idris2-standards.log"
 
+      # And scripts/idris2-proof-gate.sh is tied to GateVerdict.idr by the test above.
+      - name: Case table matches the GateVerdict model
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd 3-practice/proof-gate/proofs
+          idris2 GateVerdict.idr --exec main > "$RUNNER_TEMP/gate-verdict-cases.tsv"
+          if ! cmp -s "$RUNNER_TEMP/gate-verdict-cases.tsv" gate-verdict-cases.tsv; then
+            echo "::error file=3-practice/proof-gate/proofs/gate-verdict-cases.tsv::differs from what GateVerdict.idr prints; regenerate it with: idris2 GateVerdict.idr --exec main > gate-verdict-cases.tsv"
+            diff "$RUNNER_TEMP/gate-verdict-cases.tsv" gate-verdict-cases.tsv | head -20
+            exit 1
+          fi
+          echo "gate-verdict-cases.tsv: $(wc -l < gate-verdict-cases.tsv) cases, as the model prints them" | tee -a "$GITHUB_WORKSPACE/idris2-standards.log"
+
       - name: Upload log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -438,5 +341,7 @@ jobs:
           echo "| Idris2 a2ml | _evicted — a2ml project officially retired 2026-09-17 |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Idris2 avow | ${{ needs.idris2-avow.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Idris2 this repository (K9 Hunt gate, coordination.k9 grammar) | ${{ needs.idris2-standards.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`skipped\` means not checked in this run: no proof source changed, or the corpus is not in this repository. It is not a pass." >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "See artefacts for verification logs." >> "$GITHUB_STEP_SUMMARY"

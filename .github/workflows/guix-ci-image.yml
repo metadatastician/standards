@@ -36,7 +36,7 @@ jobs:
     # Only main publishes; a dispatch from any other branch is skipped.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75 # the build took 26 minutes before it also built Idris2
     # Least privilege: write access exists on this job only.
     permissions:
       contents: read
@@ -89,6 +89,16 @@ jobs:
             guix-ci-daemon & sleep 5
             HOME=/tmp/job timeout 600 guix time-machine --no-substitutes \
               -C /usr/local/share/guix-ci/channels.scm -- describe'
+
+      # The image is not published unless the checker in it refuses every planted
+      # fault, accepts every sound proof, and does both with no network.
+      - name: Proof gate check (the shipped Idris2, offline)
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --network none -v "$PWD:/repo:ro" -w /repo \
+            -e PATH=/opt/idris2-guix/bin:/usr/local/bin:/usr/bin:/bin "$IMAGE:$TAG" \
+            bash scripts/tests/idris2/idris2-proof-gate-test.sh
 
       - name: Log in to GHCR
         shell: bash
