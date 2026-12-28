@@ -321,6 +321,11 @@
 #     build/guix.scm but only a root manifest.scm. A repository that carries
 #     only build/manifest.scm without declaring the capability now reports
 #     VESTIGIAL, where the old row could not see the file.
+#   * [baseline] stops offering the retired A2ML spellings (#1631, owner
+#     decision 2026-11-16): 0-AI-MANIFEST.a2ml no longer satisfies the manifest
+#     row, and the rsr-profile.a2ml row is gone, because the checker already
+#     exits 2 without a profile. A repository whose only manifest is the .a2ml
+#     file now reports MISSING BASELINE. The mirror shows the deed forms.
 #
 # Sequence, per [canon].order: the spine re-adopts the gates hash first, then
 # this releases.
@@ -375,11 +380,11 @@ criteria = { path = "0-canon/rsr/rsr-criteria-v2.a2ml",           # relocated fr
              slot = "criteria", normative = true }
 
 gates = { path = ".machine_readable/template-capability-gates.toml",  # from .machine_readable/
-          sha256 = "072fc10094f85a09aaa324fb61d823f7386f77f5f57cb248ed8778f85e0e969e",
+          sha256 = "54610111427ff2a2bffc7eba15da7dd1fa770a0fcf57ff43b23704170c1d8b1e",
           slot = "gates", normative = true }
 
 applicability = { path = "0-canon/TEMPLATE-APPLICABILITY-POLICY.adoc",
-                  sha256 = "426aa4e99785df1d14c5e65062b199c9738a581c534ff7fe02a805b8fcd420a1",
+                  sha256 = "226c02674137d2d9d960bc1d00b28fef60770d0f9cd00d9cdd0628b81d7a8d75",
                   slot = "applicability", normative = true }
 
 lifecycle = { path = "0-canon/rsr/SCAFFOLD-LIFECYCLE.adoc",

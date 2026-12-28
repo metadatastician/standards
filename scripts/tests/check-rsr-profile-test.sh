@@ -9,7 +9,7 @@
 #          never satisfy it and posted a permanent MISSING;
 #   #1227  [baseline] had no reader at all — a repo could pass while missing
 #          its LICENSE (the .well-known row also predated the www/ migration);
-#   #1229  the baseline demanded 0-AI-MANIFEST.a2ml after the template retired
+#   #1229, #1631  the baseline demanded 0-AI-MANIFEST.a2ml after the template retired
 #          that spelling for .deed.
 # Plus the carrier-list parse fix: the [carrier]/[canon] arrays are multi-line
 # and were read with a single-line reader, so no entry ever applied.
@@ -129,7 +129,13 @@ d=$(repo wellknown); rm -rf "$d/www/.well-known"; mkdir -p "$d/.well-known"; : >
 assert ".well-known/ at the root still conforms (pre-migration repositories)" 0 "rsr-profile check: OK" bash "$CHECK" "$d"
 
 d=$(repo nomanifest); rm "$d/0-AI-MANIFEST.deed"; : > "$d/0-AI-MANIFEST.a2ml"
-assert "#1229: 0-AI-MANIFEST.a2ml still conforms" 0 "rsr-profile check: OK" bash "$CHECK" "$d"
+assert "#1631: the retired 0-AI-MANIFEST.a2ml no longer conforms" 1 "MISSING BASELINE: 0-AI-MANIFEST.deed" bash "$CHECK" "$d"
+if section_paths="$(awk '/^\[baseline\]$/{f=1;next} /^\[/{f=0} f && /^paths/' "$SCRIPT_DIR/../../.machine_readable/template-capability-gates.toml")" \
+   && [ -n "$section_paths" ] && ! grep -qF '.a2ml' <<<"$section_paths"; then
+  echo "PASS: #1631: the shipped [baseline] offers no .a2ml spelling"; pass=$((pass + 1))
+else
+  echo "FAIL: #1631: the shipped [baseline] is unreadable or still offers an .a2ml spelling"; fail=$((fail + 1))
+fi
 
 d=$(repo nomd); rm "$d/0-AI-MANIFEST.deed"
 assert "no AI manifest in either spelling fails" 1 "MISSING BASELINE" bash "$CHECK" "$d"
