@@ -74,8 +74,8 @@
 #   render-comment --issue N --action close|reopen [--repo R] [--ref REF]
 #                  [--evaluated FILE] [--commit SHA] [LEDGER]
 #       The Markdown comment for a close or reopen. Its last line is the
-#       marker <!-- issue-evidence-bot: row-sha256=HASH --> (HASH = sha256 of
-#       the row's ledger line), by which the workflow recognises its own work.
+#       marker <!-- issue-evidence-bot: row-sha3-512=HASH --> (HASH = SHA3-512
+#       of the row's ledger line), by which the workflow recognises its own work.
 #       --commit SHA (a full commit id, with --evaluated) names the evaluated
 #       commit as data instead of resolving --ref: no git repository is read,
 #       which is how the workflow's apply job renders from a fetched ledger.
@@ -165,7 +165,7 @@ trap cleanup EXIT
 
 need_tools() {
   local t
-  for t in jq git grep sha256sum timeout mktemp; do
+  for t in jq git grep openssl timeout mktemp; do
     command -v "$t" >/dev/null 2>&1 || fail_internal "$t not found on PATH"
   done
   TMPD="$(mktemp -d)" || fail_internal "mktemp failed"
@@ -925,7 +925,7 @@ def inert: gsub("@"; "@​");
        "Fix the regression, or correct the ledger row in a reviewed pull request. The bot closes the issue again once every check holds."
      end),
     "",
-    "<!-- issue-evidence-bot: row-sha256=\($hash) -->" ]
+    "<!-- issue-evidence-bot: row-sha3-512=\($hash) -->" ]
 | join("\n")
 '
 
@@ -964,7 +964,7 @@ cmd_render_comment() {
     evaluate_into "$TMPD/one.jsonl" "$TMPD/one.evaluated"
     ev="$(cat "$TMPD/one.evaluated")"
   fi
-  hash="$(printf '%s' "$line" | sha256sum | cut -d' ' -f1)"
+  hash="$(printf '%s' "$line" | openssl dgst -sha3-512 -r | cut -d' ' -f1)"
   printf '%s\n' "$line" | jq -r --arg action "$ACTION" --arg commit "$COMMIT" --arg hash "$hash" \
     --arg ledger "$LEDGER" --argjson ev "$ev" '. as $row | '"$RENDER_JQ"
 }
