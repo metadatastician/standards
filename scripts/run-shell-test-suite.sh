@@ -49,6 +49,8 @@ HEAVY_TESTS=(
 DEDICATED_TESTS=(
   scripts/tests/agda/agda-trusted-base-test.sh=.github/workflows/proof-receipt-tools.yml
   scripts/tests/bun/uuid-v8-gen-test.sh=.github/workflows/deed-conformance.yml
+  scripts/tests/nickel/ci-pipeline-nickel-step-test.sh=.github/workflows/k9-contractile.yml
+  scripts/tests/nickel/contractile-run-defaults-test.sh=.github/workflows/k9-contractile.yml
   scripts/tests/rust/uuid-v8-rs-test.sh=.github/workflows/deed-conformance.yml
 )
 # END DEDICATED_TESTS

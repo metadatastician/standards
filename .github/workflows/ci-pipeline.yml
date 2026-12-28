@@ -65,6 +65,12 @@ on:
           the guard against a pipeline that passes by matching nothing.
         type: boolean
         default: true
+      nickel_evaluation_blocks:
+        description: >-
+          Fail the Nickel job when a file typechecks but a top-level field
+          cannot be evaluated. False reports it as a warning.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -408,8 +414,10 @@ jobs:
           chmod +x "$RUNNER_TEMP/nickel"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
-      - name: Nickel format check + typecheck
+      - name: Nickel format check + typecheck + evaluate
         shell: bash
+        env:
+          EVALUATION_BLOCKS: ${{ inputs.nickel_evaluation_blocks }}
         run: |
           set -euo pipefail
 
@@ -437,6 +445,44 @@ jobs:
           FAILED=0
           TYPECHECKED=0
           SKIPPED=()
+
+          # TYPECHECKING IS NOT EVALUATION (standards#999, ruling D169). Outside
+          # an annotated block Nickel's typecheck is gradual, so a file that calls
+          # a function that does not exist typechecks and then cannot be
+          # evaluated at all. `evaluate` runs `nickel export` to see that.
+          #
+          # It goes one top-level field at a time: a whole-file export stops at
+          # the first error, and in a file that also holds schemas that is a
+          # "missing definition", which would hide the real defect behind it.
+          # A defect nested beside such a schema in ONE field can still hide.
+          #
+          # Two errors are not defects. A schema field with no value yet
+          # ("missing definition") and a function ("non serializable term") are
+          # what a contract library is made of. They are counted as not
+          # evaluable alone, never as evaluated. Every other error is reported.
+          EVALUATED=0
+          NOT_ALONE=0
+          EVAL_FAILED=0
+          evaluate() {
+            local f="$1" label="$2" out rc=0 first
+            shift 2
+            out="$(NO_COLOR=1 timeout 60 nickel export "$@" "$f" 2>&1 >/dev/null)" || rc=$?
+            if [ "$rc" -eq 0 ]; then EVALUATED=$((EVALUATED + 1)); return 0; fi
+            first="$(sed -n '/^error/{p;q;}' <<< "$out")"
+            case "$first" in
+              'error: missing definition for '*|'error: non serializable term'*)
+                NOT_ALONE=$((NOT_ALONE + 1)); return 0 ;;
+            esac
+            [ "$rc" -ne 124 ] || first="no result within 60 seconds"
+            EVAL_FAILED=$((EVAL_FAILED + 1))
+            printf '%s\n' "$out"
+            if [ "$EVALUATION_BLOCKS" = true ]; then
+              echo "::error file=$f::typechecks but does not evaluate (${label}): ${first:-nickel exited $rc}"
+              FAILED=1
+            else
+              echo "::warning file=$f::typechecks but does not evaluate (${label}): ${first:-nickel exited $rc}"
+            fi
+          }
 
           for f in "${FILES[@]}"; do
             # --check is read-only: it reports, it does not rewrite the file.
@@ -467,8 +513,21 @@ jobs:
               continue
             fi
 
-            nickel typecheck "$f" || { echo "::error file=$f::failed nickel typecheck"; FAILED=1; }
             TYPECHECKED=$((TYPECHECKED + 1))
+            nickel typecheck "$f" || { echo "::error file=$f::failed nickel typecheck"; FAILED=1; continue; }
+
+            # The path becomes a Nickel string literal: jq escapes the quotes
+            # and backslashes, and \% stops "%{" from interpolating.
+            LIT="$(jq -rn --arg p "$PWD/$f" '$p | tojson | gsub("%"; "\\%")')"
+            if FIELDS="$(nickel export <<< "std.record.fields (import $LIT)" 2>/dev/null)" \
+               && [ "$(jq length <<< "$FIELDS")" -gt 0 ]; then
+              while IFS= read -r field; do
+                evaluate "$f" "field $field" --field "$field"
+              done < <(jq -r '.[] | tojson' <<< "$FIELDS")
+            else
+              # Not a record, or the file fails before its fields can be listed.
+              evaluate "$f" "whole file"
+            fi
           done
 
           # Narrowing a file set must never be able to manufacture a pass.
@@ -483,6 +542,9 @@ jobs:
             echo "- format checked: **${#FILES[@]}**"
             echo "- typechecked: **${TYPECHECKED}**"
             echo "- typecheck skipped (untracked import): **${#SKIPPED[@]}**"
+            echo "- fields evaluated: **${EVALUATED}**"
+            echo "- fields not evaluable alone (schema without a value, or a function): **${NOT_ALONE}**"
+            echo "- fields that do not evaluate: **${EVAL_FAILED}**"
             echo "- k9 contracts excluded (\`*.k9.ncl\`, not Nickel): **${N_K9}**"
             echo "- archived files excluded (\`9-archive/\`, frozen history): **${N_ARCHIVED}**"
             if [ "${#SKIPPED[@]}" -gt 0 ]; then
@@ -496,7 +558,7 @@ jobs:
             echo ""
           } >> "$GITHUB_STEP_SUMMARY"
 
-          exit "$FAILED"
+          echo "Nickel fields: ${EVALUATED} evaluated, ${NOT_ALONE} not evaluable alone, ${EVAL_FAILED} failed to evaluate"
           exit "$FAILED"
 
   # ───────────────────────────────────────────────────────────────────────
