@@ -10,7 +10,7 @@
 # Arrays are kept single-line so the checker can parse them with grep.
 
 [meta]
-version = "0.4.0"
+version = "0.4.1"
 policy = "0-canon/TEMPLATE-APPLICABILITY-POLICY.adoc"
 
 [capabilities]
@@ -87,10 +87,11 @@ paths = ["README.adoc", "EXPLAINME.adoc|docs/EXPLAINME.adoc", "LICENSE", "SECURI
 "build/container/Containerfile|container/Containerfile|Containerfile" = "container"
 # Guix is primary; Nix is fallback-only (criterion 1.2.1). As two separate rows
 # this demanded BOTH, so every repo that correctly retired Nix failed the gate.
-# manifest.scm is the estate's Guix convention and was missing from this row
-# (#894); flake.nix is gone because Nix is retired (#1125) — leaving it made a
+# manifest.scm is the estate's Guix convention and was missing from this row,
+# then only its root spelling was added; build/ has both names now (#894).
+# flake.nix is gone because Nix is retired (#1125) — leaving it made a
 # retired toolchain count as a satisfied build gate.
-"guix.scm|build/guix.scm|manifest.scm" = "reproducible-build"
+"guix.scm|build/guix.scm|manifest.scm|build/manifest.scm" = "reproducible-build"
 "affinescript/" = "affinescript"
 "benches/" = "benchmarks"
 ".github/workflows/release.yml" = "published-package"
