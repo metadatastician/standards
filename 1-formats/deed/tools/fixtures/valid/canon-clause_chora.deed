@@ -5,7 +5,7 @@
   :schema-version "1.0.0"
   :canonical-name "canon-clause"
   (canon
-    :version "2.2.0"
+    :version "2.2.1"
     :criteria-sha256 "6a5aa8857bd0d0d58ef48827938ca17c251b6b854dacf59d306388d61694d82a"
-    :gates-sha256 "96caff54084c3b2de640f39946a2544970f2e45c437659df071d44752129daf8"
+    :gates-sha256 "54610111427ff2a2bffc7eba15da7dd1fa770a0fcf57ff43b23704170c1d8b1e"
     :lockstep-since "2026-09-17"))
