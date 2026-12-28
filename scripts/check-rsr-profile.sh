@@ -748,6 +748,8 @@ fi
 # it does not declare.
 declare -A PARTIAL_ROW=()
 if [ -n "$PARTIAL" ]; then
+  _tiers="$(printf '%s\n' "$PARTIAL" | awk -F '\t' '$1 == "P" { print $2 }' | sort -u)" && [ -n "$_tiers" ] || {
+    echo "ERROR: $DEED: the tiers of (rsr-profile (partial …)) could not be listed" >&2; exit 2; }
   while IFS= read -r _c; do
     [ -n "$_c" ] || continue
     case " $PARTIAL_TIERS " in *" $_c "*) ;; *)
@@ -770,7 +772,7 @@ if [ -n "$PARTIAL" ]; then
     done <<< "$PARTIAL"
     [ -n "$_left" ] || {
       echo "ERROR: $DEED: (partial (tier :capability \"$_c\")) names every row of $_c; that is the whole tier, so declare the capability" >&2; exit 2; }
-  done <<< "$(printf '%s\n' "$PARTIAL" | awk -F '\t' '$1 == "P" { print $2 }' | sort -u)"
+  done <<< "$_tiers"
 fi
 
 # Folded baseline metadata is recognized from validated native AST nodes,
