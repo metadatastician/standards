@@ -49,7 +49,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 WF="${IEW_REUSABLE:-$REPO_ROOT/.github/workflows/issue-evidence-reusable.yml}"
 CALLER="${IEW_CALLER:-$REPO_ROOT/.github/workflows/issue-evidence.yml}"
 SRC="${IEW_SCRIPTS:-$REPO_ROOT/scripts}"
-for t in yq jq git sha256sum; do
+for t in yq jq git openssl; do
   command -v "$t" >/dev/null 2>&1 || { echo "SKIP: $t not found on PATH" >&2; exit 77; }
 done
 WORK="$(mktemp -d)"
@@ -173,7 +173,7 @@ ROW4="$(row 4 moot '[{"kind":"path-present","path":"gone.txt"},{"kind":"path-pre
 ROW5="$(row 5 landed '[{"kind":"path-present","path":"README.adoc"}]')"
 ROW6="$(row 6 landed '[{"kind":"script","path":"scripts/cannot.sh"}]')"
 ROW7="$(row 7 landed '[{"kind":"script","path":"scripts/evidence.sh"},{"kind":"path-present","path":"README.adoc"}]')"
-hash_of() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
+hash_of() { printf '%s' "$1" | openssl dgst -sha3-512 -r | cut -d' ' -f1; }
 
 # The benign and the malicious evidence script for row 7. The malicious one
 # exits 0 like the benign one, and meanwhile attacks whatever runs after it in
@@ -260,7 +260,7 @@ timeline() {
   for w in "$@"; do
     case "$w" in
       mark:*) item="$(jq -c -n --arg b "$BOT" --arg h "${w#mark:}" \
-        '{event: "commented", user: {login: $b}, actor: {login: $b}, body: ("**issue-evidence:** closing.\n\n<!-- issue-evidence-bot: row-sha256=" + $h + " -->")}')" ;;
+        '{event: "commented", user: {login: $b}, actor: {login: $b}, body: ("**issue-evidence:** closing.\n\n<!-- issue-evidence-bot: row-sha3-512=" + $h + " -->")}')" ;;
       closed:*) item="$(jq -c -n --arg u "${w#closed:}" '{event: "closed", actor: {login: $u}}')" ;;
     esac
     out="$(jq -c --argjson it "$item" '. + [$it]' <<<"$out")"
@@ -548,7 +548,7 @@ verdict "the regression reopen comment of #4 is what render-comment writes" [ "$
 body5="$(cat "$WORK/normal/gh/body-reopen-5.txt" 2>/dev/null)"
 verdict "the removed-row reopen of #5 says the row was removed" grep -qF "the row was removed" <<<"$body5"
 verdict "... and carries the marker of the row it closed on" \
-  [ "$(tail -n 1 <<<"$body5")" = "<!-- issue-evidence-bot: row-sha256=$(hash_of "$ROW5") -->" ]
+  [ "$(tail -n 1 <<<"$body5")" = "<!-- issue-evidence-bot: row-sha3-512=$(hash_of "$ROW5") -->" ]
 verdict "no comment notifies anyone (@ is made inert)" [ -z "$(bodies_of normal | grep -E '@[a-z]' || true)" ]
 echo "=== (iii) only the scripts job runs repository code ==="
 verdict "the evidence scripts ran in the scripts job" [ -e "$WORK/normal/marks/scripts" ]

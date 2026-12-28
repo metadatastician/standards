@@ -2,7 +2,7 @@
 ; SPDX-License-Identifier: MPL-2.0
 ; SPDX-License-Identifier: CC-BY-SA-4.0
 ;
-; DEED clause profile: (rsr-profile …) in <repo>_chora.deed, v1.1.0 (DRAFT)
+; DEED clause profile: (rsr-profile …) in <repo>_chora.deed, v1.2.0 (DRAFT)
 ; Prose and rationale: docs/estate-reconciliation/A7-contractiles-descriptiles-anchor.adoc
 ; section 10 (the check-rsr-profile.sh row) and ruling J39 of 2026-11-15 (one
 ; grammar owns the clause's keys; scripts/check-rsr-profile.sh and every other
@@ -33,6 +33,10 @@
 ;     module once; an :at path is repo-relative (no leading "/", no "." or
 ;     ".." segment, no "//") and concrete (no "*", "?", "[", "]" or "|"),
 ;     with a trailing "/" for a directory, and appears once in its module.
+;   * (partial …) at most once, holding one or more (tier :capability …
+;     :carries … :why …), each member exactly once; :carries is non-empty,
+;     its items not empty and each once; :why is not blank; a :capability
+;     names one tier once.
 ; Whether a capability or preset is known is the gate table's business
 ; (0-canon/template-capability-gates.toml), checked by check-rsr-profile.sh.
 
@@ -46,6 +50,7 @@ rsr-profile-member = ( %s":version"          token-sep string )
                    / ( %s":add"              token-sep str-list )
                    / ( %s":remove"           token-sep str-list )
                    / rsr-profile-layout
+                   / rsr-profile-partial
                    / rsr-profile-notes
                    ; :spec names the criteria canon ("rsr-criteria-v2") and
                    ; :declares-against its version. :role is read by
@@ -76,3 +81,19 @@ rsr-profile-layout = "(" %s"layout" 1*(token-sep layout-module) [token-sep] ")"
 layout-module      = "(" %s"module" 1*(token-sep layout-member) [token-sep] ")"
 layout-member      = ( %s":gate" token-sep string )
                    / ( %s":at"   token-sep str-list1 )
+
+; (partial …), v1.2.0 (ruling D139, standards#895): the repo carries part of a
+; tier and says so. Without it a repo with MAINTAINERS but no AUDIT had no
+; honest profile: declaring governance-tier claims criteria it cannot pass, and
+; not declaring it made the file it does carry VESTIGIAL. The capability stays
+; undeclared, so nothing is scored that the repo does not claim; :carries names
+; the gate-table rows it does carry, each by one of the row's alternatives as
+; the table writes it. check-rsr-profile.sh requires each named row to be
+; present, still reports an unnamed one that is present as VESTIGIAL, and
+; refuses a tier that is also declared or is carried whole. Which capabilities
+; are tiers is decided there: only governance-tier is.
+rsr-profile-partial = "(" %s"partial" 1*(token-sep partial-tier) [token-sep] ")"
+partial-tier       = "(" %s"tier" 1*(token-sep partial-member) [token-sep] ")"
+partial-member     = ( %s":capability" token-sep string )
+                   / ( %s":carries"    token-sep str-list1 )
+                   / ( %s":why"        token-sep string )
