@@ -51,7 +51,10 @@ Tier rules: `docs/CICD-SIGNAL-DISCIPLINE.adoc`, section "Estate canon".
 | The estate Actions allowlist. *Apply at the tail of the sweep, never before.*
 
 | `autolinks/*.json`
-| Autolink references per profile; `base` plus language/proof additions.
+| Autolink references per profile; `base` plus language/proof additions. No
+  script in this repository applies these files yet, and
+  `.machine_readable/autolinks.a2ml` also claims to be the source; which one
+  wins is open in standards#1645.
 |===
 
 == Identity is the target, `source_type`, and shape — never the name
