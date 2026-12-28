@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: CC-BY-SA-4.0
-= Hyperpolymath YAML, KYAML and yq Policy
+= Hyperpolymath YAML and KYAML Policy
 Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
 :toc:
 :toc-placement: preamble
 
 Canonical policy for how YAML is *read*, *written* and *authored* across all
 hyperpolymath and metadatastician repositories.
+
+*Route clarification (2026-10-25):* kyq is the estate gate interface for
+TOML, Dhall, KYAML and I-JSON/JCS; wider projection belongs to kyX. The yq
+commands below are transitional enforcement while kyq lacks a working
+validated executable, not the destination architecture. See
+link:DATA-FORMAT-ROUTING.adoc[Estate data-format routing].
 
 Ruled by the owner on 2026-09-22. This document distinguishes sharply between
 rules that are *in force now* and rules that are *sequenced behind a proof*.
