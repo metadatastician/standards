@@ -34,6 +34,7 @@
     :licensing "3-practice/LICENCE-POLICY.adoc"
     :agent-policy ".claude/CLAUDE.md")
   (routing
+    :data-formats "3-practice/DATA-FORMAT-ROUTING.adoc"
     :deed "1-formats/deed/"
     :contracts "1-formats/k9/"
     :coordination "2-protocols/k9-coordination/"
