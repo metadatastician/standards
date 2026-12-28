@@ -72,13 +72,17 @@ const EXPECTED = [
 ];
 
 // The specification's table of clause modules says each module's version and
-// status, so a reader need not open seventeen files. It must not drift from
+// status, so a reader need not open every module. It must not drift from
 // what each header says of itself.
 describe("clause module status table (DEED-GRAMMAR-SPEC.adoc)", () => {
   const SPEC = join(import.meta.dir, "../spec");
   const table = readFileSync(join(SPEC, "DEED-GRAMMAR-SPEC.adoc"), "utf8").split("[[clause-modules]]")[1]?.split("\n|===")[1] ?? "";
   const rows = new Map([...table.matchAll(/^\| `([a-z-]+\.abnf)` ([0-9.]+)\n\| (\S+)/gm)].map((m) => [m[1], { version: m[2], status: m[3] }]));
   const modules = readdirSync(join(SPEC, "abnf/clauses")).filter((n) => n.endsWith(".abnf")).sort();
+  test("the table is what gen-clause-module-table.sh generates", () => {
+    const run = Bun.spawnSync(["bash", join(import.meta.dir, "gen-clause-module-table.sh"), "--check"]);
+    expect(run.exitCode, run.stderr.toString()).toBe(0);
+  });
   test("one row for each module, and no other", () => {
     expect([...rows.keys()].sort()).toEqual(modules);
   });

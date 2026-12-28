@@ -406,7 +406,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: hyperpolymath/hypatia
-          ref: adb2f41db34156cf81b2508f6596a10c7f076098
+          ref: b7a2357512cf53069af64d1942b231efe85e5435
           path: .hypatia-projection-source
           persist-credentials: false
       - name: Build the real SARIF renderer
