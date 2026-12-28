@@ -385,7 +385,8 @@ for (const name of CONTRACTILES_GRAMMAR_REJECTS) {
 // (rsr-profile …) (A7 10, J39; clauses/rsr-profile.abnf). Invalid fixtures whose
 // defect rsr-profile.abnf itself expresses: an unknown field or sub-clause, a
 // value of the wrong kind, a non-prose (notes …), a (layout …) member other than
-// (module :gate "…" :at ("…" …)). The others break a SEMANTIC side condition
+// (module :gate "…" :at ("…" …)), a (partial …) member other than
+// (tier :capability "…" :carries ("…" …) :why "…"). The others break a SEMANTIC side condition
 // (presence, once-only, placement, empty or repeated items, an :at path that
 // is not a concrete repo-relative path),
 // which only deed_lint.js --rsr-profile checks. Every invalid fixture is in
@@ -396,6 +397,7 @@ for (const name of CONTRACTILES_GRAMMAR_REJECTS) {
     "policy-field_chora.deed", "role-symbol_chora.deed", "unknown-clause_chora.deed", "unknown-field_chora.deed",
     "layout-at-empty_chora.deed", "layout-at-string_chora.deed", "layout-empty_chora.deed", "layout-field_chora.deed",
     "layout-gate-symbol_chora.deed", "layout-in-notes_chora.deed", "layout-unknown-clause_chora.deed", "layout-unknown-member_chora.deed",
+    "partial-empty_chora.deed", "partial-field_chora.deed", "partial-unknown-clause_chora.deed", "partial-unknown-member_chora.deed", "partial-carries-empty_chora.deed", "partial-carries-string_chora.deed", "partial-why-symbol_chora.deed",
   ];
   const RSR_PROFILE_SEMANTIC_ONLY = [
     "0-AI-MANIFEST.deed", "capabilities-duplicate_chora.deed", "capabilities-empty-no-preset_chora.deed", "capabilities-empty-string_chora.deed",
@@ -405,6 +407,7 @@ for (const name of CONTRACTILES_GRAMMAR_REJECTS) {
     "layout-at-absolute_chora.deed", "layout-at-alternation_chora.deed", "layout-at-dot_chora.deed", "layout-at-dotdot_chora.deed",
     "layout-at-duplicate_chora.deed", "layout-at-emptyseg_chora.deed", "layout-at-glob_chora.deed", "layout-gate-twice_chora.deed",
     "layout-no-at_chora.deed", "layout-no-gate_chora.deed", "layout-twice_chora.deed",
+    "partial-twice_chora.deed", "partial-tier-twice_chora.deed", "partial-carries-duplicate_chora.deed", "partial-no-why_chora.deed", "partial-blank-why_chora.deed", "partial-no-carries_chora.deed", "partial-no-capability_chora.deed",
   ];
   const profileOk = (text, name) => {
     try {

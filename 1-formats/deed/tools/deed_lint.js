@@ -3283,15 +3283,17 @@ export class RsrProfileError extends LintError {
   }
 }
 
-/** The clause's fields and their value kinds; (notes …) and (layout …) are its sub-clauses. */
+/** The clause's fields and their value kinds; (notes …), (layout …) and (partial …) are its sub-clauses. */
 const RSR_PROFILE_SPEC = {
   version: "string", spec: "string", "declares-against": "string", role: "string", preset: "string",
   capabilities: "list", add: "list", remove: "list",
 };
 export const RSR_PROFILE_FIELDS = Object.freeze(Object.keys(RSR_PROFILE_SPEC));
-export const RSR_PROFILE_CLAUSES = Object.freeze(["notes", "layout"]);
+export const RSR_PROFILE_CLAUSES = Object.freeze(["notes", "layout", "partial"]);
 /** The members of a (layout (module …)) binding (owner ruling 2026-11-16). */
 export const RSR_PROFILE_LAYOUT_FIELDS = Object.freeze(["gate", "at"]);
+/** The members of a (partial (tier …)) declaration (ruling D139, standards#895). */
+export const RSR_PROFILE_PARTIAL_FIELDS = Object.freeze(["capability", "carries", "why"]);
 
 /**
  * Why an (rsr-profile (layout (module :at …))) path is not a concrete,
@@ -3361,8 +3363,46 @@ function checkRsrLayout(members, E) {
 }
 
 /**
+ * Check the members of (rsr-profile (partial …)): one or more
+ * (tier :capability "…" :carries ("…" …) :why "…"), each capability once.
+ * Returns [{capability, carries, why}]. Whether the capability is a tier and
+ * :carries names its rows is check-rsr-profile.sh's to decide.
+ */
+function checkRsrPartial(members, E) {
+  if (members.length === 0) throw E("(rsr-profile (partial …)) holds at least one (tier …)");
+  const out = [];
+  for (const m of members) {
+    if (m[0] !== "clause" || m[1] !== "tier") throw E("(rsr-profile (partial …)) holds (tier …) clauses only (J39: an unknown key refuses the clause)");
+    const t = new Map();
+    for (const n of m[2]) {
+      if (n[0] !== "field") throw E("(rsr-profile (partial (tier …))) holds :capability, :carries and :why only");
+      if (n[3]) throw E(`'!' belongs only on a rule's :id in a contractile-deed, not on (tier :${n[1]})`);
+      if (!RSR_PROFILE_PARTIAL_FIELDS.includes(n[1])) throw E(`(rsr-profile (partial (tier …))) has no field :${n[1]} (J39: an unknown key refuses the clause)`);
+      if (t.has(n[1])) throw E(`(rsr-profile (partial (tier …))) carries :${n[1]} once`);
+      const v = n[2];
+      if (n[1] !== "carries") {
+        if (v[0] !== "string" || !/[^ \t\r\n]/.test(v[1])) throw E(`(rsr-profile (partial (tier :${n[1]}))) must be a non-blank string`);
+        t.set(n[1], v[1]);
+        continue;
+      }
+      if (v[0] !== "list" || v[1].length === 0 || !v[1].every((x) => x[0] === "string" && x[1] !== "")) {
+        throw E("(rsr-profile (partial (tier :carries))) must be a non-empty list of non-empty strings");
+      }
+      const xs = v[1].map((x) => x[1]);
+      const dup = xs.find((x, i) => xs.indexOf(x) !== i);
+      if (dup !== undefined) throw E(`(rsr-profile (partial (tier :carries))) names "${dup}" once`);
+      t.set("carries", xs);
+    }
+    for (const k of RSR_PROFILE_PARTIAL_FIELDS) if (!t.has(k)) throw E(`(rsr-profile (partial (tier …))) is missing :${k}`);
+    if (out.some((x) => x.capability === t.get("capability"))) throw E(`(rsr-profile (partial …)) names the tier "${t.get("capability")}" once`);
+    out.push({ capability: t.get("capability"), carries: t.get("carries"), why: t.get("why") });
+  }
+  return out;
+}
+
+/**
  * Check the (rsr-profile …) clause of a repo deed. Returns null when the deed
- * carries none; otherwise {role, preset, capabilities, add, remove, layout}, or throws
+ * carries none; otherwise {role, preset, capabilities, add, remove, layout, partial}, or throws
  * RsrProfileError. An unknown field or clause refuses the clause (J39).
  */
 export function checkRsrProfile(text, filename = null) {
@@ -3380,12 +3420,18 @@ export function checkRsrProfile(text, filename = null) {
   const f = new Map();
   let notes = false;
   let layout = null;
+  let partial = null;
   for (const m of top[0][2]) {
     if (m[0] === "clause") {
       if (!RSR_PROFILE_CLAUSES.includes(m[1])) throw E(`(rsr-profile …) has no clause (${m[1]} …) (J39: an unknown key refuses the clause)`);
       if (m[1] === "layout") {
         if (layout !== null) throw E("(rsr-profile …) carries (layout …) once");
         layout = checkRsrLayout(m[2], E);
+        continue;
+      }
+      if (m[1] === "partial") {
+        if (partial !== null) throw E("(rsr-profile …) carries (partial …) once");
+        partial = checkRsrPartial(m[2], E);
         continue;
       }
       if (notes) throw E("(rsr-profile …) carries (notes …) once");
@@ -3420,7 +3466,7 @@ export function checkRsrProfile(text, filename = null) {
   if ((f.get("capabilities") ?? []).length === 0 && !f.has("preset")) {
     throw E("(rsr-profile …) declares a non-empty :capabilities, a :preset, or both");
   }
-  return { role: f.get("role") ?? null, preset: f.get("preset") ?? null, capabilities: f.get("capabilities") ?? [], add: f.get("add") ?? [], remove: f.get("remove") ?? [], layout: layout ?? [] };
+  return { role: f.get("role") ?? null, preset: f.get("preset") ?? null, capabilities: f.get("capabilities") ?? [], add: f.get("add") ?? [], remove: f.get("remove") ?? [], layout: layout ?? [], partial: partial ?? [] };
 }
 
 /** --rsr-profile FILE...: profile-check each repo deed; returns exit code. */
@@ -3429,7 +3475,7 @@ function rsrProfileFiles(files) {
   for (const f of files) {
     try {
       const r = checkRsrProfile(readDeed(f), f);
-      console.log(`OK   ${f} (${r === null ? "no (rsr-profile …)" : `role ${r.role ?? "unset"}${r.preset ? `, preset ${r.preset}` : ""}, ${r.capabilities.length} capabilities${r.layout.length ? `, ${r.layout.length} layout binding(s)` : ""}`})`);
+      console.log(`OK   ${f} (${r === null ? "no (rsr-profile …)" : `role ${r.role ?? "unset"}${r.preset ? `, preset ${r.preset}` : ""}, ${r.capabilities.length} capabilities${r.layout.length ? `, ${r.layout.length} layout binding(s)` : ""}${r.partial.length ? `, ${r.partial.length} partial tier(s)` : ""}`})`);
     } catch (e) {
       if (!(e instanceof LintError) && e.code === undefined) throw e;
       bad += 1;

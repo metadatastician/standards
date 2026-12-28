@@ -2291,7 +2291,7 @@ describe("rsr-profile clause (A7 J39)", () => {
   test("--rsr-profile-keys prints the clause's one key set", () => {
     const r = cli("--rsr-profile-keys");
     expect(r.code).toBe(0);
-    expect(r.out.trim().split("\n")).toEqual([...RSR_PROFILE_FIELDS.map((k) => ":" + k), "(notes)", "(layout)"]);
+    expect(r.out.trim().split("\n")).toEqual([...RSR_PROFILE_FIELDS.map((k) => ":" + k), "(notes)", "(layout)", "(partial)"]);
   });
   test("the canon's own clause conforms", () => {
     for (const p of ["standards_chora.deed"]) {
@@ -2322,6 +2322,20 @@ describe("rsr-profile clause (A7 J39)", () => {
   test("a profile without (layout …) has no bindings", () => {
     const p = join(FIX_RP, "valid", "minimal_chora.deed");
     expect(checkRsrProfile(readFileSync(p, "utf8"), p).layout).toEqual([]);
+  });
+  test("(partial …) returns its tiers, and a profile without one has none", () => {
+    const p = join(FIX_RP, "valid", "partial-tier_chora.deed");
+    expect(checkRsrProfile(readFileSync(p, "utf8"), p).partial).toEqual([
+      { capability: "governance-tier", carries: ["MAINTAINERS.adoc"], why: "no audit has been held yet" },
+    ]);
+    const m = join(FIX_RP, "valid", "minimal_chora.deed");
+    expect(checkRsrProfile(readFileSync(m, "utf8"), m).partial).toEqual([]);
+  });
+  test("a (tier …) without a reason, or with a blank one, is refused", () => {
+    for (const [name, why] of [["partial-no-why", /missing :why/], ["partial-blank-why", /:why\)\)\) must be a non-blank string/]]) {
+      const p = join(FIX_RP, "invalid", `${name}_chora.deed`);
+      expect(() => checkRsrProfile(readFileSync(p, "utf8"), p)).toThrow(why);
+    }
   });
   test("an :at path is concrete and inside the repo", () => {
     for (const [path, ok] of [["src/interface/abi.ipkg", true], ["proofs/", true], ["/abs", false], ["a/../b", false],
