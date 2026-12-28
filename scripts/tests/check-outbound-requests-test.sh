@@ -50,14 +50,15 @@ expect 'URL without a credential passes'   0 'OK' 'git clone "https://github.com
 
 # The workflows that used to put a token in the URL now hand it to git through a
 # credential helper. Run each helper for real: git must get the token from it.
+dummy="not-real-$$"
 for pair in canon-release-tag:APP_TOKEN github-backup-mirror-reusable:MIRROR_TOKEN lockfile-drift-detect:GH_TOKEN; do
   wf=${pair%:*} var=${pair#*:}
   helper="$(grep -o "'!f() {.*}; f'" "$ROOT/.github/workflows/$wf.yml" | head -n1)" || helper=''
   helper=${helper#\'}; helper=${helper%\'}
   out="$(printf 'protocol=https\nhost=github.com\n\n' |
-    env "$var=t0ken" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 \
+    env "$var=$dummy" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 \
       git -C "$WORK" -c credential.helper= -c "credential.helper=$helper" credential fill 2>&1)" || out="failed: $out"
-  if [ -n "$helper" ] && grep -qx 'password=t0ken' <<< "$out" && grep -qx 'username=x-access-token' <<< "$out"; then
+  if [ -n "$helper" ] && grep -qx "password=$dummy" <<< "$out" && grep -qx 'username=x-access-token' <<< "$out"; then
     ok "$wf: git gets $var from the credential helper"
   else bad "$wf: no working credential helper for $var: $out"; fi
 done
