@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Declared end of turn: the `OWED:` line (proposal)
+:toc:
+:toc-placement: preamble
+
+[IMPORTANT]
+====
+*Status: PROPOSAL, not policy.* Drafted 2026-12-28 at the owner's request. It
+changes no standing rule, hook or template, and binds no repository until the
+owner rules on it through the question selector.
+
+The evidence for the *problem* is measured. The evidence for this *fix* is not:
+the trial has two turns.
+====
+
+== Problem
+
+A program cannot tell that a thread is waiting on the owner when the ask is
+written as prose. `hyperpolymath/thread-steward` advises on idle threads, and
+in its test of 26 December it advised archiving 3 of 6 threads that were
+waiting. Each listed what was owed in prose.
+
+Of 30 waiting threads measured the same day, 8 had used the question button,
+11 showed only the service's `needs_action` field, and 11 were prose only.
+SR-001 already requires the button for questions. A rule alone has not covered
+lists of approvals, decisions or chores.
+
+Source: `hyperpolymath/thread-steward`, `docs/reports/REAL-WEEK-LOG.adoc` and
+`docs/design/PROSE-ASKS.adoc` (private repository).
+
+== Proposed rule
+
+[quote]
+Every turn an agent ends carries, as its last non-empty line, `OWED: none` or
+`OWED: <item>; <item>`.
+
+* An item is something the thread needs the owner to *answer, approve, decide
+  or do*. Chores count, such as adding a secret.
+* An optional offer is not an item, and nor is "overturn my default if you
+  disagree".
+* The line is a record, *not a question*. SR-001 is unchanged: questions still
+  go through AskUserQuestion.
+* The line is data (SR-007). It authorises nothing.
+* A reader treats a missing or malformed line as *not known*, never as `none`.
+* `none` is the agent's claim. It can be wrong, and nothing here proves it.
+
+The last-but-one bullet is the point of the design. As a type: an action that
+is safe only when nothing is owed, such as Archive, takes a `NothingOwed`
+value, and only a parsed `OWED: none` constructs one.
+
+== Enforcement, as trialled
+
+`thread-steward` runs `.claude/hooks/owed-line.sh`, a `Stop` hook (POSIX shell
+and `jq`). It asks once for the line. If the retry still has none, or it cannot
+read its input, the turn ends anyway, so a session is never trapped. It reads
+only and uses no network. This proposal does not copy it here.
+
+== Evidence from the trial
+
+26 December 20:09 UTC to 28 December 23:09 UTC, one repository.
+
+[cols="3,1"]
+|===
+| measure | count
+
+| turns counted | 2, both in one thread
+| turns ending without the line | 0 of 2
+| `none` lines disputed by a hand reading | 0 of 0
+| how often the hook had to ask | not visible
+|===
+
+Both lines listed an optional veto as owed; the second bullet of the rule
+answers that. It was not confirmed that the hook was loaded in that thread.
+*This does not show the fix works.* The hook runs only where few threads work,
+which is why the trial needs to move.
+
+== Options
+
+[cols="1,3,3",options="header"]
+|===
+| option | what | cost and risk
+
+| *A. Hook at the user or plugin level* (most elegant and correct)
+| One copy of the rule and hook, applied to every session of the owner's.
+| Not yet checked that cloud sessions load such a hook. Cannot be rolled back
+per repository.
+
+| B. Hook in the repository template and named repositories (most dependable)
+| The hook travels with each repository, is reviewed there, and is removable.
+| Copies drift. Not checked: whether a session started above the checkout, as
+multi-repository sessions are, loads a repository's hooks.
+
+| C. Rule text only
+| A standing rule, no hook.
+| Cheapest. The measurement above suggests it will not be enough.
+
+| D. No new line; a different route
+| `WrapUp`, where a session has it, carries the owed items as its question.
+| Structured already, but takes one question, not a list, and not every
+session has the tool.
+|===
+
+On safety and privacy, B is the most contained: it reads one message in one
+repository. A runs in every session, including ones holding private material,
+so its source needs the same control as any other estate-wide code.
+
+== Test before adopting
+
+Criteria are set here, before the data.
+
+. *Loading.* In one single-repository and one multi-repository cloud session,
+record whether the hook fires, for A and for B. An option that does not fire
+in both is out.
+. *Trial.* Run the chosen option until there are at least 30 turns from at
+least 8 threads, of which at least 10 end `OWED: none`. Fewer is NOT
+EVALUATED.
+. *Judging.* Someone other than the thread reads each turn and writes what is
+owed before looking at its line.
+. *FAIL* if any `none` line sits on a turn where something was owed. Also
+report turns with no line, items that were only optional, and how often the
+hook had to ask.
+
+A tool may act on `none` only after a PASS. A PASS on 10 `none` lines still
+allows a real error rate of roughly 1 in 4 at 95% confidence, so Archive advice
+should keep telling the owner to read the thread.
+
+== If adopted
+
+The rule would sit next to SR-001 in `STANDING-RULES.adoc`, with its own id.
+The advisor's change is in `thread-steward`, with a statement in its existing
+Agda model that Archive implies a declared `none`. No new proof route.
+
+== Decisions for the owner
+
+. Which option to test: A, B, C or D.
+. Whether chores count, as above. The test report used that as a default, not
+a ruling.
