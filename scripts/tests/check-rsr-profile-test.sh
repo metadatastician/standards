@@ -110,6 +110,17 @@ d=$(repo ws2); rm -rf "$d/src" "$d/Cargo.toml"
 mkdir -p "$d/crates/a/src"; : > "$d/crates/a/Cargo.toml"; : > "$d/crates/a/src/lib.rs"
 assert "workspace with NO root manifest still passes (no root src/ required)" 0 "rsr-profile check: OK" bash "$CHECK" "$d"
 
+echo "=== #894 manifest.scm, the name a bare \`guix shell\` finds, at the root and in build/ ==="
+for m in manifest.scm build/manifest.scm guix.scm build/guix.scm; do
+  d=$(repo "guix-${m//\//-}"); mkdir -p "$d/build"; : > "$d/$m"
+  printf '[rsr-profile]\nversion = "1.0.0"\ncapabilities = ["rust", "reproducible-build"]\n' > "$d/.machine_readable/rsr-profile.a2ml"
+  assert "$m alone satisfies reproducible-build" 0 "rsr-profile check: OK" bash "$CHECK" "$d"
+done
+d=$(repo guix-none)
+printf '[rsr-profile]\nversion = "1.0.0"\ncapabilities = ["rust", "reproducible-build"]\n' > "$d/.machine_readable/rsr-profile.a2ml"
+: > "$d/flake.nix"
+assert "…and none of them (a retired flake.nix does not count) is MISSING" 1 "MISSING (reproducible-build)" bash "$CHECK" "$d"
+
 echo "=== #1227 baseline is enforced ==="
 d=$(repo nolicence); rm "$d/LICENSE"
 assert "missing LICENSE → MISSING BASELINE, exit 1" 1 "MISSING BASELINE" bash "$CHECK" "$d"

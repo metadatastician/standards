@@ -127,7 +127,7 @@ and the SPDX licence invariant (`LICENCE-POLICY.adoc`).
 | Nonempty prover sources in `verification/proofs/**` or `proofs/agda/**` | `formal-proofs`
 | service e2e, `.github/workflows/e2e.yml` | `api-service`
 | Nonempty `Containerfile` at the root, `container/`, or `build/container/`; no additional empty directory | `container`
-| `build/guix.scm`, `.guix-channel` | `reproducible-build`
+| Any one of `guix.scm` or `manifest.scm`, at the root or in `build/` | `reproducible-build`
 | mobile shell (Tauri/Dioxus) | `mobile`
 | `affinescript/` subtree | `affinescript`
 | `benches/` | `benchmarks`
