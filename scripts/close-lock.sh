@@ -325,15 +325,16 @@ cut -f1 "$SC/calls" | LC_ALL=C sort -u | while read -r k; do
       # A called reusable that calls its OWN repository's actions by tag
       # (slsa-framework/slsa-github-generator@<sha> listing
       # slsa-framework/slsa-github-generator@v2.1.0) names itself: when the
-      # tag resolves to the pin commit, the nested edge is the record's own
-      # key, not a tag-form dangling key the contract checker refuses.
+      # tag resolves to the pin commit, that edge is the record itself: omit
+      # it (a self-cycle in uses: is its own contract violation), rather than
+      # emitting a tag-form dangling key the contract checker refuses.
       kowner="${k%%/*}"; krest="${k#*/}"; kname="${krest%%@*}"; kref="${k#*@}"
       rowner="${r%%/*}"; rrest="${r#*/}"; rname="${rrest%%@*}"; rref="${r#*@}"
       if [ "$(printf '%s/%s' "$kowner" "$kname" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s/%s' "$rowner" "$rname" | tr '[:upper:]' '[:lower:]')" ] \
          && [[ "$kref" =~ ^[0-9a-f]{40}$ ]] \
          && [[ ! "$rref" =~ ^[0-9a-f]{40}$ ]]; then
         tsha=$("$GH_BIN" api "repos/$rowner/$rname/commits/tags/$(uri "$rref")" --jq .sha 2>/dev/null) || tsha=""
-        if [ "$tsha" = "$kref" ]; then r="$k"; fi
+        if [ "$tsha" = "$kref" ]; then continue; fi
       fi
       printf '%s\t%s\n' "$k" "$r"
     done
