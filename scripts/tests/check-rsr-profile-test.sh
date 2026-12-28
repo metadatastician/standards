@@ -9,7 +9,7 @@
 #          never satisfy it and posted a permanent MISSING;
 #   #1227  [baseline] had no reader at all — a repo could pass while missing
 #          its LICENSE (the .well-known row also predated the www/ migration);
-#   #1229  the baseline demanded 0-AI-MANIFEST.a2ml after the template retired
+#   #1229, #1631  the baseline demanded 0-AI-MANIFEST.a2ml after the template retired
 #          that spelling for .deed.
 # Plus the carrier-list parse fix: the [carrier]/[canon] arrays are multi-line
 # and were read with a single-line reader, so no entry ever applied.
@@ -110,6 +110,17 @@ d=$(repo ws2); rm -rf "$d/src" "$d/Cargo.toml"
 mkdir -p "$d/crates/a/src"; : > "$d/crates/a/Cargo.toml"; : > "$d/crates/a/src/lib.rs"
 assert "workspace with NO root manifest still passes (no root src/ required)" 0 "rsr-profile check: OK" bash "$CHECK" "$d"
 
+echo "=== #894 manifest.scm, the name a bare \`guix shell\` finds, at the root and in build/ ==="
+for m in manifest.scm build/manifest.scm guix.scm build/guix.scm; do
+  d=$(repo "guix-${m//\//-}"); mkdir -p "$d/build"; : > "$d/$m"
+  printf '[rsr-profile]\nversion = "1.0.0"\ncapabilities = ["rust", "reproducible-build"]\n' > "$d/.machine_readable/rsr-profile.a2ml"
+  assert "$m alone satisfies reproducible-build" 0 "rsr-profile check: OK" bash "$CHECK" "$d"
+done
+d=$(repo guix-none)
+printf '[rsr-profile]\nversion = "1.0.0"\ncapabilities = ["rust", "reproducible-build"]\n' > "$d/.machine_readable/rsr-profile.a2ml"
+: > "$d/flake.nix"
+assert "…and none of them (a retired flake.nix does not count) is MISSING" 1 "MISSING (reproducible-build)" bash "$CHECK" "$d"
+
 echo "=== #1227 baseline is enforced ==="
 d=$(repo nolicence); rm "$d/LICENSE"
 assert "missing LICENSE → MISSING BASELINE, exit 1" 1 "MISSING BASELINE" bash "$CHECK" "$d"
@@ -118,7 +129,13 @@ d=$(repo wellknown); rm -rf "$d/www/.well-known"; mkdir -p "$d/.well-known"; : >
 assert ".well-known/ at the root still conforms (pre-migration repositories)" 0 "rsr-profile check: OK" bash "$CHECK" "$d"
 
 d=$(repo nomanifest); rm "$d/0-AI-MANIFEST.deed"; : > "$d/0-AI-MANIFEST.a2ml"
-assert "#1229: 0-AI-MANIFEST.a2ml still conforms" 0 "rsr-profile check: OK" bash "$CHECK" "$d"
+assert "#1631: the retired 0-AI-MANIFEST.a2ml no longer conforms" 1 "MISSING BASELINE: 0-AI-MANIFEST.deed" bash "$CHECK" "$d"
+if section_paths="$(awk '/^\[baseline\]$/{f=1;next} /^\[/{f=0} f && /^paths/' "$SCRIPT_DIR/../../.machine_readable/template-capability-gates.toml")" \
+   && [ -n "$section_paths" ] && ! grep -qF '.a2ml' <<<"$section_paths"; then
+  echo "PASS: #1631: the shipped [baseline] offers no .a2ml spelling"; pass=$((pass + 1))
+else
+  echo "FAIL: #1631: the shipped [baseline] is unreadable or still offers an .a2ml spelling"; fail=$((fail + 1))
+fi
 
 d=$(repo nomd); rm "$d/0-AI-MANIFEST.deed"
 assert "no AI manifest in either spelling fails" 1 "MISSING BASELINE" bash "$CHECK" "$d"
@@ -385,6 +402,56 @@ d=$(abi_repo layoutnoat "  (rsr-profile $ABI_CAPS (layout (module :gate \"abi.ip
 assert "a (module …) without :at is refused" 2 "missing :at" bash "$CHECK" "$d"
 d=$(abi_repo layoutprose "  (rsr-profile $ABI_CAPS :declares-against \"(layout (module :gate \\\\\"abi.ipkg\\\\\" :at (\\\\\"src/interface/abi.ipkg\\\\\")))\")")
 assert "layout-shaped text in a string binds nothing" 1 "MISSING (abi): abi.ipkg" bash "$CHECK" "$d"
+
+echo "=== (partial …): part of a tier, declared as such (ruling D139, #895) ==="
+# gov_repo <name> <clause>: a conforming rust scaffold that carries MAINTAINERS
+# but no AUDIT, AFFIRMATION or GOVERNANCE, as maa-framework does.
+gov_repo() {
+  local d; d="$(repo_deed "$1" "  (rsr-profile :version \"1.0.0\" $2)")"
+  : > "$d/MAINTAINERS.adoc"; printf '%s' "$d"
+}
+RUST=':capabilities ("rust")'
+TIER=':capability "governance-tier" :carries ("MAINTAINERS.adoc")'
+d=$(gov_repo partnone "$RUST")
+assert "control: an undeclared MAINTAINERS alone is VESTIGIAL" 1 "VESTIGIAL (no 'governance-tier' capability): docs/MAINTAINERS.adoc" bash "$CHECK" "$d"
+d=$(gov_repo partdecl ':capabilities ("rust" "governance-tier")')
+assert "control: declaring the whole tier is MISSING the rest" 1 "MISSING (governance-tier): docs/AUDIT.adoc" bash "$CHECK" "$d"
+d=$(gov_repo partok "$RUST (partial (tier $TIER :why \"no audit yet\"))")
+assert "a named part of the tier passes" 0 "rsr-profile check: OK" bash "$CHECK" "$d"
+assert "…is reported as carried in part" 0 "carried in part (governance-tier): docs/MAINTAINERS.adoc" bash "$CHECK" "$d"
+assert "…and the capability stays undeclared, so nothing is scored for it" 0 "effective capabilities: rust" bash "$CHECK" "$d"
+: > "$d/AUDIT.adoc"
+assert "a present row of the tier that is not named is still VESTIGIAL" 1 "VESTIGIAL (no 'governance-tier' capability): docs/AUDIT.adoc" bash "$CHECK" "$d"
+rm "$d/AUDIT.adoc" "$d/MAINTAINERS.adoc"
+assert "a named row the tree does not carry is STALE" 1 "STALE (partial): docs/MAINTAINERS.adoc" bash "$CHECK" "$d"
+d=$(gov_repo partboth ":capabilities (\"rust\" \"governance-tier\") (partial (tier $TIER :why \"x\"))")
+assert "a tier both declared and partial is refused" 2 "declared or partial, never both" bash "$CHECK" "$d"
+d=$(gov_repo partpreset ":capabilities (\"rust\") :add (\"governance-tier\") (partial (tier $TIER :why \"x\"))")
+assert "…also when :add declares it" 2 "declared or partial, never both" bash "$CHECK" "$d"
+d=$(gov_repo partall "$RUST (partial (tier :capability \"governance-tier\" :carries (\"AUDIT.adoc\" \"AFFIRMATION.adoc\" \"0-canon/GOVERNANCE.adoc\" \"MAINTAINERS.adoc\") :why \"x\"))")
+assert "naming every row is the whole tier and is refused" 2 "names every row of governance-tier" bash "$CHECK" "$d"
+d=$(gov_repo partrust ':capabilities ("bash") (partial (tier :capability "rust" :carries ("Cargo.toml") :why "x"))')
+assert "a capability that is not a tier cannot hide behind (partial …)" 2 "only governance-tier can be carried in part" bash "$CHECK" "$d"
+# A sort that fails on the tier list: the list must not read as empty, or the
+# tier is never validated and the refusal above silently disappears.
+mkdir -p "$WORK/badsort"
+printf '#!/usr/bin/env bash\nin="$(cat)"; [ "$in" = rust ] && exit 3; printf "%%s\\n" "$in" | %s "$@"\n' "$(command -v sort)" > "$WORK/badsort/sort"
+chmod +x "$WORK/badsort/sort"
+assert "a tier list that cannot be read stops the check" 2 "could not be listed" env PATH="$WORK/badsort:$PATH" bash "$CHECK" "$d"
+d=$(gov_repo partnorow "$RUST (partial (tier :capability \"governance-tier\" :carries (\"Cargo.toml\") :why \"x\"))")
+assert "a row of another capability is refused" 2 "names no [gates] row of governance-tier" bash "$CHECK" "$d"
+d=$(gov_repo partsame "$RUST (partial (tier :capability \"governance-tier\" :carries (\"MAINTAINERS.adoc\" \"docs/MAINTAINERS.adoc\") :why \"x\"))")
+assert "one row named by two alternatives is refused" 2 "not already named" bash "$CHECK" "$d"
+d=$(gov_repo partlayout "$RUST (layout (module :gate \"MAINTAINERS.adoc\" :at (\"people/MAINTAINERS.adoc\"))) (partial (tier $TIER :why \"x\"))")
+rm "$d/MAINTAINERS.adoc"; mkdir "$d/people"; : > "$d/people/MAINTAINERS.adoc"
+assert "a (layout …)-bound row can be carried in part" 0 "carried in part (governance-tier): people/MAINTAINERS.adoc" bash "$CHECK" "$d"
+d=$(gov_repo partprose "$RUST :spec \"(partial (tier))\" (notes :x \"(partial (tier))\")")
+assert "partial-shaped text in a string declares nothing" 1 "VESTIGIAL (no 'governance-tier' capability)" bash "$CHECK" "$d"
+# Every malformed fixture of the clause is refused on both parser paths.
+for f in "$SCRIPT_DIR"/../../1-formats/deed/tools/fixtures/rsr-profile/invalid/partial-*_chora.deed; do
+  d="$WORK/fx-$(basename "$f" _chora.deed)"; mkdir -p "$d"; cp "$f" "$d/"
+  assert "refused: $(basename "$f")" 2 "(partial" bash "$CHECK" "$d"
+done
 
 echo "=== [permits]: permit-only root entries (owner ruling 2026-12-15) ==="
 # refute <label> <needle> cmd...: the command's output must NOT contain needle.

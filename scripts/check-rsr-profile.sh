@@ -235,7 +235,7 @@ esac
 # module's own checker (deed_lint.js --rsr-profile). The awk path checks this
 # copy, which scripts/tests/check-rsr-profile-test.sh holds equal to
 # `deed_lint.js --rsr-profile-keys`.
-RSR_PROFILE_KEYS=":version :spec :declares-against :role :preset :capabilities :add :remove (notes) (layout)"
+RSR_PROFILE_KEYS=":version :spec :declares-against :role :preset :capabilities :add :remove (notes) (layout) (partial)"
 # deed_subclauses : on stdin one comment-free clause on a single line, as
 # emitted by deed_clause; prints the head of each clause nested directly in
 # it, one per line. A parenthesis right after a :keyword opens that field's
@@ -387,6 +387,98 @@ layout_bindings_ast() {
     | [$m[] | select(.[0] == "field" and .[1] == "at")][0][2][1][]
     | "B\t\($g | s)\t\(.[1] | s)"'
 }
+# --- (partial …): part of a tier, declared as such (ruling D139, standards#895) ---
+# "Carried iff declared" had no honest answer for a repo with MAINTAINERS but no
+# AUDIT or AFFIRMATION: declaring governance-tier claims criteria it cannot pass,
+# and not declaring it made the file it does carry VESTIGIAL. A
+# (partial (tier :capability "governance-tier" :carries ("<row alternative>" …)
+# :why "…")) names the rows it carries and leaves the capability undeclared, so
+# this check and the oracle score the same shape:
+#   * every named row must be present (STALE otherwise);
+#   * a row of the tier that is present but not named is still VESTIGIAL;
+#   * naming every row, or declaring the capability too, is refused (exit 2):
+#     that is the whole tier, so the profile declares it.
+# Only a capability in PARTIAL_TIERS can be partial. The others are facts about
+# the code, and a "partial" rust would be a way to carry Rust undeclared.
+PARTIAL_TIERS="governance-tier"
+# partial_tiers : on stdin one comment-free (rsr-profile …) clause on a single
+# line; prints "P<TAB>capability<TAB>row alternative" per :carries item, or one
+# "F<TAB>reason" line for the first structural fault. Same conventions, and the
+# same division from the AST path, as layout_bindings.
+partial_tiers() {
+  awk 'BEGIN { dq = sprintf("%c", 34); bs = sprintf("%c", 92); OFS = "\t"; bad = 0 }
+  function fault(m) { print "F", m; bad = 1; exit }
+  # Read the next token into tk: "(", ")", "S" string or "A" atom. The end of
+  # the input reads as ")", so no loop below can run past an unbalanced form.
+  function next_tok(   c, e, x) { tk = ""
+    while (i <= n && substr(s, i, 1) ~ /[[:space:]]/) i++
+    if (i > n) { tk = ")"; return }
+    c = substr(s, i, 1)
+    if (c == "(" || c == ")") { tk = c; i++; return }
+    if (c == dq) { tk = "S"; i++
+      while (i <= n) { e = substr(s, i, 1)
+        if (e == bs) { x = substr(s, i + 1, 1); tk = tk ((x == dq || x == bs) ? x : e x); i += 2; continue }
+        i++; if (e == dq) return
+        tk = tk e }
+      return }
+    tk = "A"
+    while (i <= n) { e = substr(s, i, 1); if (e ~ /[[:space:]()]/ || e == dq) return; tk = tk e; i++ } }
+  # Skip the rest of a form whose "(" has just been read.
+  function skip(   d) { d = 1; while (d > 0) { next_tok(); if (tk == "(") d++; else if (tk == ")") d-- } }
+  { s = $0; n = length(s); i = 1; seen_partial = 0; no = 0
+    next_tok(); next_tok()                       # "(" rsr-profile
+    for (next_tok(); tk != ")"; next_tok()) {
+      if (tk != "(") continue
+      # A list value after a keyword has no atom "partial" as its head: list
+      # items here are strings, and any other list is skipped the same way.
+      next_tok(); if (tk == ")") continue
+      if (tk == "(") { skip(); skip(); continue }
+      if (tk != "Apartial") { skip(); continue }
+      if (seen_partial++) fault("(rsr-profile …) carries (partial …) once")
+      tiers = 0
+      for (next_tok(); tk != ")"; next_tok()) {
+        if (tk != "(") fault("(rsr-profile (partial …)) holds (tier …) clauses only (J39: an unknown key refuses the clause)")
+        next_tok(); if (tk != "Atier") fault("(rsr-profile (partial …)) holds (tier …) clauses only (J39: an unknown key refuses the clause)")
+        tiers++; cap = ""; nc = 0; split("", has); split("", item)
+        for (next_tok(); tk != ")"; next_tok()) {
+          k = tk
+          if (k == "(") fault("(rsr-profile (partial (tier …))) holds :capability, :carries and :why only")
+          if (k != "A:capability" && k != "A:carries" && k != "A:why") fault("(rsr-profile (partial (tier …))) has no field " substr(k, 2) " (J39: an unknown key refuses the clause)")
+          if (k in has) fault("(rsr-profile (partial (tier …))) carries " substr(k, 2) " once")
+          has[k] = 1; next_tok()
+          if (k != "A:carries") {
+            if (substr(tk, 1, 1) != "S" || substr(tk, 2) !~ /[^ \t\r]/) fault("(rsr-profile (partial (tier " substr(k, 2) "))) must be a non-blank string")
+            if (k == "A:capability") cap = substr(tk, 2)
+            continue }
+          if (tk != "(") fault("(rsr-profile (partial (tier :carries))) must be a non-empty list of non-empty strings")
+          for (next_tok(); tk != ")"; next_tok()) {
+            if (substr(tk, 1, 1) != "S" || tk == "S") fault("(rsr-profile (partial (tier :carries))) must be a non-empty list of non-empty strings")
+            v = substr(tk, 2)
+            for (q = 1; q <= nc; q++) if (item[q] == v) fault("(rsr-profile (partial (tier :carries))) names \"" v "\" once")
+            item[++nc] = v }
+          if (nc == 0) fault("(rsr-profile (partial (tier :carries))) must be a non-empty list of non-empty strings") }
+        if (!("A:capability" in has)) fault("(rsr-profile (partial (tier …))) is missing :capability")
+        if (!("A:carries" in has)) fault("(rsr-profile (partial (tier …))) is missing :carries")
+        if (!("A:why" in has)) fault("(rsr-profile (partial (tier …))) is missing :why")
+        if (cap in named) fault("(rsr-profile (partial …)) names the tier \"" cap "\" once")
+        named[cap] = 1
+        for (q = 1; q <= nc; q++) out[++no] = cap OFS item[q] }
+      if (!tiers) fault("(rsr-profile (partial …)) holds at least one (tier …)") }
+    exit }
+  END { if (!bad) for (q = 1; q <= no; q++) print "P", out[q] }'
+}
+# partial_tiers_ast : the same "P" lines from the validated AST, whose structure
+# deed_lint.js --rsr-profile has already checked.
+partial_tiers_ast() {
+  printf '%s' "$DEED_AST" | jq -r '
+    def s: gsub("\n"; "\\n") | gsub("\t"; "\\t");
+    [.. | arrays | select(.[0] == "clause" and .[1] == "rsr-profile")][0][2][]
+    | select(.[0] == "clause" and .[1] == "partial") | .[2][]
+    | select(.[0] == "clause" and .[1] == "tier") | .[2] as $m
+    | ([$m[] | select(.[0] == "field" and .[1] == "capability")][0][2][1]) as $c
+    | [$m[] | select(.[0] == "field" and .[1] == "carries")][0][2][1][]
+    | "P\t\($c | s)\t\(.[1] | s)"'
+}
 # layout_path_fault <path> : why an :at path is not a concrete repo-relative
 # path, or nothing. The same rule as deed_lint.js layoutPathFault.
 layout_path_fault() {
@@ -432,7 +524,7 @@ rsr_profile_closed() {
   return 0
 }
 
-DEED=""; DEED_PROFILE=""; DEED_AST=""; LAYOUT=""
+DEED=""; DEED_PROFILE=""; DEED_AST=""; LAYOUT=""; PARTIAL=""
 _deeds=()
 # estate_chora.deed is the estate-deed (deed.abnf filename dispatch reserves
 # that exact stem), never a second repo deed, so it does not count here.
@@ -469,10 +561,12 @@ elif [ "${#_deeds[@]}" -eq 1 ]; then
     [ -n "$DEED_PROFILE" ] || DEED_PROFILE=" "   # a clause with no fields is still a clause
     if [ "$DEED_PARSER" = ast ]; then
       LAYOUT="$(layout_bindings_ast)" || { echo "ERROR: $DEED: (rsr-profile (layout …)) could not be read from the AST" >&2; exit 2; }
+      PARTIAL="$(partial_tiers_ast)" || { echo "ERROR: $DEED: (rsr-profile (partial …)) could not be read from the AST" >&2; exit 2; }
     else
       LAYOUT="$(printf '%s\n' "$_clauses" | head -1 | layout_bindings)"
+      PARTIAL="$(printf '%s\n' "$_clauses" | head -1 | partial_tiers)"
     fi
-    _fault="$(printf '%s\n' "$LAYOUT" | awk -F '\t' '$1 == "F" { print $2; exit }')"
+    _fault="$(printf '%s\n%s\n' "$LAYOUT" "$PARTIAL" | awk -F '\t' '$1 == "F" { print $2; exit }')"
     if [ -n "$_fault" ]; then
       echo "ERROR: $DEED: $_fault" >&2; exit 2
     fi
@@ -649,6 +743,38 @@ if [ -n "$LAYOUT" ]; then
   done <<< "$LAYOUT"
 fi
 
+# --- resolve (partial …) tiers against the gate table ---
+# PARTIAL_ROW[<row key>] is set for each row the deed says it carries of a tier
+# it does not declare.
+declare -A PARTIAL_ROW=()
+if [ -n "$PARTIAL" ]; then
+  _tiers="$(printf '%s\n' "$PARTIAL" | awk -F '\t' '$1 == "P" { print $2 }' | sort -u)" && [ -n "$_tiers" ] || {
+    echo "ERROR: $DEED: the tiers of (rsr-profile (partial …)) could not be listed" >&2; exit 2; }
+  while IFS= read -r _c; do
+    [ -n "$_c" ] || continue
+    case " $PARTIAL_TIERS " in *" $_c "*) ;; *)
+      echo "ERROR: $DEED: (partial (tier :capability \"$_c\")): only $PARTIAL_TIERS can be carried in part; declare any other capability or do not carry its modules" >&2; exit 2 ;; esac
+    if has_cap "$_c"; then
+      echo "ERROR: $DEED: (partial (tier :capability \"$_c\")): the profile also declares $_c; a tier is declared or partial, never both" >&2; exit 2
+    fi
+    _left="$(section gates "$GATES" | awk -F '"' -v c="$_c" '$4 == c { print $2 }')"
+    while IFS=$'\t' read -r _kind _cap _item; do
+      [ "$_kind" = P ] && [ "$_cap" = "$_c" ] || continue
+      _row=""
+      while IFS= read -r _k; do
+        case "|$_k|" in *"|$_item|"*) [ -n "$_k" ] && _row="$_k"; break ;; esac
+      done <<< "$_left"
+      if [ -z "$_row" ]; then
+        echo "ERROR: $DEED: (partial (tier :carries)) \"$_item\" names no [gates] row of $_c that is not already named; it is one alternative of a row, written as the table writes it" >&2; exit 2
+      fi
+      PARTIAL_ROW[$_row]=1
+      _left="$(grep -vxF -- "$_row" <<< "$_left" || true)"
+    done <<< "$PARTIAL"
+    [ -n "$_left" ] || {
+      echo "ERROR: $DEED: (partial (tier :capability \"$_c\")) names every row of $_c; that is the whole tier, so declare the capability" >&2; exit 2; }
+  done <<< "$_tiers"
+fi
+
 # Folded baseline metadata is recognized from validated native AST nodes,
 # never from a basename, a quoted example or an empty metadata directory.
 # The legacy awk profile reader is retained, but it is not a DEED validator
@@ -691,6 +817,7 @@ echo "profile: ${PRESET:+preset=$PRESET }${DIRECT:+direct-capabilities} <- $SOUR
 echo "role:    ${ROLE:-unset}"
 echo "effective capabilities: $(printf '%s\n' "$EFFECTIVE" | paste -sd ' ' -)"
 echo "layout bindings: $(printf '%s\n' "$LAYOUT" | awk -F '\t' '$1 == "B" { n++ } END { print n + 0 }')"
+[ -z "$PARTIAL" ] || echo "partial tiers: $(printf '%s\n' "$PARTIAL" | awk -F '\t' '$1 == "P" { print $2 }' | sort -u | paste -sd ' ' -)"
 echo
 
 # A spine (template) repo legitimately carries capability-gated modules it does
@@ -817,12 +944,22 @@ while IFS= read -r line; do
         [ -n "$at" ] && present_at "$at" "$cap" && _vest="${_vest:+$_vest, }$at"
       done <<< "${BOUND_AT[$path]}"
       if [ -n "$_vest" ]; then
-        if is_carrier "$path"; then
+        if [ -n "${PARTIAL_ROW[$path]+x}" ]; then
+          echo "  carried in part ($cap): $_vest"
+        elif is_carrier "$path"; then
           echo "  carried for downstream (no '$cap' capability, spine): $_vest"
         else
           echo "  VESTIGIAL (no '$cap' capability): $_vest"; fail=1
         fi
       fi
+    fi
+    continue
+  fi
+  if [ -n "${PARTIAL_ROW[$path]+x}" ]; then
+    if present "$path"; then
+      echo "  carried in part ($cap): $(row_label "$path")"
+    else
+      echo "  STALE (partial): $(row_label "$path") is named in (partial …) but this tree does not carry it"; fail=1
     fi
     continue
   fi
@@ -862,12 +999,10 @@ while IFS= read -r key; do
     echo "ERROR: assessing folded baseline metadata needs RSR_DEED_PARSER=ast, bun and jq; the awk profile reader cannot validate the deed" >&2
     exit 2
   fi
-  # The profile row names the .a2ml spellings. When the profile this run just
+  # Gate tables before 0.4.1 carry a profile row that names .a2ml spellings
+  # (#1631), and a repo may still vendor one. When the profile this run just
   # read came from the repo deed's (rsr-profile …) clause, that clause IS the
-  # artefact the row asks for; failing the row would fail every deed-era repo,
-  # the worked model first. The table itself should gain the deed spelling in
-  # its next PATCH (as [baseline] gained 0-AI-MANIFEST.deed in #1229), which
-  # is a canon release, not a checker change.
+  # artefact the row asks for; failing the row would fail every deed-era repo.
   if [ -n "$DEED_PROFILE" ] && [[ "$key" == *rsr-profile.a2ml* ]]; then
     echo "  baseline rsr-profile: satisfied by the (rsr-profile …) clause of $(basename "$DEED")"
     continue
@@ -896,6 +1031,8 @@ Fix one of:
   * when the module exists elsewhere in the tree, bind its real location in
     the deed's (rsr-profile (layout (module :gate "<row>" :at ("<path>"))));
     a STALE binding names a path the tree no longer carries: fix or drop it, OR
+  * when the repo carries only part of governance-tier, name that part in
+    (rsr-profile (partial (tier :capability :carries :why))), OR
   * for a MISSING BASELINE row, add the file (the table's [baseline].paths
     lists the estate spellings that conform; a district path only conforms if
     the table names it).
