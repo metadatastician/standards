@@ -54,6 +54,7 @@ case "\$2" in
   repos/o/releaseat/tags*) printf 'release@2026\t%s\n' $A ;;
   repos/o/flow-child/tags*|repos/o/r2/tags*) printf 'v1.0.0\t%s\n' $B ;;
   repos/o/leaf/tags*) printf 'v4\t%s\nv4.38.0\t%s\n' $A $A ;;
+  repos/o/self/commits/tags/v1) echo $A ;;
   repos/o/*/commits/tags/v1) echo $C ;;
   repos/o/*/commits/tags/*) echo '{"message":"No commit found"}'; exit 1 ;;
   repos/o/*/compare/$A...$C) echo ahead ;;
@@ -435,6 +436,21 @@ rec=$(record "$d/actions.lock" "o/movedonly@$A")
 [ "$st" = 0 ] && grep -qxF "        ref: 'v1'" <<<"$rec" \
   && grep -qF "from a current tag that moved forward from the pin" <<<"$out" \
   && ok "current v1 ahead of the pin → leaf record ref 'v1', reported" || bad "current moved tag — st=$st $out"
+
+echo "=== a reusable calling its own actions by tag lists itself, not a tag key ==="
+plant o/self .github/workflows/w.yml "$A" <<EOF
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: o/self/.github/actions/thing@v1
+      - uses: o/b@$B
+EOF
+d=$(mklock selfref "o/self@$A" </dev/null); mkwf selfref "o/self/.github/workflows/w.yml@$A"
+out=$(run "$d"); st=$?
+rec=$(record "$d/actions.lock" "o/self@$A")
+[ "$st" = 0 ] && grep -qxF "            - 'o/self@$A'" <<<"$rec" && ! grep -qF "o/self@v1" "$d/actions.lock" \
+  && ok "self-repository tag ref resolving to the pin → nested edge is the record's own key" || bad "self-ref tag — st=$st $out"
 
 echo "=== structural ==="
 mkdir -p "$WORK/t7/.github/workflows"
