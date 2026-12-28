@@ -131,6 +131,14 @@ jobs:
           chmod +x "$RUNNER_TEMP/nickel"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
+      # These need a real Nickel, which the self-test shards do not install
+      # (standards#999). Listed in DEDICATED_TESTS, scripts/run-shell-test-suite.sh.
+      - name: Nickel evaluation regression tests
+        run: |
+          set -euo pipefail
+          bash scripts/tests/nickel/contractile-run-defaults-test.sh
+          bash scripts/tests/nickel/ci-pipeline-nickel-step-test.sh
+
       - name: Reporting regression tests
         run: bun test 1-formats/k9/tools/conformance-report.test.mjs
 

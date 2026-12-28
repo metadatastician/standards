@@ -139,6 +139,17 @@ decide where former A2ML content goes; anything a mapping spec does not list
 does not translate. Do not hand-convert A2ML in bulk: conversion becomes
 kyX's first front end (D313).
 
+=== Estate data-format route
+
+https://github.com/metadatastician/kyq[kyq] is the estate gate interface for
+exactly TOML, Dhall, KYAML and I-JSON/JCS (planned: there is no working kyq
+executable yet). Preserve TOML/Dhall; YAML/YML moves
+to KYAML, and JSON variants use
+https://github.com/hyperpolymath/ijson-jcs[the owner's ijson-jcs repository]
+through kyq. kyX covers wider projection. Read
+link:3-practice/DATA-FORMAT-ROUTING.adoc[the routing contract] before claiming
+support, updating consumers, or migrating files.
+
 === Monorepo Architecture
 
 NOTE: This section is history. The A2ML formats specified under
