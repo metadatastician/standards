@@ -74,7 +74,12 @@
 #      branch) and whose own lock records it as `ref: 'v1'`. The same commit
 #      and id checks apply;
 #   3. the `# <tag>` comment at a call site of that SHA, in this repository's
-#      workflows or in a called workflow read below.
+#      workflows or in a called workflow read below;
+#   4. a current version tag of that repository whose commit descends from
+#      the SHA. This closes callers of an old standards pin whose own lock
+#      recorded the leaf as a self-SHA ref and whose call site comments it
+#      `# stable`: dtolnay/rust-toolchain's only tag is the moving `v1`, and
+#      it has moved forward past the pin. Bounded to 20 version-shaped tags.
 # The candidate's `ref:` is written only when it is a tag in that repository
 # NOW and its current commit descends from the SHA (compare status `ahead` or
 # `identical`). That holds when a tag moved forward past the pin. A branch name
@@ -380,8 +385,9 @@ for pass in 1 2 3 4 5 6; do
       # SIGPIPE gh under pipefail and discard an otherwise valid result.
       tag_ref=""; listed=0; why=""
       if "$GH_BIN" api "repos/$owner/$name/tags?per_page=100" --paginate \
-          --jq '.[] | select(.commit.sha == "'"$sha"'") | .name' > "$SC/tags" 2>/dev/null; then
+          --jq '.[] | [.name, .commit.sha] | @tsv' > "$SC/all-tags" 2>/dev/null; then
         listed=1
+        awk -F'\t' -v sha="$sha" '$2 == sha { print $1 }' "$SC/all-tags" > "$SC/tags"
         first_tag=""; preferred_tag=""
         while IFS= read -r candidate; do
           if recordable_tag "$candidate"; then
@@ -413,6 +419,17 @@ for pass in 1 2 3 4 5 6; do
           done < <(awk -F'\t' -v k="$(printf '%s\n' "$k" | fold)" 'BEGIN { OFS = "\t" }
                    { at = index($1, "@"); if (tolower(substr($1, 1, at - 1)) substr($1, at) == k) print ($2 ~ /^v?[0-9]+\.[0-9]+\.[0-9]+/ ? 0 : 1), $2 }' \
                    "$SC/ctags" | LC_ALL=C sort -u | cut -f2)
+        fi
+        if [ -z "$tag_ref" ]; then
+          tried=0
+          while IFS= read -r c; do
+            [ -n "$c" ] || continue
+            recordable_tag "$c" || continue
+            [[ "$c" =~ ^v?[0-9]+(\.[0-9]+){0,2}([+-].*)?$ ]] || continue
+            tried=$((tried + 1)); [ "$tried" -le 20 ] || break
+            if r=$(moved_tag "$owner" "$name" "$sha" "$c"); then tag_ref="$c"; src="a current tag that moved forward from the pin"; break; fi
+            why="$why; current tag '$c': $r"
+          done < <(cut -f1 "$SC/all-tags" | awk '{ print ($0 ~ /^v?[0-9]+$/ ? 0 : 1), $0 }' | LC_ALL=C sort -u -k1,1 -k2,2r | cut -d' ' -f2-)
         fi
         [ -n "$tag_ref" ] && echo "  ~ $k ref '$tag_ref' from $src: no current tag points at the pin; the tag moved forward from it"
       fi
