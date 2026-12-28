@@ -42,15 +42,19 @@ case "\$2" in
   repos/o/missing*) echo '{"message":"Not Found","status":"404"}'; exit 1 ;;
   repos/o/garbled*) echo '{"messa'; exit 0 ;;
   repos/o/untagged/tags*) exit 0 ;;
-  repos/o/tagerror/tags*) echo 'v1.2.3'; exit 1 ;;
+  repos/o/movedonly/tags*) printf 'v1\t%s\n' $C ;;
+  repos/o/tagerror/tags*) printf 'v1.2.3\t%s\n' $A; exit 1 ;;
   repos/o/badtag/tags*) echo '{"message":"bad response"}'; exit 0 ;;
   repos/o/laterpage/tags*)
-    case " \$* " in *' --paginate '*) echo 'v2.3.4' ;; *) exit 0 ;; esac ;;
-  repos/o/a/tags*|repos/o/b/tags*|repos/o/c/tags*) echo 'v1.0.0' ;;
-  repos/o/buildmeta/tags*) echo 'v1.2.3+build.4' ;;
-  repos/o/releaseat/tags*) echo 'release@2026' ;;
-  repos/o/flow-child/tags*|repos/o/r2/tags*) echo 'v1.0.0' ;;
-  repos/o/leaf/tags*) printf 'v4\nv4.38.0\n' ;;
+    case " \$* " in *' --paginate '*) printf 'v2.3.4\t%s\n' $A ;; *) exit 0 ;; esac ;;
+  repos/o/a/tags*) printf 'v1.0.0\t%s\n' $A ;;
+  repos/o/b/tags*) printf 'v1.0.0\t%s\n' $B ;;
+  repos/o/c/tags*) printf 'v1.0.0\t%s\n' $C ;;
+  repos/o/buildmeta/tags*) printf 'v1.2.3+build.4\t%s\n' $A ;;
+  repos/o/releaseat/tags*) printf 'release@2026\t%s\n' $A ;;
+  repos/o/flow-child/tags*|repos/o/r2/tags*) printf 'v1.0.0\t%s\n' $B ;;
+  repos/o/leaf/tags*) printf 'v4\t%s\nv4.38.0\t%s\n' $A $A ;;
+  repos/o/self/commits/tags/v1) echo $A ;;
   repos/o/*/commits/tags/v1) echo $C ;;
   repos/o/*/commits/tags/*) echo '{"message":"No commit found"}'; exit 1 ;;
   repos/o/*/compare/$A...$C) echo ahead ;;
@@ -420,6 +424,34 @@ d=$(mklock mcr4 "o/untagged@$A" </dev/null)
 printf 'jobs:\n  a:\n    steps:\n      - uses: o/other@%s # v1\n' "$A" > "$d/ci.yml"
 out=$(run "$d"); st=$?
 refused "comment on another action's pin is not borrowed → refused" "$d" "$out" "$st"
+
+echo "=== moved tag: a current version tag that moved forward supplies ref: ==="
+# The old-standards-pin shape: call site comments `# stable` (a branch), the
+# called lock recorded a self-SHA ref, and the action's only tag is the
+# moving v1, now ahead of the pin.
+d=$(mklock mvonly "o/movedonly@$A" </dev/null)
+printf 'jobs:\n  a:\n    steps:\n      - uses: o/movedonly@%s # stable\n' "$A" > "$d/ci.yml"
+out=$(run "$d"); st=$?
+rec=$(record "$d/actions.lock" "o/movedonly@$A")
+[ "$st" = 0 ] && grep -qxF "        ref: 'v1'" <<<"$rec" \
+  && grep -qF "from a current tag that moved forward from the pin" <<<"$out" \
+  && ok "current v1 ahead of the pin → leaf record ref 'v1', reported" || bad "current moved tag — st=$st $out"
+
+echo "=== a reusable calling its own actions by tag omits the self edge ==="
+plant o/self .github/workflows/w.yml "$A" <<EOF
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: o/self/.github/actions/thing@v1
+      - uses: o/b@$B
+EOF
+d=$(mklock selfref "o/self@$A" </dev/null); mkwf selfref "o/self/.github/workflows/w.yml@$A"
+out=$(run "$d"); st=$?
+rec=$(record "$d/actions.lock" "o/self@$A")
+[ "$st" = 0 ] && grep -qxF "            - 'o/b@$B'" <<<"$rec" && ! grep -qF "o/self@v1" "$d/actions.lock" \
+  && [ "$(grep -cF "o/self@$A" <<<"$rec")" = 1 ] \
+  && ok "self-repository tag ref resolving to the pin → self edge omitted, no tag key, no self-cycle" || bad "self-ref tag — st=$st $out"
 
 echo "=== structural ==="
 mkdir -p "$WORK/t7/.github/workflows"

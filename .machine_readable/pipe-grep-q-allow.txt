@@ -24,7 +24,6 @@
 .github/workflows/changelog-reusable.yml:2
 .github/workflows/ci-pipeline.yml:1
 .github/workflows/code-coverage.yml:1
-.github/workflows/echidna-verify.yml:2
 .github/workflows/governance-reusable.yml:24
 .github/workflows/propagate-hooks.yml:1
 .github/workflows/readme-derive-reusable.yml:1
