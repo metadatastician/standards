@@ -6,11 +6,11 @@
 # override a value from _base.ncl only when that value is marked `| default`.
 # Without it adjust, dust and intend typechecked but could not be exported.
 #
-# Needs nickel. Without it this says NOT RUN and passes, because the self-test
-# job does not install nickel.
+# Needs nickel, and fails without it. k9-contractile.yml installs the pinned
+# binary and runs this file (DEDICATED_TESTS in scripts/run-shell-test-suite.sh).
 set -uo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-command -v nickel >/dev/null || { echo "NOT RUN: nickel is not installed; nothing was checked"; exit 0; }
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+command -v nickel >/dev/null || { echo "FAIL: nickel is not installed; nothing was checked" >&2; exit 1; }
 fail=0
 expect() {
   local f="$ROOT/.machine_readable/contractiles/$1/$1.ncl" got
