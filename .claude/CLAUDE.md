@@ -184,6 +184,15 @@ Never hand-edit the comment, and never reorder the sections.
 
 ## Machine-Readable Artefacts
 
+**Estate data route (owner clarification, 2026-10-25):** kyq handles gates,
+queries and migration for exactly **TOML, Dhall, KYAML, I-JSON/JCS**. Preserve
+TOML/Dhall; YAML/YML migrates to KYAML, and JSON variants to the estate profile
+in **hyperpolymath/ijson-jcs** through kyq. kyX owns wider projection. This is
+the estate route, not a Kubernetes-only tool recommendation. Read
+`3-practice/DATA-FORMAT-ROUTING.adoc` for boundaries, current implementation
+blockers and the standards-update contract. Never equate planned support or
+placeholder validator success with a deployed gate.
+
 **A2ML is retired** (owner rulings D99, D269c, D312, D313). Never create,
 restore, regenerate or extend a `.a2ml` file, and never write a "new" A2ML
 file in a different shape. Machine-readable repo metadata has three forms.
