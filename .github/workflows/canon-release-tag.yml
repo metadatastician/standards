@@ -106,8 +106,8 @@ jobs:
           if [ -n "${APP_TOKEN:-}" ]; then
             # The token stays in the environment: git asks this helper for it, so
             # it is never written into a remote URL (HTTP-METHOD-POLICY.adoc HM-7).
-            git config --local --replace-all credential.https://github.com.helper ''
-            git config --local --add credential.https://github.com.helper '!f() { if [ "$1" = get ]; then printf "username=x-access-token\npassword=%s\n" "$APP_TOKEN"; fi; }; f'
+            git config --local --replace-all credential.https://github.com/.helper ''
+            git config --local --add credential.https://github.com/.helper '!f() { if [ "$1" = get ]; then printf "username=x-access-token\npassword=%s\n" "$APP_TOKEN"; fi; }; f'
             git remote set-url --push origin "https://github.com/${REPO}.git"
           fi
           status=0

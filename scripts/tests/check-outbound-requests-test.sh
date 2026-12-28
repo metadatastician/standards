@@ -49,18 +49,31 @@ expect 'HM-7 token as the user part'       1 'HM-7' 'git clone "https://ghp_0000
 expect 'URL without a credential passes'   0 'OK' 'git clone "https://github.com/o/r.git" && curl "https://example.com/a@b"'
 
 # The workflows that used to put a token in the URL now hand it to git through a
-# credential helper. Run each helper for real: git must get the token from it.
+# credential helper. Run each helper for real, under the config key the workflow
+# uses: git must get the token for github.com and for no other host.
 dummy="not-real-$$"
+git init -q "$WORK/cred"
+fill() { # HOST VAR KEY=HELPER
+  printf 'protocol=https\nhost=%s\n\n' "$1" |
+    env "$2=$dummy" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 \
+      git -C "$WORK/cred" -c credential.helper= -c "$3" credential fill 2>&1 || true
+}
 for pair in canon-release-tag:APP_TOKEN github-backup-mirror-reusable:MIRROR_TOKEN lockfile-drift-detect:GH_TOKEN; do
-  wf=${pair%:*} var=${pair#*:}
-  helper="$(grep -o "'!f() {.*}; f'" "$ROOT/.github/workflows/$wf.yml" | head -n1)" || helper=''
+  wf=${pair%:*} var=${pair#*:} file="$ROOT/.github/workflows/${pair%:*}.yml"
+  helper="$(grep -o "'!f() {.*}; f'" "$file" | head -n1)" || helper=''
   helper=${helper#\'}; helper=${helper%\'}
-  out="$(printf 'protocol=https\nhost=github.com\n\n' |
-    env "$var=$dummy" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 \
-      git -C "$WORK" -c credential.helper= -c "credential.helper=$helper" credential fill 2>&1)" || out="failed: $out"
-  if [ -n "$helper" ] && grep -qx "password=$dummy" <<< "$out" && grep -qx 'username=x-access-token' <<< "$out"; then
-    ok "$wf: git gets $var from the credential helper"
-  else bad "$wf: no working credential helper for $var: $out"; fi
+  key="$(grep -o 'credential\.https://[^ =]*\.helper' "$file" | head -n1)" || key=''
+  if [ -z "$helper" ] || [ -z "$key" ]; then bad "$wf: no host-scoped credential helper"; continue; fi
+  out="$(fill github.com "$var" "$key=$helper")"
+  if grep -qx "password=$dummy" <<< "$out" && grep -qx 'username=x-access-token' <<< "$out"; then
+    ok "$wf: git gets $var for github.com"
+  else bad "$wf: github.com gets no $var: $out"; fi
+  out="$(fill example.com "$var" "$key=$helper")"
+  if grep -q "$dummy" <<< "$out"; then bad "$wf: example.com gets $var"
+  else ok "$wf: no token for another host"; fi
+  # Hypatia's egress rule reads a URL key with no path as a host named after it.
+  if grep -qF 'github.com.helper' "$file"; then bad "$wf: the config key reads as a host"
+  else ok "$wf: the config key names only the real host"; fi
 done
 
 rc=0; mkdir "$WORK/empty"; bash "$PROBE" "$WORK/empty" >/dev/null 2>&1 || rc=$?
