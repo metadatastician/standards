@@ -432,6 +432,12 @@ d=$(gov_repo partall "$RUST (partial (tier :capability \"governance-tier\" :carr
 assert "naming every row is the whole tier and is refused" 2 "names every row of governance-tier" bash "$CHECK" "$d"
 d=$(gov_repo partrust ':capabilities ("bash") (partial (tier :capability "rust" :carries ("Cargo.toml") :why "x"))')
 assert "a capability that is not a tier cannot hide behind (partial …)" 2 "only governance-tier can be carried in part" bash "$CHECK" "$d"
+# A sort that fails on the tier list: the list must not read as empty, or the
+# tier is never validated and the refusal above silently disappears.
+mkdir -p "$WORK/badsort"
+printf '#!/usr/bin/env bash\nin="$(cat)"; [ "$in" = rust ] && exit 3; printf "%%s\\n" "$in" | %s "$@"\n' "$(command -v sort)" > "$WORK/badsort/sort"
+chmod +x "$WORK/badsort/sort"
+assert "a tier list that cannot be read stops the check" 2 "could not be listed" env PATH="$WORK/badsort:$PATH" bash "$CHECK" "$d"
 d=$(gov_repo partnorow "$RUST (partial (tier :capability \"governance-tier\" :carries (\"Cargo.toml\") :why \"x\"))")
 assert "a row of another capability is refused" 2 "names no [gates] row of governance-tier" bash "$CHECK" "$d"
 d=$(gov_repo partsame "$RUST (partial (tier :capability \"governance-tier\" :carries (\"MAINTAINERS.adoc\" \"docs/MAINTAINERS.adoc\") :why \"x\"))")
