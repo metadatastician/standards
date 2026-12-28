@@ -10,9 +10,9 @@
 #   - 2-protocols/k9-coordination/tools/validate/proofs/*.idr (this repo's own; idris2-standards)
 #
 # Proof-corpus status (issue #748, updated 2026-09-17): the lol and AVOW
-# corpora are EVICTED from this repo — and their jobs keep the presence
-# Guard from #828 (honest green, no toolchain spend; they verify again
-# unchanged if a corpus ever returns). The A2ML corpus will NEVER return:
+# corpora are EVICTED from this repo. Their jobs are skipped while the corpus
+# is absent (grey, not green: nothing was checked, and no toolchain is
+# installed), and verify again unchanged if a corpus ever returns. The A2ML corpus will NEVER return:
 # the a2ml project is OFFICIALLY RETIRED (owner ruling, 2026-09-17), so
 # the idris2-a2ml job is EVICTED, not merely guarded. Verified before
 # evicting: no live ruleset pins its check context (org ruleset
@@ -36,6 +36,9 @@ on:
       - '2-protocols/k9-coordination/tools/validate/proofs/**'
       - '3-practice/fork-governance/proofs/**'
       - '3-practice/pin-verify/proofs/**'
+      - '3-practice/proof-gate/proofs/**'
+      - 'scripts/idris2-proof-gate.sh'
+      - 'scripts/tests/idris2/**'
       - '.github/workflows/echidna-verify.yml'
       - '3-practice/provisioning/templates/guix/channels.scm'
       - '3-practice/provisioning/provisioning-standard_praxis.deed'
@@ -44,10 +47,8 @@ on:
   # `Idris2 - a2ml proofs` was recorded as a REQUIRED context; that is STALE —
   # verified 2026-09-17 against the live org ruleset: no ruleset pins any
   # proof context, and the a2ml job itself is now evicted (retired project).
-  # The always-on shape is kept even so: the surviving jobs are second-level
-  # presence Guards, and this workflow doubles as the repo's proof-hygiene
-  # canary — letting proof-irrelevant PRs skip it would silently un-exercise
-  # the Guards.
+  # The always-on shape is kept even so: this workflow doubles as the repo's
+  # proof-hygiene canary, and `Detect proof changes` decides what runs.
   pull_request:
   merge_group:
     types: [checks_requested]
@@ -75,11 +76,20 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       proofs: ${{ steps.check.outputs.proofs }}
+      agda: ${{ steps.corpora.outputs.agda }}
+      avow: ${{ steps.corpora.outputs.avow }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Which corpora does this repository hold?
+        id: corpora
+        shell: bash
+        run: |
+          [ -d lol/proofs ] && agda=true || agda=false
+          [ -d 2-protocols/avow/avow-lib ] && avow=true || avow=false
+          printf 'agda=%s\navow=%s\n' "$agda" "$avow" | tee -a "$GITHUB_OUTPUT"
       - name: Did this change touch any proof source?
         id: check
         shell: bash
@@ -90,8 +100,12 @@ jobs:
           fi
           base="${{ github.event.pull_request.base.sha }}"
           head="${{ github.event.pull_request.head.sha }}"
-          changed=$(git diff --name-only "$base" "$head" 2>/dev/null || true)
-          if printf '%s\n' "$changed" | grep -qE '^(lol/proofs/|2-protocols/avow/avow-lib/src/abi/.*\.idr$|1-formats/k9/spec/proofs/|2-protocols/k9-coordination/tools/validate/proofs/|3-practice/fork-governance/proofs/|3-practice/pin-verify/proofs/|3-practice/provisioning/templates/guix/channels\.scm$|3-practice/provisioning/provisioning-standard_praxis\.deed$|3-practice/provisioning/images/guix-ci/|\.github/workflows/echidna-verify\.yml$)'; then
+          # If the change cannot be read, verify: an unread change is not "no proofs".
+          if ! changed=$(git diff --name-only "$base" "$head"); then
+            echo "::warning::the changed files could not be listed, so the proofs are checked"
+            echo "proofs=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if printf '%s\n' "$changed" | grep -qE '^(lol/proofs/|2-protocols/avow/avow-lib/src/abi/.*\.idr$|1-formats/k9/spec/proofs/|2-protocols/k9-coordination/tools/validate/proofs/|3-practice/fork-governance/proofs/|3-practice/pin-verify/proofs/|3-practice/proof-gate/proofs/|scripts/idris2-proof-gate\.sh$|scripts/tests/idris2/|3-practice/provisioning/templates/guix/channels\.scm$|3-practice/provisioning/provisioning-standard_praxis\.deed$|3-practice/provisioning/images/guix-ci/|\.github/workflows/echidna-verify\.yml$)'; then
             echo "proofs=true" >> "$GITHUB_OUTPUT"
           else
             echo "proofs=false" >> "$GITHUB_OUTPUT"
@@ -100,7 +114,7 @@ jobs:
   agda-lol:
     name: Agda — lol/proofs
     needs: detect-proof-changes
-    if: needs.detect-proof-changes.outputs.proofs == 'true'
+    if: needs.detect-proof-changes.outputs.proofs == 'true' && needs.detect-proof-changes.outputs.agda == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -109,23 +123,7 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Guard — proofs are evicted from this repo
-        id: guard
-        run: |
-          # Same honesty guard idris2-avow got (see its Type-check step),
-          # placed BEFORE the toolchain install so the weekly cron stops
-          # spending minutes bootstrapping for a directory that does not
-          # exist. lol/proofs moved to the lol repository; if the corpus ever
-          # returns here, this job verifies again, unchanged (issue #748).
-          if [ ! -d lol/proofs ]; then
-            echo "::notice title=Agda proofs::lol/proofs is absent here — proofs were evicted to the lol repository. Nothing to type-check; remaining steps skipped."
-            echo "present=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Install Agda
-        if: steps.guard.outputs.present == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y agda agda-stdlib
@@ -133,7 +131,6 @@ jobs:
 
       - name: Type-check proofs
         id: typecheck
-        if: steps.guard.outputs.present == 'true'
         run: |
           set -eo pipefail
           echo "=== Agda proofs under lol/proofs ==="
@@ -154,7 +151,6 @@ jobs:
           fi
 
       - name: Postulate audit
-        if: steps.guard.outputs.present == 'true'
         run: |
           echo "=== Postulate usage in lol/proofs ==="
           grep -rn "postulate" lol/proofs/theories/ || echo "No postulates found"
@@ -170,7 +166,7 @@ jobs:
   idris2-avow:
     name: Idris2 — AVOW consent proofs
     needs: detect-proof-changes
-    if: needs.detect-proof-changes.outputs.proofs == 'true'
+    if: needs.detect-proof-changes.outputs.proofs == 'true' && needs.detect-proof-changes.outputs.avow == 'true'
     runs-on: ubuntu-latest
     # The estate Guix CI image, pinned by digest (canon: the :guix-ci-* keys of
     # 3-practice/provisioning/provisioning-standard_praxis.deed). `container:` is
@@ -233,17 +229,6 @@ jobs:
 
       - name: Type-check AVOW proofs
         run: |
-          # The per-file `if [ -f ]` guard below was written to tolerate absent
-          # proofs, but the `cd` ahead of it was NOT guarded, so a missing
-          # directory killed the step before the guard could ever run. In this
-          # repo 2-protocols/avow/ holds only BINDING.adoc - the proofs live in the
-          # avow-protocol repository - so the cd always failed and this job was
-          # permanently red. It only became visible once the workflow began
-          # running on pull requests.
-          if [ ! -d 2-protocols/avow/avow-lib ]; then
-            echo "::notice title=AVOW proofs::2-protocols/avow/avow-lib is not present here (this repo carries only the BINDING). Nothing to type-check."
-            exit 0
-          fi
           cd 2-protocols/avow/avow-lib
           for f in src/abi/Consent.idr src/abi/Unsubscribe.idr src/abi/Types.idr; do
             if [ -f "$f" ]; then
@@ -438,5 +423,7 @@ jobs:
           echo "| Idris2 a2ml | _evicted — a2ml project officially retired 2026-09-17 |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Idris2 avow | ${{ needs.idris2-avow.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Idris2 this repository (K9 Hunt gate, coordination.k9 grammar) | ${{ needs.idris2-standards.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`skipped\` means not checked in this run: no proof source changed, or the corpus is not in this repository. It is not a pass." >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "See artefacts for verification logs." >> "$GITHUB_STEP_SUMMARY"

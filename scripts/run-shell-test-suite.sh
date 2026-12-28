@@ -48,6 +48,7 @@ HEAVY_TESTS=(
 # BEGIN DEDICATED_TESTS
 DEDICATED_TESTS=(
   scripts/tests/agda/agda-trusted-base-test.sh=.github/workflows/proof-receipt-tools.yml
+  scripts/tests/idris2/idris2-proof-gate-test.sh=.github/workflows/guix-ci-image.yml
   scripts/tests/bun/uuid-v8-gen-test.sh=.github/workflows/deed-conformance.yml
   scripts/tests/rust/uuid-v8-rs-test.sh=.github/workflows/deed-conformance.yml
 )
