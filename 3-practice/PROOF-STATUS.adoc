@@ -295,6 +295,44 @@ proved.
 | Bounded: one action, one workflow, hand-built repositories. Parsing is covered by further hand-written cases, not proved.
 |===
 
+[[proof-gate-ledger]]
+=== Proof ledger: the Idris2 proof gate
+
+`3-practice/proof-gate/proofs/GateVerdict.idr` specifies how
+`scripts/idris2-proof-gate.sh` turns its observations of a set of proofs into
+PROVED, REFUSED or NOT CHECKED. Whether each observation is right (running
+Idris2, reading its answers, scanning the source) is an input to the model, not
+proved.
+
+[cols="3,1,2,2,3",options="header"]
+|===
+| Obligation | Status | Checker (version, flags) | Where | Trust boundary
+
+| PROVED means at least one observation was made and every one holds; a run that checked nothing, or could not check something, is never PROVED
+| proven
+| Idris2 0.7.0, `--check --total`, `%default total`; checked locally 2026-12-28, first CI run not yet recorded
+| `GateVerdict.idr:provedMeansAllHold`, `nothingIsNotProved`
+| A fact about the model, relative to the Idris2 `prelude`.
+
+| If every observation holds, the answer is PROVED; REFUSED always has a fault behind it, and a fault is always REFUSED
+| proven
+| As above
+| `GateVerdict.idr:allHoldIsProved`, `refusedMeansFault`, `faultIsRefused`
+| As above.
+
+| The script gives the model's answer on every list of up to five observations (364)
+| tested-only
+| `scripts/tests/idris2/idris2-proof-gate-test.sh`, part 1
+| `gate-verdict-cases.tsv`; the test compares the script with it
+| Bounded at five observations.
+
+| The observations are right: planted faults are refused, sound proofs that look suspicious are kept, a broken toolchain is NOT CHECKED
+| tested-only
+| The same test, parts 2 to 5. Measured 2026-12-28 with Idris2 0.7.0: 36 of 36 faults, 7 of 7 sound proofs, 16 of 16 on this repository's proofs with and without a fault added, 7 of 7 toolchain cases
+| `scripts/tests/idris2/`
+| Bounded by the kinds of fault planted. Idris2 0.7.0 accepts `Type : Type`, so PROVED means accepted by Idris2 with no way round it found.
+|===
+
 [[report-back-ledger]]
 === Proof ledger: the gitbot-fleet rows of the verdict grid
 
@@ -506,21 +544,21 @@ that CI runs (`tools/validate/validate.js`) supplies the tested rows.
 
 The `idris2-standards` and `idris2-avow` jobs run in the estate Guix CI image
 (`ghcr.io/metadatastician/guix-ci`, recipe in
-`3-practice/provisioning/images/guix-ci`, pinned by digest) and install Idris2
-0.7.0 from the estate Guix channel
+`3-practice/provisioning/images/guix-ci`, pinned by digest). The image ships
+Idris2 0.7.0 in `/opt/idris2-guix`, built from the estate Guix channel
 (https://github.com/hyperpolymath/guix-channel[hyperpolymath/guix-channel],
-module `(estate packages idris)`) through `guix time-machine`, at the pin in
-`3-practice/provisioning/templates/guix/channels.scm`. They no longer use
-https://github.com/stefan-hoeck/idris2-pack[idris2-pack]. No run of this route
-has succeeded yet (see *State*).
+module `(estate packages idris)`) at the pin in
+`3-practice/provisioning/templates/guix/channels.scm`. A job downloads and
+builds nothing. They no longer use
+https://github.com/stefan-hoeck/idris2-pack[idris2-pack].
 
 * *Leg:* Idris2 typechecking of `HuntGate.idr` and `GrammarExtension.idr`.
-  The `idris2-avow` job installs the same way, but its corpus is absent
-  here, so it checks nothing.
+  The `idris2-avow` job uses the same image and is skipped, because its corpus
+  is absent here.
 * *Tool and version:* Idris2 0.7.0 from the estate channel, at the channel
   pin and introduction named in `channels.scm` (the single source; not copied
-  here). The install step fails if `idris2 --version` does not contain
-  `0.7.0`, and there is no fallback to pack. Each run logs
+  here). `scripts/idris2-proof-gate.sh` answers NOT CHECKED, which fails the job,
+  if `idris2 --version` is not `0.7.0`, and there is no fallback to pack. Each run logs
   `idris2 --version` and the SHA-256 of the executable it ran. The earlier
   receipts, from pack, were 0.8.0 at commit
   `74055b69dc13b58fd0326104324233964a867475` (2026-11-09) and 0.8.0-ab7bbfd91,
@@ -531,11 +569,15 @@ has succeeded yet (see *State*).
   (Debian base digest; Guix 1.5.0 tarball sha256 and OpenPGP signature; two
   substitute keys) are recorded in the deed (`:guix-ci-*`) and checked by
   `scripts/check-guix-ci-image-pin.sh`.
-* *State:* `open`. Not measured by this repository: a decision-desk run on
-  real Guix reported that the template pin did not build Idris2 (Chez 10.4.0);
-  the channel fix and the pin move are separate changes. It closes when a run
-  on the pinned channel passes the version assertion and the typecheck, and
-  its receipt is recorded here.
+* *State:* `open`. Measured 2026-12-28 in the pinned image: the channel's recipe
+  cannot be built in a Guix chroot. Idris2 writes its launcher with `#!/bin/sh`,
+  which the chroot does not have, and the build stops at
+  `build/exec/idris2: No such file or directory`. The image now builds Idris2
+  while it is being made, where `/bin/sh` exists, and is published only if the
+  proof gate test passes in it with no network, as it did on 2026-12-28
+  (https://github.com/metadatastician/standards/actions/runs/52366671869[run 52366671869]).
+  It closes when a green run of the job on `main` is recorded here. The recipe
+  itself is fixed in the channel, by its owner's signed commit.
 
 [[proof-debt]]
 == Proof debt

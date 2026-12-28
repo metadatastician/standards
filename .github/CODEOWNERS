@@ -33,3 +33,4 @@ STANDING-RULES.adoc @hyperpolymath
 /config/settings/actions-bump-holds.txt @hyperpolymath
 /scripts/tests/verify-pin-diff-test.sh @hyperpolymath
 /3-practice/pin-verify/ @hyperpolymath
+/3-practice/proof-gate/ @hyperpolymath
