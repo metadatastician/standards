@@ -32,11 +32,13 @@ STEP="$WORK/step.sh"
 yq -e '.jobs.nickel.steps[] | select(.name | test("^Nickel format check")) | .run' "$WF" > "$STEP" \
   || { echo "FAIL: could not extract the step body from $WF" >&2; exit 1; }
 
-# run_step <dir> <blocks>: run the step in <dir>; sets RC and OUT.
+# run_step <dir> <blocks> [seconds] [KB]: run the step in <dir>, with those
+# limits per nickel run; sets RC and OUT. The step itself is cut off after 60 seconds, so a
+# hang is a failed case (rc 124), not a hung suite.
 run_step() {
   RC=0
   OUT="$(cd "$1" && EVALUATION_BLOCKS="$2" GITHUB_STEP_SUMMARY="$WORK/summary" \
-    bash --noprofile --norc -eo pipefail "$STEP" 2>&1)" || RC=$?
+    EVAL_TIMEOUT="${3:-60}" EVAL_MEMORY_KB="${4:-4194304}" timeout 60 bash --noprofile --norc -eo pipefail "$STEP" 2>&1)" || RC=$?
 }
 # fixture <name>: a git repo tracking the files on stdin, "== path" per file.
 fixture() {
@@ -105,6 +107,35 @@ fixture names <<'NCL'
 NCL
 run_step "$DIR" true
 check "odd paths and field names are evaluated, not misread" 0 "2 evaluated, 0 not evaluable alone, 0 failed"
+
+# Codex on #1925: a file that never finishes must not take the job with it.
+LOOP='let rec go = fun x => go (x + 1) in go 0'
+fixture hang <<NCL
+== hang.ncl
+$LOOP
+NCL
+run_step "$DIR" false 1
+check "a file that hangs while its fields are listed only warns by default" 0 "::warning file=hang.ncl::typechecks but does not evaluate (listing its fields): no result within 1 seconds and 4194304 KB"
+run_step "$DIR" true 1
+check "…and fails the step where evaluation blocks" 1 "::error file=hang.ncl::"
+run_step "$DIR" false 40 500000
+check "…and running out of memory first is the same, not a dead runner" 0 "no result within 40 seconds and 500000 KB"
+
+fixture hangs <<NCL
+== a.ncl
+{ a = $LOOP, b = $LOOP, c = $LOOP }
+== b.ncl
+$LOOP
+== c.ncl
+$LOOP
+== d.ncl
+{ fine = 1 }
+NCL
+run_step "$DIR" false 1
+check "a file is left after its first timeout" 0 "0 evaluated, 0 not evaluable alone, 3 failed"
+check "…and evaluation stops after 3 hung files, saying what it left out" 0 "::warning::Nickel evaluation stopped after 3 files gave no result within the limits; 1 further file(s) were not evaluated."
+run_step "$DIR" true 1
+check "…which fails the step where evaluation blocks" 1 "::error::Nickel evaluation stopped after 3 files"
 
 run_step "$ROOT" true
 check "this repository's live Nickel files pass" 0 " 0 failed to evaluate"
