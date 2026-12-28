@@ -544,21 +544,21 @@ that CI runs (`tools/validate/validate.js`) supplies the tested rows.
 
 The `idris2-standards` and `idris2-avow` jobs run in the estate Guix CI image
 (`ghcr.io/metadatastician/guix-ci`, recipe in
-`3-practice/provisioning/images/guix-ci`, pinned by digest) and install Idris2
-0.7.0 from the estate Guix channel
+`3-practice/provisioning/images/guix-ci`, pinned by digest). The image ships
+Idris2 0.7.0 in `/opt/idris2-guix`, built from the estate Guix channel
 (https://github.com/hyperpolymath/guix-channel[hyperpolymath/guix-channel],
-module `(estate packages idris)`) through `guix time-machine`, at the pin in
-`3-practice/provisioning/templates/guix/channels.scm`. They no longer use
-https://github.com/stefan-hoeck/idris2-pack[idris2-pack]. No run of this route
-has succeeded yet (see *State*).
+module `(estate packages idris)`) at the pin in
+`3-practice/provisioning/templates/guix/channels.scm`. A job downloads and
+builds nothing. They no longer use
+https://github.com/stefan-hoeck/idris2-pack[idris2-pack].
 
 * *Leg:* Idris2 typechecking of `HuntGate.idr` and `GrammarExtension.idr`.
-  The `idris2-avow` job installs the same way, but its corpus is absent
-  here, so it checks nothing.
+  The `idris2-avow` job uses the same image and is skipped, because its corpus
+  is absent here.
 * *Tool and version:* Idris2 0.7.0 from the estate channel, at the channel
   pin and introduction named in `channels.scm` (the single source; not copied
-  here). The install step fails if `idris2 --version` does not contain
-  `0.7.0`, and there is no fallback to pack. Each run logs
+  here). `scripts/idris2-proof-gate.sh` answers NOT CHECKED, which fails the job,
+  if `idris2 --version` is not `0.7.0`, and there is no fallback to pack. Each run logs
   `idris2 --version` and the SHA-256 of the executable it ran. The earlier
   receipts, from pack, were 0.8.0 at commit
   `74055b69dc13b58fd0326104324233964a867475` (2026-11-09) and 0.8.0-ab7bbfd91,
@@ -574,8 +574,9 @@ has succeeded yet (see *State*).
   which the chroot does not have, and the build stops at
   `build/exec/idris2: No such file or directory`. The image now builds Idris2
   while it is being made, where `/bin/sh` exists, and is published only if the
-  proof gate test passes in it with no network. It closes when the jobs run on
-  an image that ships Idris2 and a run's receipt is recorded here. The recipe
+  proof gate test passes in it with no network, as it did on 2026-12-28
+  (https://github.com/metadatastician/standards/actions/runs/52366671869[run 52366671869]).
+  It closes when a green run of the job on `main` is recorded here. The recipe
   itself is fixed in the channel, by its owner's signed commit.
 
 [[proof-debt]]
