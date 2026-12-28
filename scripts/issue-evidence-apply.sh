@@ -89,7 +89,10 @@ export LC_ALL=C
 
 PROG="issue-evidence-apply.sh"
 BOT="github-actions[bot]"
-MARKER='<!-- issue-evidence-bot: row-sha256='
+MARKER='<!-- issue-evidence-bot: row-sha3-512='
+# Comments written before the move to SHA3-512 carry this one. They are still
+# read, and nothing writes it except a reopen that quotes an old marker.
+OLD_MARKER='<!-- issue-evidence-bot: row-sha256='
 
 fail_input() {
   printf '%s: %s\n' "$PROG" "$*" >&2
@@ -138,14 +141,15 @@ need_max_actions() {
 #   state             open | closed
 #   pr                the number names a pull request
 #   last_event/_actor the newest closed/reopened event and who performed it
-#   markers           comments by BOT carrying MARKER
+#   markers           comments by BOT carrying MARKER or OLD_MARKER
 #   closed_by_bot     closed; the newest close was by BOT; and a marker
 #                     comment by BOT follows the newest reopen (so a close by
 #                     the same account for another reason does not count)
 #   reopened_by_human open; BOT has marked it; the newest event is a reopen
 #                     by someone other than BOT
 #   consistent        the newest event agrees with the state
-#   hash              the row-sha256 of the newest marker, or null
+#   hash              the row hash of the newest marker (128 hex digits, or 64
+#                     for an OLD_MARKER), or null
 # shellcheck disable=SC2016  # jq program text, not shell
 FACTS_JQ='
 def login: (.user.login // .actor.login // "");
@@ -159,7 +163,7 @@ if ($issue | type) != "object" or (($issue.state != "open") and ($issue.state !=
 | ([$ev | to_entries[] | select(.value.event == "reopened") | .key] | max // -1) as $lastreopen
 | [$ev | to_entries[] | select(.value.event == "commented" and (.value | login) == $bot
                               and ((.value.body // "") | type) == "string"
-                              and ((.value.body // "") | contains($marker)))] as $marks
+                              and ((.value.body // "") | (contains($marker) or contains($oldmarker))))] as $marks
 | ($issue.state) as $state
 | ($last.event // null) as $le
 | ($last | if . == null then null else login end) as $la
@@ -171,7 +175,8 @@ if ($issue | type) != "object" or (($issue.state != "open") and ($issue.state !=
     consistent: (if $le == null then $state == "open"
                  elif $le == "closed" then $state == "closed" else $state == "open" end),
     hash: ($marks | last | if . == null then null
-           else (.value.body | [scan("issue-evidence-bot: row-sha256=([0-9a-f]{64})")] | last | if . == null then null else .[0] end) end) }
+           else (.value.body | [scan("issue-evidence-bot: row-(?:sha256=[0-9a-f]{64}|sha3-512=[0-9a-f]{128})")] | last
+                | if . == null then null else split("=")[1] end) end) }
 '
 
 # read_issue N: sets FACTS (see FACTS_JQ) from a fresh read of issue N. A
@@ -188,7 +193,7 @@ read_issue() {
   fi
   gh api --paginate "repos/$REPO/issues/$n/timeline?per_page=100" >"$TMPD/timeline.json" 2>"$TMPD/gh.err" ||
     refuse "could not read the timeline of #$n: $(head -c 300 "$TMPD/gh.err")"
-  FACTS="$(jq -c -n --argjson n "$n" --arg bot "$BOT" --arg marker "$MARKER" \
+  FACTS="$(jq -c -n --argjson n "$n" --arg bot "$BOT" --arg marker "$MARKER" --arg oldmarker "$OLD_MARKER" \
     --slurpfile issue "$TMPD/issue.json" --slurpfile pages "$TMPD/timeline.json" \
     '($issue[0]) as $issue | '"$FACTS_JQ" 2>"$TMPD/jq.err")" ||
     refuse "unreadable state for #$n: $(head -c 300 "$TMPD/jq.err")"
@@ -244,7 +249,7 @@ cmd_select() {
 # trusts nothing it is handed beyond what it can check. So the plan carries no
 # free text: per action only
 #   {action, close_reason, failed, hash, issue, reason, unevaluated}
-# (hash: the sha256 of the row's ledger line, or for a removed-row reopen the
+# (hash: the SHA3-512 of the row's ledger line, or for a removed-row reopen the
 # row hash in the bot's marker; failed/unevaluated: the check indices of the
 # evaluation). `verify-plan` checks every entry against the ledger it fetches
 # at the evaluated commit and renders each comment itself.
@@ -254,11 +259,11 @@ cmd_select() {
 PLAN_MAX_BYTES=32768
 
 # ledger_rows LEDGER-FILE: one JSON line per row, {key, hash, disposition,
-# nchecks, repo}; key is "lower-case repo#issue", hash the sha256 of the line.
+# nchecks, repo}; key is "lower-case repo#issue", hash the SHA3-512 of the line.
 ledger_rows() {
   local line h
   while IFS= read -r line; do
-    h="$(printf '%s' "$line" | sha256sum | cut -d' ' -f1)"
+    h="$(printf '%s' "$line" | openssl dgst -sha3-512 -r | cut -d' ' -f1)"
     jq -c --arg h "$h" '{key: "\(.repo | ascii_downcase)#\(.issue)", hash: $h, disposition,
       nchecks: (.checks | length), repo}' <<<"$line" 2>/dev/null || return 1
   done <"$1"
@@ -271,7 +276,7 @@ PLAN_JQ='
 | [ $sel[]
     | "\(.repo | ascii_downcase)#\(.issue)" as $k
     | if .reason == "row-removed" then
-        if (.hash | type) == "string" and (.hash | test("^[0-9a-f]{64}$")) then
+        if (.hash | type) == "string" and (.hash | test("^([0-9a-f]{64}|[0-9a-f]{128})$")) then
           {action: "reopen", close_reason: "not planned", failed: [], hash, issue, reason, unevaluated: []}
         else error("removed-row reopen of #\(.issue) carries no row hash") end
       else
@@ -316,7 +321,7 @@ def indices: type == "array" and all(.[]; nat) and . == unique;
     | if ($e | type) != "object" or ($e | keys) != ["action", "close_reason", "failed", "hash", "issue", "reason", "unevaluated"]
         then error("\($at): the fields must be exactly action, close_reason, failed, hash, issue, reason, unevaluated")
       elif ($e.issue | nat | not) or $e.issue == 0 then error("\($at): issue is not a positive integer")
-      elif ($e.hash | type) != "string" or ($e.hash | test("^[0-9a-f]{64}$") | not) then error("\($at): hash is not 64 hex digits")
+      elif ($e.hash | type) != "string" or ($e.hash | test("^([0-9a-f]{64}|[0-9a-f]{128})$") | not) then error("\($at): hash is not 64 or 128 hex digits")
       elif ($e.failed | indices | not) or ($e.unevaluated | indices | not)
         then error("\($at): failed and unevaluated must be sorted lists of distinct check indices")
       elif any($e.failed[]; IN($e.unevaluated[])) then error("\($at): a check is both failed and unevaluated")
@@ -399,7 +404,7 @@ def removed_body:
     "",
     "Removing a row is how a closure is disputed. To close the issue again, add a row whose checks hold in a reviewed pull request, or close it by hand: the bot does not reopen an issue a person closed.",
     "",
-    "<!-- issue-evidence-bot: row-sha256=\($hash) -->" ] | join("\n");
+    "<!-- issue-evidence-bot: row-\(if ($hash | length) == 64 then "sha256" else "sha3-512" end)=\($hash) -->" ] | join("\n");
 '
 
 # removed-rows: the issues this bot closed whose ledger row is gone. Removing a
@@ -450,7 +455,7 @@ cmd_removed_rows() {
     read_issue "$n"
     [ "$(fact closed_by_bot)" = true ] || continue
     hash="$(fact hash)"
-    if ! [[ "$hash" =~ ^[0-9a-f]{64}$ ]]; then
+    if ! [[ "$hash" =~ ^([0-9a-f]{64}|[0-9a-f]{128})$ ]]; then
       echo "::warning::#$n: the bot's marker carries no row hash; not reopening it." >&2
       continue
     fi
@@ -587,7 +592,7 @@ cmd_apply() {
   } >>"${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 }
 
-for t in gh jq; do
+for t in gh jq openssl; do
   command -v "$t" >/dev/null 2>&1 || { printf '%s: %s not found on PATH\n' "$PROG" "$t" >&2; exit 1; }
 done
 TMPD="$(mktemp -d)"

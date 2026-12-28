@@ -23,6 +23,7 @@ git grep -niE 'sha-?256' -- 0-canon 1-formats 2-protocols 3-practice canon.lock
 |===
 | Specification | Change
 | `2-protocols/axel/spec/policy.adoc`, its schema and its IETF draft | Version 1.2.0-draft writes `policy_hash_sha3_512`. `policy_hash_sha256` is deprecated and still readable. Test: `scripts/tests/axel-policy-hash-test.sh`.
+| `3-practice/ISSUE-EVIDENCE.adoc` and the two `issue-evidence` scripts | The comment marker is now `row-sha3-512`. Old `row-sha256` markers are still read. A script older than this change does not see the new marker, so rolling back would leave new closures unrecognised. Test: `scripts/tests/issue-evidence-apply-test.sh`.
 |===
 
 == The estate owns the format: move to SHA3-512
@@ -45,7 +46,6 @@ its writers and readers changed in the same step.
 | `2-protocols/k9-coordination/spec/COORDINATION-K9-SPEC.adoc` | The admin's pin on the reach grant bytes | The reach hook, and each pin.
 | `3-practice/vendoring/VENDORING.adoc` | SHA-256 per vendored file in the receipt | New field in the receipt, and the drift check.
 | `3-practice/templates/TEMPLATES.adoc` | SHA-256 of every template file | New manifest field.
-| `3-practice/ISSUE-EVIDENCE.adoc` | `row-sha256` in the bot comment marker | The two `issue-evidence` scripts. Old comments must still be recognised.
 | `3-practice/release-governance/` (three files) | Manifest, agreement and evidence hashes | New columns; signed records keep the old ones.
 | `3-practice/immaculate-guide/IMMACULATE-GUIDE.adoc` | Checksums attached to releases | Publish a SHA3-512 file as well.
 |===

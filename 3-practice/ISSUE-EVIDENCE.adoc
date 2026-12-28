@@ -169,8 +169,9 @@ reintroduced).
 "Closed by the bot" means the latest close was by `github-actions[bot]` and a
 marker comment from that same account follows the latest reopen, so a close by
 that account for another reason does not count. Each comment the bot writes ends with
-`<!-- issue-evidence-bot: row-sha256=HASH -->`, where HASH is the SHA-256 of the
-row's ledger line. To dispute a closure, change or remove the row in a reviewed
+`<!-- issue-evidence-bot: row-sha3-512=HASH -->`, where HASH is the SHA3-512 of
+the row's ledger line. Comments written before this carry `row-sha256=`; the bot
+still reads them, and a reopen that quotes one keeps its label. To dispute a closure, change or remove the row in a reviewed
 pull request, or reopen the issue: the bot does not re-close an issue a person
 reopened. When a row is removed after the bot closed its issue, the bot
 reopens the issue, within the cap, with a comment saying the row was removed;
