@@ -61,10 +61,14 @@ Files:
 `efad76a9-90a9-8afc-9560-33cade52d4f2`) is a monorepo entry recorded under a
 display name. It is not a valid GitHub `owner/name`, so the census refuses
 any input that contains it. That refusal is the fail-closed design. This run
-left it out by hand. Until the seed entry is corrected, the nightly census
-fails at a registry commit that holds it. chora-registry's own tooling already
-notes it as "a seed problem of its own" (`sync/parse-repos.js`,
-`sync/export-json.sh`).
+left it out by hand.
+
+Resolution (owner, 2026-12-28): the entry is gone. ADR 0008 keeps every
+registered entry, so it stays in the seed with its id and is marked
+`:status gone` (hyperpolymath/chora-registry#141).
+`scripts/sync-class-properties.sh` leaves a gone entry out of the class map,
+so the census never sees it. Until #141 merges, the nightly census still
+refuses a registry commit that holds the unmarked entry.
 
 == Not measured here
 
