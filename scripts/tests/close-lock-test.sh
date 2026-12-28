@@ -46,8 +46,10 @@ case "\$2" in
   repos/o/tagerror/tags*) printf 'v1.2.3\t%s\n' $A; exit 1 ;;
   repos/o/badtag/tags*) echo '{"message":"bad response"}'; exit 0 ;;
   repos/o/laterpage/tags*)
-    case " \$* " in *' --paginate '*) echo 'v2.3.4' ;; *) exit 0 ;; esac ;;
-  repos/o/a/tags*|repos/o/b/tags*|repos/o/c/tags*) printf 'v1.0.0\t%s\n' $A ;;
+    case " \$* " in *' --paginate '*) printf 'v2.3.4\t%s\n' $A ;; *) exit 0 ;; esac ;;
+  repos/o/a/tags*) printf 'v1.0.0\t%s\n' $A ;;
+  repos/o/b/tags*) printf 'v1.0.0\t%s\n' $B ;;
+  repos/o/c/tags*) printf 'v1.0.0\t%s\n' $C ;;
   repos/o/buildmeta/tags*) printf 'v1.2.3+build.4\t%s\n' $A ;;
   repos/o/releaseat/tags*) printf 'release@2026\t%s\n' $A ;;
   repos/o/flow-child/tags*|repos/o/r2/tags*) printf 'v1.0.0\t%s\n' $B ;;
@@ -429,7 +431,8 @@ echo "=== moved tag: a current version tag that moved forward supplies ref: ==="
 d=$(mklock mvonly "o/movedonly@$A" </dev/null)
 printf 'jobs:\n  a:\n    steps:\n      - uses: o/movedonly@%s # stable\n' "$A" > "$d/ci.yml"
 out=$(run "$d"); st=$?
-[ "$st" = 0 ] && grep -qxF "        ref: 'v1'" <<<"$(record "$d/actions.lock" "o/movedonly@$A")" \
+rec=$(record "$d/actions.lock" "o/movedonly@$A")
+[ "$st" = 0 ] && grep -qxF "        ref: 'v1'" <<<"$rec" \
   && grep -qF "from a current tag that moved forward from the pin" <<<"$out" \
   && ok "current v1 ahead of the pin → leaf record ref 'v1', reported" || bad "current moved tag — st=$st $out"
 
