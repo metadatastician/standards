@@ -100,7 +100,7 @@ runs it in the self-test suite, with a mutant per rule that must fail.
 | Rule | Checked | Limits
 | HM-3 | `curl` writes with `--location` | A method held in a variable, a `curl` configuration file and the redirect setting of an HTTP client library are review-only.
 | HM-4 | Override headers in code | `_method` form fields are review-only.
-| HM-7 | Credentials in a URL query | Credentials in the user part of a URL are a warning. Logs and issues are review-only.
+| HM-7 | Credentials in a URL query or in the user part of a URL | A literal secret with no `:` and no known token prefix is not seen. Logs and issues are review-only.
 | HM-8 | `curl --insecure` | Client libraries are review-only.
 | HM-1, HM-2, HM-5, HM-6, HM-9 | Nothing | Review-only.
 |===

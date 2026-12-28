@@ -43,7 +43,24 @@ expect 'write that does not follow'   0 'OK' 'curl -X POST -d @b https://api.exa
 expect 'GET with -G and -d follows'   0 'OK' 'curl -L -G -d q=1 https://api.example.com/x'
 expect 'pipe to a different command'  0 'OK' 'curl -fsSL https://example.com/f | gh api -X POST repos/o/r/x --input -'
 expect 'option value naming -L'       0 'OK' 'curl -o -L -X POST https://api.example.com/x'
-expect 'credential in the user part warns' 0 'warning: HM-7' 'git clone "https://x:$T@github.com/o/r.git"'
+expect 'HM-7 user:password in the URL'    1 'HM-7' 'git clone "https://x:$T@github.com/o/r.git"'
+expect 'HM-7 variable as the user part'    1 'HM-7' 'git clone "https://${T}@github.com/o/r.git"'
+expect 'HM-7 token as the user part'       1 'HM-7' 'git clone "https://ghp_0000@github.com/o/r.git"'
+expect 'URL without a credential passes'   0 'OK' 'git clone "https://github.com/o/r.git" && curl "https://example.com/a@b"'
+
+# The workflows that used to put a token in the URL now hand it to git through a
+# credential helper. Run each helper for real: git must get the token from it.
+for pair in canon-release-tag:APP_TOKEN github-backup-mirror-reusable:MIRROR_TOKEN lockfile-drift-detect:GH_TOKEN; do
+  wf=${pair%:*} var=${pair#*:}
+  helper="$(grep -o "'!f() {.*}; f'" "$ROOT/.github/workflows/$wf.yml" | head -n1)" || helper=''
+  helper=${helper#\'}; helper=${helper%\'}
+  out="$(printf 'protocol=https\nhost=github.com\n\n' |
+    env "$var=t0ken" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 \
+      git -C "$WORK" -c credential.helper= -c "credential.helper=$helper" credential fill 2>&1)" || out="failed: $out"
+  if [ -n "$helper" ] && grep -qx 'password=t0ken' <<< "$out" && grep -qx 'username=x-access-token' <<< "$out"; then
+    ok "$wf: git gets $var from the credential helper"
+  else bad "$wf: no working credential helper for $var: $out"; fi
+done
 
 rc=0; mkdir "$WORK/empty"; bash "$PROBE" "$WORK/empty" >/dev/null 2>&1 || rc=$?
 if [ "$rc" -eq 2 ]; then ok 'nothing to scan is an error'; else bad "empty tree gave rc=$rc"; fi
