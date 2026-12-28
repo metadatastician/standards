@@ -21,3 +21,7 @@ jobs:
   call-ci-pipeline:
     name: Call CI Pipeline
     uses: ./.github/workflows/ci-pipeline.yml
+    with:
+      # The estate-wide default only warns, because its effect on other callers
+      # is not measured yet. Here it blocks (standards#999, ruling D169).
+      nickel_evaluation_blocks: true

@@ -1399,6 +1399,16 @@ self_test() {
     sed 's/^/      /' "$d/mixed.yml" >&2; rc=1
   fi
 
+  # #792: the two pin-census defects. A third-party `uses:` ahead of the
+  # reusable must not be read as the pin, and the SHA carries no trailing comment.
+  printf 'jobs:\n  a:\n    steps:\n      - uses: actions/checkout@%s # v7\n  b:\n    uses: metadatastician/standards/.github/workflows/x.yml@%s # main\n' \
+    "cccccccccccccccccccccccccccccccccccccccc" "$t" > "$d/census.yml"
+  if [ "$(pin_shas "$d/census.yml")" = "$t" ]; then
+    echo "  PASS pin read is the reusable's SHA alone, without its comment"
+  else
+    echo "  FAIL pin_shas read: $(pin_shas "$d/census.yml")" >&2; rc=1
+  fi
+
   # The mutation input must be an OBJECT: a JSON-encoded string is rejected by
   # GitHub, and that defect made every --fix run fail until 2026-10-02.
   echo "control: commit_payload sends input as an object"
