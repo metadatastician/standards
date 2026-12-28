@@ -862,12 +862,10 @@ while IFS= read -r key; do
     echo "ERROR: assessing folded baseline metadata needs RSR_DEED_PARSER=ast, bun and jq; the awk profile reader cannot validate the deed" >&2
     exit 2
   fi
-  # The profile row names the .a2ml spellings. When the profile this run just
+  # Gate tables before 0.4.1 carry a profile row that names .a2ml spellings
+  # (#1631), and a repo may still vendor one. When the profile this run just
   # read came from the repo deed's (rsr-profile …) clause, that clause IS the
-  # artefact the row asks for; failing the row would fail every deed-era repo,
-  # the worked model first. The table itself should gain the deed spelling in
-  # its next PATCH (as [baseline] gained 0-AI-MANIFEST.deed in #1229), which
-  # is a canon release, not a checker change.
+  # artefact the row asks for; failing the row would fail every deed-era repo.
   if [ -n "$DEED_PROFILE" ] && [[ "$key" == *rsr-profile.a2ml* ]]; then
     echo "  baseline rsr-profile: satisfied by the (rsr-profile …) clause of $(basename "$DEED")"
     continue

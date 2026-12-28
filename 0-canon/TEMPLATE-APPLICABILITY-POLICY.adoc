@@ -43,7 +43,7 @@ makes "carry it only if you need it" a *rule with a test*, not a judgement call.
   listing them, then adjust with `add` / `remove`. Presets are pure ergonomics
   over the gate model — never required.
 
-A repo's *profile* (`.machine_readable/rsr-profile.a2ml`) declares its
+A repo's *profile* (the `(rsr-profile …)` clause of its `<repo>_chora.deed`) declares its
 capabilities (directly, or via a preset + adjustments). Its effective
 capability set drives everything else.
 
@@ -107,11 +107,10 @@ archetype presets and the `julia`/`plugin`/`deno`/`canon` rows lagged).
 *Universal baseline* (gate = ∅; always carried):
 
 `README.adoc`, `EXPLAINME.adoc`, `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`,
-`CODE_OF_CONDUCT.md`, `CHANGELOG.md`, `0-AI-MANIFEST.deed` (or the legacy `0-AI-MANIFEST.a2ml`),
-`.machine_readable/descriptiles/{STATE,META,ECOSYSTEM}.a2ml`, the agent, neurosymbolic and
-playbook descriptiles as the `(agentic)` `(neurosym)` `(playbook)` clauses of the repo's
-`<repo>_chora.deed` (or the legacy `.machine_readable/descriptiles/{AGENTIC,NEUROSYM,PLAYBOOK}.a2ml`),
-`.machine_readable/rsr-profile.a2ml`, `.well-known/`, `.gitignore`, `Justfile`,
+`CODE_OF_CONDUCT.md`, `CHANGELOG.md`, `0-AI-MANIFEST.deed` (or a `(manifest …)` clause in the repo's
+`<repo>_chora.deed`), `.machine_readable/descriptiles/` (or descriptive clauses such as `(meta …)`
+and `(agentic …)` in the same deed), the `(rsr-profile …)` clause itself, `.well-known/` (or
+`www/.well-known/`), `.gitignore`, `Justfile`,
 and the SPDX licence invariant (`LICENCE-POLICY.adoc`).
 
 *Gated modules:*
@@ -205,32 +204,36 @@ that justifies it. That is the thing this policy removes.
 
 == Per-repo profile
 
-`.machine_readable/rsr-profile.a2ml` (A2ML, TOML-like; SPDX `MPL-2.0`). Declare
-capabilities directly (primary form):
+The `(rsr-profile …)` clause at the top level of `<repo>_chora.deed`. Its grammar is
+`1-formats/deed/spec/abnf/clauses/rsr-profile.abnf`. Declare capabilities directly
+(primary form):
 
-[source,toml]
+[source,scheme]
 ----
-[profile]
-capabilities = ["rust", "cli", "library"]
-
-[rationale]
-# One line per non-obvious capability or declined module.
-no-abi = "language-agnostic engine; no C-ABI seam, no Idris2 ABI proofs"
-no-formal-proofs = "consumes Agda (shells out); contains no in-tree proofs"
+(rsr-profile
+  :version "1.0.0"
+  :capabilities ("rust" "cli" "library")
+  ;; One line per non-obvious capability or declined module.
+  (notes
+    :no-abi "language-agnostic engine; no C-ABI seam, no Idris2 ABI proofs"
+    :no-formal-proofs "consumes Agda (shells out); contains no in-tree proofs"))
 ----
 
 Or, equivalently, adopt a preset (optional shorthand) and adjust:
 
-[source,toml]
+[source,scheme]
 ----
-[profile]
-preset = "rust-cli"          # = ["rust", "cli", "library"]
-add = ["published-package"]  # extra capabilities beyond the preset
-remove = []                  # preset capabilities this repo does NOT have
+(rsr-profile
+  :version "1.0.0"
+  :preset "rust-cli"            ;; = ("rust" "cli" "library")
+  :add ("published-package")    ;; extra capabilities beyond the preset
+  :remove ())                   ;; preset capabilities this repo does NOT have
 ----
 
-`preset`, `capabilities`, `add`, and `remove` all union (then `remove`
-subtracts); at least one of `capabilities` / `preset` is required.
+`:preset`, `:capabilities` and `:add` union, then `:remove` subtracts; at least
+one of `:capabilities` / `:preset` is required. `check-rsr-profile.sh` still reads
+a legacy `.machine_readable/rsr-profile.a2ml` where no clause exists yet; do not
+write a new one.
 
 == Enforcement (how this evolves the existing machinery)
 
@@ -242,7 +245,7 @@ effective-allowlist(repo) = baseline ∪ { M : gate(M) ⊆ profile(repo).capabil
 ----
 
 * `scripts/check-rsr-profile.sh` (reference implementation, this repo) reads a
-  repo's `rsr-profile.a2ml` + `template-capability-gates.toml` and reports
+  repo's `(rsr-profile …)` clause + `template-capability-gates.toml` and reports
   `MISSING` / `VESTIGIAL` modules. It validates `[permits]` and never reports
   a permit as `MISSING` or `VESTIGIAL`.
 * `check-root-shape.sh` in `rsr-template-repo` consumes the gate half of
@@ -250,7 +253,7 @@ effective-allowlist(repo) = baseline ∪ { M : gate(M) ⊆ profile(repo).capabil
   the spine deed's `(canon :gates-sha256)` (rsr-template-repo#448). Reading
   `[permits]` lands with the spine's adoption of this table.
 
-A repo opts in by adding its `rsr-profile.a2ml` and running the check in CI.
+A repo opts in by adding its `(rsr-profile …)` clause and running the check in CI.
 
 == Worked example — arghda-core (`rust-cli`)
 
