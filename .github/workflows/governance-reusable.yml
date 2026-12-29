@@ -17,7 +17,7 @@ on:
           default; a floating HEAD here broke every baseline caller when
           hypatia#895 changed the emitted severity of `warn` findings.
         type: string
-        default: b7a2357512cf53069af64d1942b231efe85e5435
+        default: bca222ad721cbb8767fbe4f8bb1ea3184c195fa3
       runs-on:
         description: Runner label for all governance jobs
         type: string
