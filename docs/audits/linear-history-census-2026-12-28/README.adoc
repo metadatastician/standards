@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Linear-history census of hyperpolymath, 2026-12-28
+:status: EVIDENCE (a dated snapshot, read-only). Not a ruling.
+
+A one-off run of `scripts/census-linear-history.sh` over the `hyperpolymath`
+repositories in the chora-registry seed. It records whether each default
+branch already has merge commits, the measurement owner ruling O8 needs for
+`linear_history_ready` (D216; `docs/settings/AUTO-APPLY.adoc` section 4a).
+
+This is evidence, not a ruling, and it goes stale. The live values come from
+the census step of the nightly `settings-auto-apply.yml`. A ruling in
+`config/settings/properties/linear-history-ready.json` always wins over any
+census, including this one. Nothing here was written to GitHub: the census
+only reads.
+
+== Inputs
+
+[cols="1,3",options="header"]
+|===
+| Input | Value
+| Census script | `metadatastician/standards` at `4fb583bb942612809c1db3b050d90b1aec7dff19` (`main`)
+| Registry | `hyperpolymath/chora-registry` at `00a41a54e6be51d00d95747f730a18003c5ff915`, `verisim/seed/chora-registry_praxis.deed`, SHA-256 `875815dd018474053c0f97534e4332f475338f8676813221b7f1620673cfac4d`
+| Class map | `scripts/sync-class-properties.sh --seed … --emit-map … --map-only`, keys starting `hyperpolymath/`
+| Command | `scripts/census-linear-history.sh --class-map MAP --out census.json --timeout 120`
+| Credentials | none: public clones only, through a cloud session's git proxy
+| Run time | 141 s for 309 repositories
+|===
+
+== Result
+
+309 repositories were measured. The seed holds 310 `hyperpolymath` entries;
+the one left out is below.
+
+[cols="1,1,3",options="header"]
+|===
+| State | Count | Meaning
+| `LINEAR` (`true`) | 12 of 309 | no merge commit on the default branch
+| `MERGES` (`false`) | 243 of 309 | at least one merge commit (median 4; highest 3,277 in `hyperpolymath/rescript`)
+| `UNKNOWN` (`null`) | 54 of 309 | could not be cloned without credentials: private, renamed or removed. This run cannot tell which.
+|===
+
+The 12 linear repositories: `hyperpolymath.github.io`, `action-trust-layers`,
+`casket-ssg`, `claude-gecko-browser-extension`, `claude-integrations`,
+`epistemic-types`, `humor-ecosystem`, `ipv6-site-enforcer`,
+`rescript-ecosystem`, `technical-notes`, `vext`, `volumod`.
+
+Ruling against census: `hyperpolymath/nexia-list` is ruled `true` and
+measured `false` (4 merges, the latest 2026-12-06). The ruling stands; the
+sync reports the difference.
+
+Files:
+
+* `census.json`: `{"owner/name": true|false|null}`, JCS canonical. It is the
+  `--linear-history` input of `scripts/sync-class-properties.sh`.
+* `census.tsv`: the census's own evidence rows (state, repository, merge
+  count, commit count, latest merge or the reason it is unknown).
+
+== Left out, and why
+
+`hyperpolymath/games & trivia` (seed line 969, chora id
+`efad76a9-90a9-8afc-9560-33cade52d4f2`) is a monorepo entry recorded under a
+display name. It is not a valid GitHub `owner/name`, so the census refuses
+any input that contains it. That refusal is the fail-closed design. This run
+left it out by hand.
+
+Resolution (owner, 2026-12-28): the entry is gone. ADR 0008 keeps every
+registered entry, so it stays in the seed with its id and is marked
+`:status gone` (hyperpolymath/chora-registry#141).
+`scripts/sync-class-properties.sh` leaves a gone entry out of the class map,
+so the census never sees it. Until #141 merges, the nightly census still
+refuses a registry commit that holds the unmarked entry.
+
+== Not measured here
+
+* The 54 unknown repositories, which need the App's Contents: read grant
+  (AUTO-APPLY P1) or another credential.
+* Other owners (`metadatastician`, `catachresis-colloquium`).
+* `hyperpolymath/007`, which the census never reads, and which is not in the
+  map.
