@@ -138,6 +138,7 @@ jobs:
           set -euo pipefail
           bash scripts/tests/nickel/contractile-run-defaults-test.sh
           bash scripts/tests/nickel/ci-pipeline-nickel-step-test.sh
+          bash scripts/tests/nickel/archived-palimpsest-config-test.sh
 
       - name: Reporting regression tests
         run: bun test 1-formats/k9/tools/conformance-report.test.mjs
