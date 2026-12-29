@@ -139,6 +139,9 @@ scripts/sync-class-properties.sh --seed SEED --emit-map map.json --map-only --li
   merges (latest 2026-09-15), `hyperpolymath/nexia-list` 4 (latest 2026-12-06;
   ruled `true` regardless), `hyperpolymath/unified-dataset-vocab` 1. All three
   are `false` by measurement.
+* *Full hyperpolymath census* (2026-12-28, read-only, public clones only):
+  12 linear, 243 with merges, 54 unknown, of 309; see
+  `docs/audits/linear-history-census-2026-12-28/`.
 * *Nightly.* `settings-auto-apply.yml` runs the census in each owner's job,
   over the repositories the stage selects (never `out-of-scope`), with that
   owner's App token as the git credential (`gh auth setup-git`; Contents: read,

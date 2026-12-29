@@ -16,6 +16,7 @@
 #      before any write;
 #   6. a settings-class scheme that is not strict, a repo with two placements, a
 #      category not in the schema, and a seed failing deed_lint are refused (2).
+#   6e. an entry with :status gone is not mapped, reported or read.
 #
 # No network: `gh` is a stateful stub on PATH.
 set -euo pipefail
@@ -160,6 +161,15 @@ sed 's/(repo :name "game" :owner "orgx"/(repo :name "proofy" :owner "orgx"/' "$s
 reset; SEED="$tmp/g_praxis.deed" run --emit-map "$tmp/gmap.json" --map-only
 [ "$rc" -eq 2 ] && grep -q "recorded more than once" "$tmp/err" && [ ! -e "$tmp/gmap.json" ] \
   && pass "duplicate refused before any map is written" || bad "duplicate accepted: rc=$rc $(cat "$tmp/err")"
+
+echo "6e. an entry with :status gone is left out of the map and the report"
+sed 's/(repo :name "loose" :owner "orgx"/(repo :name "loose" :owner "orgx" :status gone/' "$seed" > "$tmp/h_praxis.deed"
+grep -q ':status gone' "$tmp/h_praxis.deed" || bad "fixture edit for 6e did not apply"
+reset; SEED="$tmp/h_praxis.deed" run --emit-map "$tmp/hmap.json"
+[ "$rc" -eq 0 ] && jq -e '.repos | has("orgx/loose") | not' "$tmp/hmap.json" >/dev/null && jq -e '.repos | has("orgx/game")' "$tmp/hmap.json" >/dev/null \
+  && ! grep -q 'orgx/loose' "$tmp/out" && ! grep -q 'orgx/loose' "$tmp/gh.log" \
+  && grep -q 'skipped, :status gone in the registry: orgx/loose' "$tmp/err" \
+  && pass "gone entry not mapped, reported or read; stderr names it" || bad "gone entry handled wrongly: rc=$rc $(cat "$tmp/err")"
 
 echo "7. map only"
 reset; run --emit-map "$tmp/map.json"; reset

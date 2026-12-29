@@ -1,0 +1,310 @@
+state	repo	merges	commits	detail
+MERGES	hyperpolymath/proven	7	615	latest merge c0a762f 2026-07-23
+MERGES	hyperpolymath/proven-servers	4	288	latest merge 775ed31 2026-12-06
+MERGES	hyperpolymath/januskey	17	354	latest merge beb9b4d 2026-08-31
+MERGES	hyperpolymath/valence-shell	14	420	latest merge abb76ca 2026-08-31
+MERGES	hyperpolymath/ochrance	1	214	latest merge f1bbea4 2026-04-27
+MERGES	hyperpolymath/ochrance-framework	1	150	latest merge edd070c 2026-07-23
+MERGES	hyperpolymath/echidna	65	1641	latest merge 92e0534 2026-12-25
+MERGES	hyperpolymath/polyglot-formalisms-elixir	1	131	latest merge 99425ac 2026-07-23
+MERGES	hyperpolymath/polyglot-formalisms-gleam	4	147	latest merge 0925915 2026-08-31
+UNKNOWN	hyperpolymath/HOL			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/nextgen-languages	23	466	latest merge f4d08cd 2026-12-06
+MERGES	hyperpolymath/ephapax	20	677	latest merge e95e7f8 2026-12-06
+MERGES	hyperpolymath/anvomidav	3	106	latest merge 5bb0c67 2026-12-06
+MERGES	hyperpolymath/wokelang	9	365	latest merge c333c1b 2026-07-23
+MERGES	hyperpolymath/affinescript	67	893	latest merge 4c9ab4a 2026-12-06
+MERGES	hyperpolymath/typell	2	166	latest merge f35b969 2026-04-16
+MERGES	hyperpolymath/panll	5	466	latest merge 225f60f 2026-12-06
+MERGES	hyperpolymath/metadata-grammar	1	151	latest merge 021c91c 2026-07-23
+MERGES	hyperpolymath/modshells	2	184	latest merge 6a3caa2 2026-07-23
+MERGES	hyperpolymath/reposystem	3	559	latest merge eeb57a2 2026-04-27
+MERGES	hyperpolymath/grim-repo	3	227	latest merge bc5c480 2026-12-28
+MERGES	hyperpolymath/rsr-template-repo	19	913	latest merge 0dfde85 2026-11-10
+UNKNOWN	hyperpolymath/rsr-julia-library-template-repo			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/gitbot-fleet	12	873	latest merge 17c63ec 2026-08-02
+MERGES	hyperpolymath/robot-vacuum-cleaner	18	286	latest merge 633bfd2 2026-12-06
+MERGES	hyperpolymath/polysafe-gitfixer	2	216	latest merge 9d22609 2026-07-23
+MERGES	hyperpolymath/tree-navigator	4	258	latest merge 0227b26 2026-07-23
+MERGES	hyperpolymath/empty-linter	5	227	latest merge 3ecdc01 2026-08-31
+UNKNOWN	hyperpolymath/mtpc-template-repo			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+UNKNOWN	hyperpolymath/v3-templater			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/chora-registry	6	195	latest merge 5b3d0dd 2026-08-31
+MERGES	hyperpolymath/palimpsest-license	5	543	latest merge 97c5a02 2026-07-23
+MERGES	hyperpolymath/palimpsest-plasma	8	243	latest merge 3cdb50c 2026-08-31
+MERGES	hyperpolymath/seamstress	4	195	latest merge e890897 2026-12-06
+MERGES	hyperpolymath/ensaid-spec	2	88	latest merge dd17875 2026-07-23
+MERGES	hyperpolymath/explicit-trust-plane	2	186	latest merge ead1d82 2026-07-23
+MERGES	hyperpolymath/manifesto	1	159	latest merge cf92187 2026-08-12
+UNKNOWN	hyperpolymath/hyperpolymath-sovereign-registry			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+UNKNOWN	hyperpolymath/pandoc-a2ml			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+LINEAR	hyperpolymath/hyperpolymath.github.io	0	123	
+MERGES	hyperpolymath/nextgen-databases	4	319	latest merge 8c26b8f 2026-06-19
+MERGES	hyperpolymath/verisimdb-data	2	214	latest merge ff0041d 2026-08-30
+MERGES	hyperpolymath/statistease	11	248	latest merge 4ea311c 2026-12-06
+MERGES	hyperpolymath/nexia-list	4	187	latest merge 3d5faef 2026-12-06
+MERGES	hyperpolymath/boj-server	26	816	latest merge c9ede6e 2026-08-31
+UNKNOWN	hyperpolymath/boj-server-gemini			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/branch-newspaper	2	219	latest merge e40b621 2026-12-06
+MERGES	hyperpolymath/civic-connect	8	272	latest merge b2fda42 2026-12-06
+UNKNOWN	hyperpolymath/lcb-website			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/nafa-app	9	269	latest merge e0b4ff9 2026-08-31
+MERGES	hyperpolymath/docmatrix	3	199	latest merge 0036e5c 2026-07-23
+MERGES	hyperpolymath/docudactyl	2	143	latest merge a367a94 2026-07-23
+MERGES	hyperpolymath/dictask	4	153	latest merge 963e740 2026-08-31
+MERGES	hyperpolymath/blocky-writer	6	159	latest merge dab7910 2026-12-06
+MERGES	hyperpolymath/raze-tui	5	222	latest merge bcebeb8 2026-12-06
+MERGES	hyperpolymath/double-track-browser	17	295	latest merge f1651bd 2026-12-06
+MERGES	hyperpolymath/universal-chat-extractor	4	285	latest merge 4996047 2026-07-23
+MERGES	hyperpolymath/voyage-enterprise-decision-system	1	231	latest merge 46e4cf0 2026-07-23
+MERGES	hyperpolymath/feedback-o-tron	2	326	latest merge 27c4f21 2026-07-23
+MERGES	hyperpolymath/excel-economic-numbers-tool	8	211	latest merge 35218f8 2026-08-28
+MERGES	hyperpolymath/dotmatrix-fileprinter	1	166	latest merge 4f54c1d 2026-07-23
+MERGES	hyperpolymath/live-files	1	117	latest merge ef93381 2026-07-23
+MERGES	hyperpolymath/flat-mate	3	154	latest merge d9125d4 2026-07-23
+MERGES	hyperpolymath/preference-injector	2	240	latest merge 6b44af1 2026-07-23
+MERGES	hyperpolymath/presswerk	7	211	latest merge f499dda 2026-12-06
+MERGES	hyperpolymath/snapcreate	4	184	latest merge e1eb05d 2026-12-28
+MERGES	hyperpolymath/misinformation-defence-platform	3	237	latest merge dd80ad7 2026-04-27
+MERGES	hyperpolymath/ambientops	67	629	latest merge c8f8fb2 2026-12-06
+MERGES	hyperpolymath/cloudflare-dns-terraform	1	137	latest merge 5bcfd3c 2026-07-23
+MERGES	hyperpolymath/cloudguard-cli	5	151	latest merge 2915708 2026-08-31
+MERGES	hyperpolymath/cloudguard-server	4	153	latest merge 2116c26 2026-08-31
+UNKNOWN	hyperpolymath/stapeln			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/infrastructure-automation	1	96	latest merge 976cd1b 2026-07-23
+MERGES	hyperpolymath/twingate-helm-deploy	2	244	latest merge c5b019f 2026-07-23
+MERGES	hyperpolymath/zerotier-k8s-link	5	199	latest merge 678ae69 2026-07-23
+MERGES	hyperpolymath/cloud-sync-tuner	2	178	latest merge 6127166 2026-07-23
+MERGES	hyperpolymath/sdp-hkdf-deployment	2	150	latest merge d718cca 2026-08-30
+MERGES	hyperpolymath/hesiod-dns-map	4	202	latest merge 638488a 2026-07-23
+MERGES	hyperpolymath/ipfs-overlay	3	233	latest merge daf3e18 2026-09-20
+MERGES	hyperpolymath/ipv6-tools	10	168	latest merge f29fd21 2026-08-18
+MERGES	hyperpolymath/ssg-collection	1	164	latest merge d4c2621 2026-07-23
+MERGES	hyperpolymath/scripts	1	233	latest merge 2551cc1 2026-07-23
+MERGES	hyperpolymath/developer-ecosystem	18	564	latest merge 03f17d3 2026-07-27
+MERGES	hyperpolymath/asdf-tool-plugins	5	234	latest merge 617b636 2026-12-06
+MERGES	hyperpolymath/nickel-augmentation	1	157	latest merge 00ab50b 2026-07-23
+MERGES	hyperpolymath/rescript	3277	15179	latest merge 610e2d7 2026-08-28
+UNKNOWN	hyperpolymath/rescript-dom-mounter			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+UNKNOWN	hyperpolymath/rescript-tea			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+UNKNOWN	hyperpolymath/rescript-vite			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/bunsenite	30	427	latest merge c16fec5 2026-12-06
+UNKNOWN	hyperpolymath/mcp-servers			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+UNKNOWN	hyperpolymath/elixir-mcp-server			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/universal-language-server-plugin	7	259	latest merge c99cd79 2026-08-31
+MERGES	hyperpolymath/universal-extension-format	1	137	latest merge 86c87c1 2026-07-23
+MERGES	hyperpolymath/universal-project-manager	1	195	latest merge c9e9fce 2026-07-23
+MERGES	hyperpolymath/ffmpeg-ffi	6	134	latest merge d12aba8 2026-08-31
+MERGES	hyperpolymath/filesoup	5	301	latest merge efac931 2026-07-23
+MERGES	hyperpolymath/formatrix-docs	2	186	latest merge f8d8b70 2026-07-23
+MERGES	hyperpolymath/thunderbird-template-reloaded	2	262	latest merge 4884237 2026-07-23
+MERGES	hyperpolymath/zotero-tools	1	140	latest merge aea1531 2026-07-23
+MERGES	hyperpolymath/wordpress-tools	4	182	latest merge 59d8d0b 2026-07-23
+MERGES	hyperpolymath/odds-and-sods-package-manager	12	419	latest merge 0efbd01 2026-12-06
+MERGES	hyperpolymath/patallm-gallery	9	280	latest merge e056fff 2026-07-23
+MERGES	hyperpolymath/im-docs	4	209	latest merge e9fc22c 2026-07-23
+MERGES	hyperpolymath/polyglot-i18n	190	959	latest merge a737901 2026-08-28
+MERGES	hyperpolymath/vexometer	4	228	latest merge 8f0cae3 2026-07-23
+MERGES	hyperpolymath/intsoc-transactor	1	141	latest merge 792d04c 2026-07-23
+MERGES	hyperpolymath/maa-framework	1	385	latest merge 972f66d 2026-02-11
+MERGES	hyperpolymath/http-capability-gateway	4	262	latest merge 75aab6f 2026-08-31
+MERGES	hyperpolymath/protocol-squisher	18	376	latest merge f36c65a 2026-07-23
+UNKNOWN	hyperpolymath/squisher-corpus			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/resource-record-fluctuator	3	207	latest merge cef528f 2026-07-23
+MERGES	hyperpolymath/rrecord-verity	50	1341	latest merge 4414237 2026-07-23
+MERGES	hyperpolymath/no-nonsense-nntps	3	177	latest merge 2267554 2026-12-06
+MERGES	hyperpolymath/unified-dataset-vocab	1	246	latest merge 5218941 2026-07-23
+UNKNOWN	hyperpolymath/v-graphql			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+UNKNOWN	hyperpolymath/v-grpc			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+UNKNOWN	hyperpolymath/v-rest			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/neural-foundations	23	216	latest merge 6fa0c60 2026-07-23
+MERGES	hyperpolymath/hypatia	145	1823	latest merge 1d48908 2026-11-07
+MERGES	hyperpolymath/conative-gating	14	310	latest merge e8d3740 2026-12-06
+MERGES	hyperpolymath/conflow	11	246	latest merge 7a6d8fc 2026-08-07
+MERGES	hyperpolymath/neurophone	6	368	latest merge 3229a57 2026-04-27
+MERGES	hyperpolymath/i-human	1	123	latest merge dd6c510 2026-07-23
+UNKNOWN	hyperpolymath/idaptik			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+UNKNOWN	hyperpolymath/idaptik-rescript13-staging			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/checky-monkey	1	215	latest merge 5e62aad 2026-07-23
+MERGES	hyperpolymath/chimichanga	14	275	latest merge ae914f4 2026-12-06
+MERGES	hyperpolymath/panic-attacker	4	445	latest merge 3c0e28e 2026-07-25
+UNKNOWN	hyperpolymath/svalinn			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/session-sentinel	4	149	latest merge d838c2b 2026-08-31
+MERGES	hyperpolymath/reasonably-good-token-vault	2	315	latest merge a7f0411 2026-07-23
+MERGES	hyperpolymath/sanctify-php	6	243	latest merge a25e034 2026-12-06
+MERGES	hyperpolymath/php-aegis	2	212	latest merge 50a1cfb 2026-07-23
+MERGES	hyperpolymath/pimcore-fortress	1	143	latest merge ca2ee12 2026-07-23
+MERGES	hyperpolymath/project-wharf	1	135	latest merge 95e1f51 2026-07-23
+MERGES	hyperpolymath/fireflag	2	254	latest merge a2d2e8b 2026-07-23
+MERGES	hyperpolymath/AcceleratorGate.jl	11	138	latest merge 992b92a 2026-08-17
+MERGES	hyperpolymath/Axiology.jl	9	174	latest merge f8c0958 2026-08-17
+MERGES	hyperpolymath/Axiom.jl	7	221	latest merge 15f77e2 2026-08-18
+MERGES	hyperpolymath/BowtieRisk.jl	3	150	latest merge 4e6642f 2026-12-06
+MERGES	hyperpolymath/Causals.jl	7	160	latest merge 9a50a4d 2026-08-17
+MERGES	hyperpolymath/Cladistics.jl	8	147	latest merge df162e1 2026-12-06
+MERGES	hyperpolymath/Cliodynamics.jl	10	180	latest merge 7763b99 2026-08-17
+MERGES	hyperpolymath/Cliometrics.jl	11	189	latest merge d6d2aa2 2026-12-06
+MERGES	hyperpolymath/Exnovation.jl	10	158	latest merge 73bd0c5 2026-08-17
+MERGES	hyperpolymath/FirmwareAudit.jl	6	115	latest merge 06c8066 2026-08-17
+MERGES	hyperpolymath/HackenbushGames.jl	11	157	latest merge 9d47dd4 2026-12-06
+MERGES	hyperpolymath/HardwareResilience.jl	4	115	latest merge f4ca427 2026-08-17
+MERGES	hyperpolymath/Hyperpolymath.jl	3	128	latest merge bd66ab2 2026-08-17
+UNKNOWN	hyperpolymath/JuliaProfessionalRegistry			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/InvestigativeJournalist.jl	4	159	latest merge bc603fa 2026-08-18
+MERGES	hyperpolymath/JuliaKids.jl	2	131	latest merge d4becaa 2026-08-17
+MERGES	hyperpolymath/JuliaPackage-Reuse-Audit.jl	5	158	latest merge 11b3ba9 2026-08-18
+MERGES	hyperpolymath/KnotTheory.jl	12	190	latest merge d6d7369 2026-12-06
+UNKNOWN	hyperpolymath/Lithoglyph.jl			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/LowLevel.jl	4	104	latest merge 6632c12 2026-08-17
+MERGES	hyperpolymath/MacroPower.jl	5	107	latest merge 41c3061 2026-08-17
+UNKNOWN	hyperpolymath/MinixSDK.jl			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/PolyglotFormalisms.jl	10	154	latest merge 918f21d 2026-08-18
+MERGES	hyperpolymath/PostDisciplinary.jl	9	154	latest merge d24e287 2026-08-18
+MERGES	hyperpolymath/PRComms.jl	8	163	latest merge 4b89095 2026-08-18
+UNKNOWN	hyperpolymath/ProvenCrypto.jl			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/QuantumCircuit.jl	5	117	latest merge 9341fa8 2026-08-17
+MERGES	hyperpolymath/ShellIntegration.jl	3	100	latest merge ccc1a79 2026-08-17
+MERGES	hyperpolymath/SiliconCore.jl	4	101	latest merge 8fe7221 2026-08-17
+MERGES	hyperpolymath/Skein.jl	10	146	latest merge 35adc04 2026-12-06
+MERGES	hyperpolymath/SMTLib.jl	6	139	latest merge 19a5cbc 2026-08-17
+MERGES	hyperpolymath/SoftwareSovereign.jl	4	98	latest merge f7486fb 2026-08-17
+MERGES	hyperpolymath/TradeUnionist.jl	10	151	latest merge 1d38409 2026-12-06
+MERGES	hyperpolymath/ViableSystems.jl	4	103	latest merge 14eb0b0 2026-08-17
+MERGES	hyperpolymath/ZeroProb.jl	4	151	latest merge 8c33554 2026-08-17
+MERGES	hyperpolymath/academic-workflow-suite	23	552	latest merge f702a6a 2026-12-06
+MERGES	hyperpolymath/accessibility-everywhere	8	281	latest merge 9e60d02 2026-12-06
+MERGES	hyperpolymath/aerie	5	229	latest merge cc221c7 2026-07-23
+UNKNOWN	hyperpolymath/amethe			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/anamnesis	8	255	latest merge 7efc172 2026-12-06
+MERGES	hyperpolymath/aspasia	3	129	latest merge f65a9d6 2026-12-06
+MERGES	hyperpolymath/bofig	17	379	latest merge 591af97 2026-12-06
+MERGES	hyperpolymath/boinc-boinc	4	247	latest merge 971f099 2026-08-13
+MERGES	hyperpolymath/cccp	2	195	latest merge 1afef96 2026-07-23
+MERGES	hyperpolymath/defiant	10	216	latest merge 5577551 2026-12-06
+MERGES	hyperpolymath/flatracoon	4	148	latest merge 9326f3f 2026-07-23
+MERGES	hyperpolymath/heterogenous-mobile-computing	11	246	latest merge e644d3e 2026-08-07
+MERGES	hyperpolymath/hybrid-automation-router	13	258	latest merge 89dcdcd 2026-12-06
+MERGES	hyperpolymath/hyperpolymath	1	230	latest merge 1da1557 2026-03-24
+MERGES	hyperpolymath/kaldor-iiot	14	253	latest merge cb6fe7d 2026-08-21
+MERGES	hyperpolymath/kea	2	146	latest merge 4c2dabe 2026-07-23
+MERGES	hyperpolymath/laminar	2	215	latest merge 3dc7949 2026-07-23
+MERGES	hyperpolymath/laniakea	1	234	latest merge cd10e03 2026-07-23
+UNKNOWN	hyperpolymath/polystack			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/refugia	1	173	latest merge f83ff04 2026-07-23
+MERGES	hyperpolymath/robodog-ecm	5	241	latest merge db91ed9 2026-07-23
+MERGES	hyperpolymath/rpa-elysium	15	307	latest merge d916e66 2026-08-18
+MERGES	hyperpolymath/social-media-tools	6	199	latest merge 49cd296 2026-07-28
+MERGES	hyperpolymath/supernorma	4	240	latest merge f317c3c 2026-12-06
+UNKNOWN	hyperpolymath/tma-mark2			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/ubicity	9	327	latest merge 0b0f796 2026-08-31
+UNKNOWN	hyperpolymath/zerostep			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+UNKNOWN	hyperpolymath/.git-private-farm			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/.github	4	34	latest merge 2d4ecf7 2026-07-23
+MERGES	hyperpolymath/EchoTypes.jl	2	54	latest merge 1116a7b 2026-05-22
+MERGES	hyperpolymath/a2ml-ecosystem	4	76	latest merge 732f06c 2026-06-24
+UNKNOWN	hyperpolymath/a2ml-estate-normalizer			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+UNKNOWN	hyperpolymath/a2ml-showcase			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+UNKNOWN	hyperpolymath/a2ml_ex			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+UNKNOWN	hyperpolymath/a2ml_gleam			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/absolute-zero	6	322	latest merge 4654410 2026-04-18
+UNKNOWN	hyperpolymath/achievements-lab			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+LINEAR	hyperpolymath/action-trust-layers	0	62	
+MERGES	hyperpolymath/aggregate-library	3	81	latest merge 54d3caa 2026-08-12
+MERGES	hyperpolymath/arghda-core	15	85	latest merge 5ade485 2026-06-24
+UNKNOWN	hyperpolymath/avow-protocol			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/awesome-nickel	7	145	latest merge 75aee85 2026-08-18
+MERGES	hyperpolymath/bag-of-actions	11	99	latest merge 91d2966 2026-08-02
+MERGES	hyperpolymath/bebop-ffi	3	108	latest merge ddeb6c6 2026-12-06
+MERGES	hyperpolymath/betlang	12	205	latest merge 3272788 2026-12-06
+MERGES	hyperpolymath/bgp-backbone-lab	11	183	latest merge 8a77d26 2026-08-18
+MERGES	hyperpolymath/bitfuckit	1	84	latest merge 976ea3f 2026-12-06
+UNKNOWN	hyperpolymath/blog-drafts			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/boj-server-cartridges	3	141	latest merge 0554d85 2026-08-23
+MERGES	hyperpolymath/candy-crash	8	158	latest merge 6c5f51d 2026-12-06
+LINEAR	hyperpolymath/casket-ssg	0	123	
+MERGES	hyperpolymath/choreographic-types	4	76	latest merge 8ab0d8f 2026-09-27
+LINEAR	hyperpolymath/claude-gecko-browser-extension	0	156	
+LINEAR	hyperpolymath/claude-integrations	0	109	
+UNKNOWN	hyperpolymath/claude-memory			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/contractiles	13	119	latest merge 46799e6 2026-12-06
+UNKNOWN	hyperpolymath/contractiles-a2-lab			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/coord-tui	8	121	latest merge e9f9180 2026-12-06
+UNKNOWN	hyperpolymath/coq-jr			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/cyo	1	55	latest merge 7902b25 2026-05-16
+MERGES	hyperpolymath/ddraig-ssg	9	48	latest merge 6b724d1 2026-06-24
+MERGES	hyperpolymath/dicti0nary-attack	5	136	latest merge 8473720 2026-07-23
+UNKNOWN	hyperpolymath/dotfiles			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/echidnabot	5	423	latest merge 81fe69c 2026-06-13
+MERGES	hyperpolymath/echo-types	80	619	latest merge ab48b28 2026-09-30
+MERGES	hyperpolymath/eclexia	4	170	latest merge e950dfa 2026-07-23
+LINEAR	hyperpolymath/epistemic-types	0	62	
+MERGES	hyperpolymath/error-lang	3	98	latest merge 3fb8c86 2026-07-23
+UNKNOWN	hyperpolymath/format-registrations			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+UNKNOWN	hyperpolymath/frayed-knot-toolkit			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/git-reticulator	15	185	latest merge de9ce55 2026-12-06
+MERGES	hyperpolymath/git-scripts	2	134	latest merge 59e1b1b 2026-08-23
+UNKNOWN	hyperpolymath/git-seo			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/glyphbase	2	35	latest merge 7787dbf 2026-06-24
+MERGES	hyperpolymath/gnpl	4	51	latest merge fff0ddc 2026-12-06
+UNKNOWN	hyperpolymath/groove-browser-harness			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/gsbot	5	332	latest merge 70c4f9c 2026-06-24
+MERGES	hyperpolymath/haec	5	110	latest merge e4cc2bc 2026-08-30
+MERGES	hyperpolymath/homebrew-tap	1	94	latest merge 384ccd0 2026-07-23
+MERGES	hyperpolymath/hpm-crypto-rsr	2	34	latest merge a4e7c69 2026-06-24
+MERGES	hyperpolymath/hpm-github-api-rsr	2	21	latest merge 9b96fbf 2026-06-24
+MERGES	hyperpolymath/hpm-http-client-rsr	2	22	latest merge 7e62023 2026-06-24
+MERGES	hyperpolymath/hpm-json-rsr	2	22	latest merge 83da613 2026-06-24
+LINEAR	hyperpolymath/humor-ecosystem	0	42	
+MERGES	hyperpolymath/invariant-path	2	101	latest merge bb1474b 2026-12-06
+MERGES	hyperpolymath/ipv6-only	8	147	latest merge b9c5f06 2026-09-19
+LINEAR	hyperpolymath/ipv6-site-enforcer	0	142	
+MERGES	hyperpolymath/julia-ecosystem	5	150	latest merge fefc3df 2026-08-18
+MERGES	hyperpolymath/julia-the-viper	4	265	latest merge 9cf165d 2026-07-23
+MERGES	hyperpolymath/k9-ecosystem	3	51	latest merge e4876ab 2026-06-24
+UNKNOWN	hyperpolymath/k9-showcase			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+UNKNOWN	hyperpolymath/k9_ex			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+UNKNOWN	hyperpolymath/k9_gleam			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/launch-scaffolder	3	95	latest merge 113db97 2026-07-23
+UNKNOWN	hyperpolymath/lfs-shared			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/lithoglyphdb	6	101	latest merge f52b500 2026-12-25
+MERGES	hyperpolymath/me-dialect	2	50	latest merge 33cb651 2026-07-23
+MERGES	hyperpolymath/my-lang	13	299	latest merge 097c017 2026-08-18
+MERGES	hyperpolymath/network-ambulance	2	184	latest merge 9d56c3a 2026-07-23
+MERGES	hyperpolymath/network-dashboard	1	149	latest merge 4475f64 2026-04-27
+MERGES	hyperpolymath/nextgen-language-evangeliser	5	191	latest merge bb349e9 2026-07-23
+MERGES	hyperpolymath/oblibeny	7	204	latest merge 414977d 2026-07-23
+MERGES	hyperpolymath/oikos-economics-accounting-dsl	11	259	latest merge b69f295 2026-09-26
+MERGES	hyperpolymath/oikosbot	10	306	latest merge c2c3cd6 2026-06-19
+MERGES	hyperpolymath/panoply	4	112	latest merge 3731109 2026-06-21
+MERGES	hyperpolymath/phantom-metal-taste	3	115	latest merge 6c46db2 2026-07-23
+MERGES	hyperpolymath/phronesis	8	189	latest merge 8bdb66a 2026-08-30
+MERGES	hyperpolymath/poly-k8s-mcp	2	168	latest merge df2cb45 2026-07-23
+UNKNOWN	hyperpolymath/poly-observability-mcp			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/proven-tests-and-benches	49	237	latest merge be73b52 2026-12-28
+MERGES	hyperpolymath/quandledb	4	148	latest merge 26e5b6a 2026-12-06
+MERGES	hyperpolymath/qubes-sdp	2	104	latest merge e47d7f6 2026-07-23
+MERGES	hyperpolymath/recon-silly-ation	2	105	latest merge d542ac5 2026-11-09
+LINEAR	hyperpolymath/rescript-ecosystem	0	62	
+MERGES	hyperpolymath/safe-brute-force	6	138	latest merge f488fc5 2026-07-23
+MERGES	hyperpolymath/scaffoldia	1	85	latest merge 8b85505 2026-08-30
+UNKNOWN	hyperpolymath/scm2a2ml			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/social-media-polygraph	1	147	latest merge 60883c2 2026-04-27
+MERGES	hyperpolymath/stateful-artefacts	11	118	latest merge 9b529c2 2026-12-06
+MERGES	hyperpolymath/tangle	5	206	latest merge c81f167 2026-07-23
+LINEAR	hyperpolymath/technical-notes	0	41	
+MERGES	hyperpolymath/tentacles-agentic-syllabus	2	54	latest merge dcb80c5 2026-07-23
+MERGES	hyperpolymath/the-metadatastician	10	81	latest merge fa5170f 2026-12-06
+UNKNOWN	hyperpolymath/tree-sitter-a2ml			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+UNKNOWN	hyperpolymath/tree-sitter-k9			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+MERGES	hyperpolymath/trope-checker	6	147	latest merge 3416115 2026-08-31
+MERGES	hyperpolymath/trope-particularity-workbench	1	92	latest merge b7eefe2 2026-08-30
+MERGES	hyperpolymath/tropical-resource-typing	2	125	latest merge 26cadbe 2026-07-23
+MERGES	hyperpolymath/vcs-ircd	2	242	latest merge dc6941a 2026-04-27
+MERGES	hyperpolymath/veridical-simulation-core	11	68	latest merge 5f3b732 2026-08-18
+MERGES	hyperpolymath/verisimdb	85	481	latest merge 380b6ad 2026-12-26
+UNKNOWN	hyperpolymath/vex-tools			clone failed or timed out: error: unable to read askpass response from '/bin/false'
+LINEAR	hyperpolymath/vext	0	70	
+LINEAR	hyperpolymath/volumod	0	214	
+MERGES	hyperpolymath/guix-channel	1	6	latest merge e3cd2b7 2026-12-28
+MERGES	hyperpolymath/proven-cicd-and-workflows	74	454	latest merge 912cf7e 2026-12-20
+MERGES	hyperpolymath/mathesis	81	307	latest merge abb3516 2026-12-06
