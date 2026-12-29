@@ -310,6 +310,27 @@
 # then this releases.
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+#
+# 2026-12-28 - draft PATCH 2.2.0 -> 2.2.1. TABLE CORRECTIONS.
+#
+# Two artefacts change: the gate table (0.4.0 -> 0.4.1) and its human mirror,
+# TEMPLATE-APPLICABILITY-POLICY.adoc. No criterion, tier or capability changes.
+#
+#   * reproducible-build also accepts build/manifest.scm (#894). It accepted
+#     build/guix.scm but only a root manifest.scm. A repository that carries
+#     only build/manifest.scm without declaring the capability now reports
+#     VESTIGIAL, where the old row could not see the file.
+#   * [baseline] stops offering the retired A2ML spellings (#1631, owner
+#     decision 2026-11-16): 0-AI-MANIFEST.a2ml no longer satisfies the manifest
+#     row, and the rsr-profile.a2ml row is gone, because the checker already
+#     exits 2 without a profile. A repository whose only manifest is the .a2ml
+#     file now reports MISSING BASELINE. The mirror shows the deed forms.
+#
+# Sequence, per [canon].order: the spine re-adopts the gates hash first, then
+# this releases.
+# ---------------------------------------------------------------------------
+
 [canon]
 # A released major is immutable. Bumping `version` to a new MAJOR means the
 # prior major's criteria file is copied to 0-canon/rsr/archive/ and pinned
@@ -326,21 +347,23 @@
 # 2026-12-18: 2.2.0 released. The artefacts merged in #1822 as 01109b4; the
 # spine adopted the pin in rsr-template-repo#577, and its main push Dogfood
 # Gate is green at 35fbc61. The tag goes on the main commit merging this lock.
-version      = "2.2.0"
+# 2026-12-28: draft PATCH 2.2.1 corrects the gate table (0.4.1). 2.2.0 was
+# released 2026-12-18 at commit 01109b4 / spine 35fbc61 / tag canon-v2.2.0.
+version      = "2.2.1"
 spec_family  = "rhodium-standard-repositories"
-status       = "stable"         # draft | stable
-released     = "2026-12-18"
+status       = "draft"          # draft | stable
+released     = ""
 authority    = "0-canon/constitution/ESTATE-CONSTITUTION.adoc"
 
 # The commit identifies the already-merged artefact bytes. The release tag
 # identifies the subsequent main commit publishing this stable lock. Keeping
 # the two separate avoids putting a commit's own hash in its tree.
-commit       = "01109b430b878fbadb858db4303f93e8dcd90da8"
-tag          = "canon-v2.2.0"
+commit       = "0000000000000000000000000000000000000000"   # ← fill at release
+tag          = "canon-v2.2.1"
 # The tag peels to the publication: the first main commit from which this lock
 # is stable (the merge of this release), which descends from `commit`.
 tag_target   = "publication"
-spine_commit = "35fbc61de00ed4991ef2e0c9f8c4a5e7513c34e7"
+spine_commit = "0000000000000000000000000000000000000000"   # ← fill at release
 
 # ---------------------------------------------------------------------------
 # THE ARTEFACT SET — the files that ARE the canon.
@@ -357,11 +380,11 @@ criteria = { path = "0-canon/rsr/rsr-criteria-v2.a2ml",           # relocated fr
              slot = "criteria", normative = true }
 
 gates = { path = ".machine_readable/template-capability-gates.toml",  # from .machine_readable/
-          sha256 = "96caff54084c3b2de640f39946a2544970f2e45c437659df071d44752129daf8",
+          sha256 = "54610111427ff2a2bffc7eba15da7dd1fa770a0fcf57ff43b23704170c1d8b1e",
           slot = "gates", normative = true }
 
 applicability = { path = "0-canon/TEMPLATE-APPLICABILITY-POLICY.adoc",
-                  sha256 = "9d461a1a1e9a20f6296c2dc57723add4b5b39ce8b402d6cac5bae7d5b1d44a16",
+                  sha256 = "226c02674137d2d9d960bc1d00b28fef60770d0f9cd00d9cdd0628b81d7a8d75",
                   slot = "applicability", normative = true }
 
 lifecycle = { path = "0-canon/rsr/SCAFFOLD-LIFECYCLE.adoc",

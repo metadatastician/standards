@@ -20,6 +20,8 @@
 #                       UNCLASSIFIED  no settings-class placement in the registry
 #                       SKIP      never touched (007, out-of-scope)
 #                       FIXED / FAIL  results of --apply
+#   A registry entry with :status gone names no repository. It is left out of
+#   the map and the report, and a stderr line names it.
 #   The user account (per-repo arm) has no custom properties; its repositories
 #   appear only in the map.
 #
@@ -122,8 +124,13 @@ jq -c --argjson canary "$canary_list" --argjson gcrypt "$gcrypt_list" --argjson 
   | {scheme: ($sc[0] // null),
      categories: (.items | clauses("scheme") | map(select(fields.id=="settings-class")) | .[0] // []
                   | clauses("category") | map(fields.id)),
+     # :status gone (chora-registry): no repository exists at that path. The
+     # registry keeps the entry so its id is never reused; nothing here is
+     # read, mapped or written for it.
+     gone: [ .items | clauses("repo")[] | fields | select(.status == "gone") | .owner + "/" + .name ],
      repos: [ .items | clauses("repo")[] as $r
               | ($r | fields) as $f
+              | select($f.status != "gone")
               | ($r | clauses("placement") | map(fields)) as $p
               | ($f.owner + "/" + $f.name) as $full
               | {repo: $full, chora_id: $f.uuid,
@@ -139,6 +146,8 @@ jq -c --argjson canary "$canary_list" --argjson gcrypt "$gcrypt_list" --argjson 
                               elif ($census[$full] | type) == "boolean" then "census"
                               else null end)} ] }
 ' "$WORK/seed.json" > "$WORK/flat.json" || die "could not read the seed AST"
+gone="$(jq -r '.gone | join(" ")' "$WORK/flat.json")" || die "could not read the gone entries"
+[ -z "$gone" ] || echo "sync-class-properties: skipped, :status gone in the registry: $gone" >&2
 
 # ── Validate the scheme (strict, single, known categories) ────────────────
 if [ "$(jq '.scheme != null' "$WORK/flat.json")" = true ]; then
