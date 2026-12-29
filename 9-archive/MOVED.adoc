@@ -76,6 +76,16 @@ reads it from hyperpolymath/hypatia#1015. Its `[canon]` block was not
 carried over: `canon.lock` is the canon's own pin.
 |===
 
+== Repaired in place
+
+The rule above has one exception so far, by owner decision (2026-12-29,
+standards#999). `config.ncl` and `config/config.ncl` under
+`rhodium-standard-repositories/satellites/palimpsest-license/` called
+`std.record.merge`, which Nickel does not have, so neither could be exported.
+They now use `&` with `default` priorities (ruling D169). No configured value
+changed. `scripts/tests/nickel/archived-palimpsest-config-test.sh` keeps them
+exporting. This is not a precedent for editing other archived files.
+
 == What did not move
 
 Every A2ML file still outside this district is named, by exact path and with
