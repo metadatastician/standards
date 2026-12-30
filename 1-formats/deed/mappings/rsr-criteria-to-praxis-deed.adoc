@@ -20,10 +20,10 @@ ledger entry.
 == 1. Source surface
 
 * **Canonical instance:** `0-canon/rsr/rsr-criteria-v2.a2ml` in
-  `metadatastician/standards`. Measured at `origin/main` `2533b2d`: 264 lines,
-  27,263 B, sha256 `6a5aa8857bd0d0d58ef48827938ca17c251b6b854dacf59d306388d61694d82a`
-  (the value `canon.lock` pins), git blob `6fe48c6667647f9b3c14bcad01c1720941e575a3`,
-  last changed by `30be996` (#1536). `[meta] version = "2.1.0-draft"`.
+  `metadatastician/standards`. Measured at canon 2.2.2: 264 lines,
+  27,252 B, sha256 `1da09910551dd6499234895734a80fbe0a26202d3d2fa3a10186cd5eacc88ae5`
+  (the value `canon.lock` pins), git blob `cd97a19a71524fbc748ef9fe6b9807ae714df7ae`,
+  last changed for standards#894 (the wording of criterion 1.2.1). `[meta] version = "2.1.0-draft"`.
 * **Dialect:** the A2ML record dialect, which is TOML-shaped: six tables, one
   array of tables (`[[category]]`, 11 elements), one array of strings
   (`[oracle] retired`), and an array of inline tables per category
@@ -327,7 +327,7 @@ the acceptance greps: tiers bronze 18, silver 26, gold 30, rhodium 4; gate
   lands the deed, `0-canon/rsr/rsr-criteria-v2.a2ml` is deleted, its ledger
   row is removed, and the deed takes the `criteria` slot in `canon.lock`
   (§7). Leaving both would be two sources of one law. The input stays
-  addressable as blob `6fe48c66…` (27,263 B).
+  addressable as blob `cd97a19a…` (27,252 B).
 
 == 6. Worked translation (abridged: 2 of 11 categories, 4 of 78 criteria)
 
@@ -343,7 +343,7 @@ hand-written to test this spec and the grammar, and is not the translation.
 ;; ILLUSTRATIVE, ABRIDGED: 2 of 11 categories and 4 of 78 criteria, hand-written
 ;; to show that the draft mapping spec is complete and that the draft clause
 ;; grammar admits its output. It is not the translation; kyX emits that.
-;; Translated from 0-canon/rsr/rsr-criteria-v2.a2ml (sha256 6a5aa885…) under
+;; Translated from 0-canon/rsr/rsr-criteria-v2.a2ml (sha256 1da09910…) under
 ;; 1-formats/deed/mappings/rsr-criteria-to-praxis-deed.adoc.
 (praxis-deed
   :schema-version "1.0.0"
@@ -397,7 +397,7 @@ hand-written to test this spec and the grammar, and is not the translation.
       :weight 12
       (criterion :id "1.1.2" :name "justfile" :desc "Justfile task runner present with real recipes"
                  :tier bronze :gate "universal" :detect "build_system_rules/justfile" :template-ref "Justfile")
-      (criterion :id "1.2.1" :name "guix-primary" :desc "Guix manifest (guix.scm) as the reproducible build (Guix only)"
+      (criterion :id "1.2.1" :name "guix-primary" :desc "Guix manifest as the reproducible build (Guix only)"
                  :tier silver :gate "reproducible-build" :detect "build_system_rules/guix_primary" :template-ref "build/"))
     (category
       :id 2
@@ -447,7 +447,7 @@ Nothing below is changed by this spec. The order is the canon's own,
   M5–M7 plan. The stale `test/fixtures/a2ml/` copy and the `rsr_score.ex`
   fallback to it are retired in the same PR.
 . **The spine adopts the new hash.** The deed's bytes differ from the A2ML's,
-  so the `criteria` sha256 changes from `6a5aa885…` to the deed's. kyX's
+  so the `criteria` sha256 changes from `1da09910…` to the deed's. kyX's
   output must be deterministic so that this hash is reproducible from the
   source blob and the pinned kyX commit. rsr-template-repo's `(canon …)` takes
   the new `:criteria-sha256` and `:version` (with `:proposed-by` naming the
@@ -489,7 +489,7 @@ Nothing below is changed by this spec. The order is the canon's own,
 [source,bash]
 ----
 D=0-canon/rsr/rsr-criteria-v2_praxis.deed
-SRC=6fe48c6667647f9b3c14bcad01c1720941e575a3        # the source blob
+SRC=cd97a19a71524fbc748ef9fe6b9807ae714df7ae        # the source blob
 body() { grep -vE '^[[:space:]]*;' "$D"; }           # never count comment lines
 
 # 1. The deed validates, as DEED and (once it exists) as the profile.
