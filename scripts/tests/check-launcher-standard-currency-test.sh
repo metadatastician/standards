@@ -178,6 +178,10 @@ assert_rc "only an unsupported version -> rc 1" 1 "$GATE" --root "$WORK/old" --e
 mkdir -p "$WORK/empty"
 assert_rc "no references -> rc 0"      0 "$GATE" --root "$WORK/empty" --expect-version 0.4.0
 assert_rc "unknown argument -> rc 2"   2 "$GATE" --bogus
+# timeout: without the check these never return, and rc is 124.
+for opt in --root --standard --expect-version --minimum-version; do
+  assert_rc "$opt with no value -> rc 2" 2 timeout 10 "$GATE" "$opt"
+done
 assert_rc "missing --root dir -> rc 2" 2 "$GATE" --root "$WORK/does-not-exist"
 assert_rc "--help -> rc 0"             0 "$GATE" --help
 

@@ -364,6 +364,12 @@ self_test() {
 main() {
   local root="." standard="" expect="" minimum="" do_self_test=0
   while [ $# -gt 0 ]; do
+    # An option that takes a value needs one: `shift 2` with one argument left
+    # shifts nothing, and this loop would never end.
+    case "$1" in
+      --root|--standard|--expect-version|--minimum-version)
+        [ -n "${2:-}" ] || { echo "ERROR: $1 needs a value" >&2; usage >&2; return 2; } ;;
+    esac
     case "$1" in
       --root)           root="${2:-}"; shift 2 ;;
       --standard)       standard="${2:-}"; shift 2 ;;
