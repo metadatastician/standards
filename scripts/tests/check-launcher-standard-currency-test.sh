@@ -54,16 +54,15 @@ if [ -n "$deed_version" ] && [ "$deed_version" = "$gate_default" ]; then
 else
   no "DRIFT: gate default is v${gate_default:-?} but the deed says v${deed_version:-?} -- update CURRENT_VERSION in $GATE"
 fi
-# The same for the oldest supported version (standards#991): it decides what
-# BLOCKS, so a deed and a gate that disagree block the wrong repositories.
-deed_minimum="$(command grep -m1 -oE '^[^;]*:oldest-supported-version[[:space:]]+"[0-9]+\.[0-9]+\.[0-9]+"' "$DEED" \
-                  | command grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"
-gate_minimum="$(command grep -m1 -oE '^MINIMUM_VERSION="[0-9]+\.[0-9]+\.[0-9]+"' "$GATE" \
-                  | command grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"
-if [ -n "$deed_minimum" ] && [ "$deed_minimum" = "$gate_minimum" ]; then
-  ok "gate minimum v$gate_minimum == deed :oldest-supported-version v$deed_minimum"
+
+deed_oldest="$(command grep -m1 -oE '^[[:space:]]*:oldest-supported-version[[:space:]]+"[0-9]+\.[0-9]+\.[0-9]+"' "$DEED" \
+                 | command grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"
+gate_oldest="$(command grep -m1 -oE '^OLDEST_SUPPORTED="[0-9]+\.[0-9]+\.[0-9]+"' "$GATE" \
+                 | command grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"
+if [ -n "$deed_oldest" ] && [ "$deed_oldest" = "$gate_oldest" ]; then
+  ok "gate oldest supported v$gate_oldest == deed :oldest-supported-version v$deed_oldest"
 else
-  no "DRIFT: gate minimum is v${gate_minimum:-?} but the deed says v${deed_minimum:-?} -- update MINIMUM_VERSION in $GATE"
+  no "DRIFT: gate oldest supported is v${gate_oldest:-?} but the deed says v${deed_oldest:-?} -- update OLDEST_SUPPORTED in $GATE"
 fi
 
 echo
@@ -101,8 +100,21 @@ else
   no "--standard produced no recognisable expected version: $out"
 fi
 
+if command grep -q "oldest-supported=v$gate_oldest" <<<"$out"; then
+  ok "a deed that declares no oldest supported version leaves the default in place"
+else
+  no "a deed without :oldest-supported-version was not handled: $out"
+fi
+sed 's/^  :standard-version .*/  :oldest-supported-version "0.7.0"\n&/' "$WORK/fake_praxis.deed" > "$WORK/window_praxis.deed"
+out="$("$GATE" --root "$WORK" --standard "$WORK/window_praxis.deed" 2>&1)" || true
+if command grep -q 'expected=v0.9.9 oldest-supported=v0.7.0' <<<"$out"; then
+  ok "--standard read :oldest-supported-version (0.7.0)"
+else
+  no "--standard did not read :oldest-supported-version: $out"
+fi
+
 echo
-echo "=== 4. filename and version fail INDEPENDENTLY ==="
+echo "=== 4. the two defect classes fail INDEPENDENTLY ==="
 mkdir -p "$WORK/tree/docs/audits"
 printf '# Compliant with launcher-standard.a2ml\n'                    > "$WORK/tree/retired-only.toml"
 printf '# Compliant with launcher-standard_praxis.deed v0.3.0\n'      > "$WORK/tree/stale-only.toml"
@@ -116,7 +128,7 @@ mkdir -p "$WORK/tree/9-archive/a2ml/docs/audits" "$WORK/tree/9-archive-not"
 printf '# Compliant with launcher-standard.a2ml v0.1.0\n'             > "$WORK/tree/9-archive/a2ml/docs/audits/rec-2026-05-26.adoc"
 printf '# Compliant with launcher-standard.a2ml v0.1.0\n'             > "$WORK/tree/9-archive-not/live.toml"
 
-out="$("$GATE" --root "$WORK/tree" --expect-version 0.4.0 --minimum-version 0.3.0 2>&1)" || true
+out="$("$GATE" --root "$WORK/tree" --expect-version 0.4.0 --oldest-supported 0.3.0 2>&1)" || true
 
 expect_hit() {
   if command grep -q "$1" <<<"$out"; then ok "detects: $2"; else no "MUTANT SURVIVED: $2"; fi
@@ -135,54 +147,35 @@ expect_miss '9-archive/a2ml'                           'frozen 9-archive/ record
 expect_hit  'retired-filename  9-archive-not/live.toml' 'a sibling merely prefixed 9-archive is still scanned'
 
 echo
-echo "=== 4b. older than the minimum is its own class (standards#991) ==="
-# Versions chosen so a text comparison gets both boundaries wrong: 0.10.0 is
-# newer than 0.9.0, and 0.10.0 is older than 0.11.0.
-mkdir -p "$WORK/ver"
-for v in 0.8.9 0.9.0 0.10.0 0.11.0 0.12.0 1.0.0; do
-  printf '# Compliant with launcher-standard_praxis.deed v%s\n' "$v" > "$WORK/ver/v$v.toml"
+echo "=== 4b. the support window (standards#991) ==="
+mkdir -p "$WORK/window"
+for v in 0.8.9 0.9.0 0.10.0 0.11.0; do
+  printf '# Compliant with launcher-standard_praxis.deed v%s\n' "$v" > "$WORK/window/v$v.toml"
 done
-printf '# See launcher-standard_praxis.deed\n' > "$WORK/ver/unversioned.toml"
-out="$("$GATE" --root "$WORK/ver" --expect-version 0.11.0 --minimum-version 0.10.0 2>&1)" || true
-expect_hit  'unsupported-version  v0.8.9.toml:1  claims v0.8.9, oldest supported is v0.10.0' 'older than the minimum'
-expect_hit  'unsupported-version  v0.9.0.toml'  '0.9.0 is older than 0.10.0 (numeric, not text)'
-expect_miss 'unsupported-version  v0.10.0.toml' 'the minimum itself is supported'
-expect_hit  'stale-version     v0.10.0.toml'    'the minimum is stale when it is not current'
-expect_miss 'v0.11.0.toml'                      'the current version'
-expect_miss 'unsupported-version  v0.12.0.toml' 'a newer version is not too old'
-expect_hit  'stale-version     v1.0.0.toml'     'a newer version is still not the current one'
-expect_miss 'stale-version     v0.8.9.toml'     'one version defect per citation'
-expect_miss 'unversioned.toml'                  'a reference with no version'
-
-# Where the minimum comes from.
-printf '(praxis-deed\n  :standard-version "0.11.0"\n  ;; :oldest-supported-version "0.1.0"\n  :oldest-supported-version "0.10.0")\n' > "$WORK/min.deed"
-printf '(praxis-deed\n  :standard-version "0.11.0"\n  :oldest-supported-version 0.10)\n' > "$WORK/badmin.deed"
-out="$("$GATE" --root "$WORK/ver" --standard "$WORK/min.deed" 2>&1)" || true
-expect_hit  'minimum=v0.10.0'                   '--standard reads :oldest-supported-version, not a comment'
-expect_hit  'unsupported-version  v0.9.0.toml'  '…and applies it'
-out="$("$GATE" --root "$WORK/ver" --standard "$WORK/fake_praxis.deed" 2>&1)" || true
-expect_hit  'minimum=none'                      'a deed that declares no minimum has none'
-expect_miss 'unsupported-version'               '…so nothing is unsupported'
-out="$("$GATE" --root "$WORK/ver" 2>&1)" || true
-expect_hit  "minimum=v$gate_minimum"            'the default minimum is used and printed'
-assert_rc "a malformed minimum in the deed -> rc 2"    2 "$GATE" --root "$WORK/ver" --standard "$WORK/badmin.deed"
-assert_rc "a malformed --minimum-version -> rc 2"      2 "$GATE" --root "$WORK/ver" --minimum-version 0.4
-assert_rc "a minimum newer than the current -> rc 2"   2 "$GATE" --root "$WORK/ver" --expect-version 0.9.0 --minimum-version 0.10.0
+out="$("$GATE" --root "$WORK/window" --expect-version 0.11.0 --oldest-supported 0.9.0 2>&1)" || true
+expect_hit  'unsupported-version  v0.8.9.toml' 'a version below the window is unsupported'
+expect_miss 'stale-version     v0.8.9.toml'    'an unsupported version is not also reported as stale'
+expect_hit  'stale-version     v0.9.0.toml'    'the oldest supported version is only stale'
+expect_hit  'stale-version     v0.10.0.toml'   '0.10.0 is inside a window from 0.9.0 (compared as numbers)'
+expect_miss 'v0.11.0.toml'                     'the current version'
+# The point of the ruling: a new release alone never makes a citation unsupported.
+out="$("$GATE" --root "$WORK/window" --expect-version 9.0.0 --oldest-supported 0.8.9 2>&1)" || true
+expect_miss 'unsupported-version'              'a new release makes nothing unsupported'
+expect_hit  'stale-version     v0.11.0.toml'   'the same release makes the old citations stale'
 
 echo
 echo "=== 5. exit codes ==="
 assert_rc "defects present -> rc 1"    1 "$GATE" --root "$WORK/tree" --expect-version 0.4.0
-mkdir -p "$WORK/old"
-cp "$WORK/ver/v0.8.9.toml" "$WORK/old/"
-assert_rc "only an unsupported version -> rc 1" 1 "$GATE" --root "$WORK/old" --expect-version 0.11.0 --minimum-version 0.10.0
 mkdir -p "$WORK/empty"
 assert_rc "no references -> rc 0"      0 "$GATE" --root "$WORK/empty" --expect-version 0.4.0
 assert_rc "unknown argument -> rc 2"   2 "$GATE" --bogus
 # timeout: without the check these never return, and rc is 124.
-for opt in --root --standard --expect-version --minimum-version; do
-  assert_rc "$opt with no value -> rc 2" 2 timeout 10 "$GATE" "$opt"
+for opt in --root --standard --expect-version --oldest-supported; do
+  assert_rc "$opt with no value -> rc 2" 2 timeout 5 "$GATE" "$opt"
 done
 assert_rc "missing --root dir -> rc 2" 2 "$GATE" --root "$WORK/does-not-exist"
+assert_rc "window newer than current -> rc 2" 2 "$GATE" --root "$WORK/empty" --expect-version 0.4.0 --oldest-supported 0.5.0
+assert_rc "malformed window -> rc 2"   2 "$GATE" --root "$WORK/empty" --oldest-supported 0.4
 assert_rc "--help -> rc 0"             0 "$GATE" --help
 
 echo

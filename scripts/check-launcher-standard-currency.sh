@@ -23,23 +23,20 @@
 # A reference fails on the FILENAME or on the VERSION, separately:
 #
 #   launcher-standard.a2ml           any version  -> FAIL (retired filename)
-#   launcher-standard_praxis.deed    v0.3.0       -> FAIL (unsupported version)
 #   launcher-standard_praxis.deed    v0.5.0       -> FAIL (stale version)
+#   launcher-standard_praxis.deed    v0.3.0       -> FAIL (unsupported version)
 #   launcher-standard.a2ml           v0.6.0       -> FAIL (filename only)
 #   launcher-standard_praxis.deed    v0.6.0       -> PASS
 #
-# A VERSION HAS TWO WAYS TO BE WRONG, AND ONLY ONE BLOCKS (standards#991)
-# -----------------------------------------------------------------------
-# Owner ruling 2026-12-30: versions older than the oldest supported one block.
+# A version defect has two classes (owner ruling 2026-12-30, standards#991):
 #
-#   unsupported-version  older than :oldest-supported-version. The governance
-#                        step BLOCKS. It moves only when somebody raises the
-#                        minimum on purpose.
-#   stale-version        supported, but not the current version. The step WARNS.
-#                        Every bump of the standard makes correct citations
-#                        stale with no action of their own, so this never blocks.
+#   unsupported-version  older than :oldest-supported-version in the deed
+#   stale-version        supported, but not the current version
 #
-# This script exits 1 for either; the step decides by the class on the line.
+# This script reports both and exits 1 for either. The governance workflow
+# decides what blocks: unsupported blocks, stale only warns. A new release of
+# the standard makes correct citations stale, never unsupported; only raising
+# :oldest-supported-version does that, and that is a deliberate edit.
 #
 # A reference carrying no version token is checked on the filename alone; that
 # is not a defect in itself, because plenty of prose names the standard without
@@ -54,9 +51,9 @@
 # ------------------------------------------------------
 # CURRENT_VERSION below is a default for consumer repos, which do not carry the
 # standard. It is NOT the authority. `scripts/tests/` asserts that this default
-# equals `:standard-version` in the real deed (and MINIMUM_VERSION equals
-# `:oldest-supported-version`), so bumping the standard without
-# updating this script turns `standards`' own CI red. A checker whose expected
+# equals `:standard-version` in the real deed, so bumping the standard without
+# updating this script turns `standards`' own CI red. OLDEST_SUPPORTED is held
+# to `:oldest-supported-version` in the same way. A checker whose expected
 # value can silently drift from the thing it checks is worse than no checker.
 # Consumers that DO vendor the deed should pass `--standard <path>` and read the
 # version from the artefact instead of trusting this default.
@@ -78,11 +75,7 @@ set -uo pipefail
 CANONICAL_FILE="launcher-standard_praxis.deed"
 RETIRED_FILE="launcher-standard.a2ml"
 CURRENT_VERSION="0.6.0"
-# The oldest version a citation may name. 0.4.0 is the first version published
-# as launcher-standard_praxis.deed; nothing older exists under that name.
-# RAISING THIS CAN TURN CONSUMERS RED: measure who cites an older version first
-# (docs/UX-standards/launcher-standard.adoc, "Supported versions").
-MINIMUM_VERSION="0.4.0"
+OLDEST_SUPPORTED="0.4.0"
 SELF_TEST_TMP=""
 
 # Path globs exempt as historical records. Matched against the repo-relative
@@ -119,18 +112,19 @@ usage() {
 Usage: check-launcher-standard-currency.sh [options]
 
   --root DIR            tree to scan (default: .)
-  --standard FILE       read both versions from a deed: :standard-version and
-                        :oldest-supported-version (absent: no minimum)
+  --standard FILE       read the expected version from a deed's :standard-version
   --expect-version VER  expected version, overrides --standard and the default
-  --minimum-version VER oldest supported version, overrides --standard and the
+  --oldest-supported VER
+                        oldest supported version, overrides --standard and the
                         default
   --self-test           run the seeded-mutant self-test and exit
   -h, --help            this message
 
 Expected version resolution order:
   --expect-version  >  --standard  >  built-in default (${CURRENT_VERSION})
-Oldest supported version resolution order:
-  --minimum-version >  --standard  >  built-in default (${MINIMUM_VERSION})
+Oldest supported version resolution order (a --standard deed that does not
+declare one leaves the default in place):
+  --oldest-supported  >  --standard  >  built-in default (${OLDEST_SUPPORTED})
 USAGE
 }
 
@@ -148,31 +142,25 @@ read_standard_version() {
   printf '%s' "$v"
 }
 
-# Read :oldest-supported-version out of a praxis deed. A deed without the field
-# declares no minimum, so print nothing. A field whose value is not a full
-# x.y.z string is an error: it must not read as "no minimum".
-read_minimum_version() {
-  local f="$1" line v
-  line=$(command grep -m1 -E '^[^;]*:oldest-supported-version([[:space:]]|$)' "$f") || return 0
-  v=$(command grep -oE ':oldest-supported-version[[:space:]]+"[0-9]+\.[0-9]+\.[0-9]+"' <<< "$line" \
-        | command grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
-  [ -n "$v" ] || { echo "ERROR: :oldest-supported-version in $f is not an x.y.z string" >&2; return 2; }
-  printf '%s' "$v"
+# Print :oldest-supported-version from a praxis deed, or nothing when the deed
+# does not declare one (deeds before 2026-12-30 do not).
+read_oldest_supported() {
+  command grep -m1 -oE '^[[:space:]]*:oldest-supported-version[[:space:]]+"[0-9]+\.[0-9]+\.[0-9]+"' "$1" \
+    | command grep -oE '[0-9]+\.[0-9]+\.[0-9]+'
 }
 
-# is_version VER: a full x.y.z, digits only.
 is_version() { [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
 
-# version_lt A B: true when A is older than B. Compared field by field as
-# numbers, so 0.9.0 < 0.10.0; 10# keeps a leading zero from meaning octal.
+# version_lt A B: true when A is older than B. Compared number by number, so
+# 0.10.0 is newer than 0.9.0; a string comparison gets that wrong.
 version_lt() {
   local -a a b
   local i
-  IFS=. read -r -a a <<< "$1"
-  IFS=. read -r -a b <<< "$2"
+  IFS=. read -r -a a <<<"$1"
+  IFS=. read -r -a b <<<"$2"
   for i in 0 1 2; do
-    if ((10#${a[i]} < 10#${b[i]})); then return 0; fi
-    if ((10#${a[i]} > 10#${b[i]})); then return 1; fi
+    ((10#${a[i]} < 10#${b[i]})) && return 0
+    ((10#${a[i]} > 10#${b[i]})) && return 1
   done
   return 1
 }
@@ -187,11 +175,10 @@ is_allowlisted() {
 }
 
 # Scan $1 recursively for retired filenames and document-version claims that
-# differ from $2, or are older than $3 (empty: no minimum). Allowlisted paths and
-# DEED grammar/schema versions are ignored.
+# differ from $2, split at the oldest supported version $3. Allowlisted paths and DEED grammar/schema versions are ignored.
 # Prints one typed record per defect; returns 0 when clean and 1 otherwise.
 scan() {
-  local root="$1" expect="$2" minimum="${3:-}" defects=0 hit file lineno text rel found gap gaplc
+  local root="$1" expect="$2" oldest="$3" defects=0 hit file lineno text rel found gap gaplc
 
   while IFS= read -r hit; do
     file="${hit%%:*}"; hit="${hit#*:}"
@@ -220,9 +207,9 @@ scan() {
       gaplc="${gap,,}"
       if [[ "$gaplc" == *deed* || "$gaplc" == *schema* || "$gaplc" == *grammar* ]]; then
         :   # a grammar/schema version, not a document-version claim -- not a defect
-      elif [ -n "$minimum" ] && version_lt "$found" "$minimum"; then
+      elif version_lt "$found" "$oldest"; then
         printf 'DEFECT unsupported-version  %s:%s  claims v%s, oldest supported is v%s\n' \
-          "$rel" "$lineno" "$found" "$minimum"
+          "$rel" "$lineno" "$found" "$oldest"
         defects=$((defects + 1))
       elif [ "$found" != "$expect" ]; then
         printf 'DEFECT stale-version     %s:%s  claims v%s, current is v%s\n' \
@@ -241,23 +228,22 @@ scan() {
 # so every defect class gets a mutant AND there is a clean negative control.
 self_test() {
   local rc=0 out seeded=0
+  # Fixed versions, so the self-test does not depend on where the standard is.
+  # 0.9.0 < 0.10.0 only when versions are compared as numbers.
+  local cur="0.10.0" oldest="0.9.0"
   # NOTE: a `trap ... RETURN` here would NOT be scoped to this function -- bash
   # installs it globally, so it fires on every later function return and, since
   # $tmp is local, dies under `set -u`. Use a global + EXIT trap instead.
   SELF_TEST_TMP="$(mktemp -d)"
   trap 'rm -rf "${SELF_TEST_TMP:-}"' EXIT
   local tmp="$SELF_TEST_TMP"
-  # The self-test's own versions, not the real ones: a bump must not empty the
-  # gap between minimum and current, and 0.9.0 < 0.10.0 is true only when the
-  # comparison is numeric.
-  local cur="0.10.0" min="0.9.0"
 
   mkdir -p "$tmp/docs/audits"
   # mutant 1: retired filename, no version
   printf '# Compliant with %s\n' "$RETIRED_FILE"                      > "$tmp/m1.toml"; seeded=$((seeded+1))
-  # mutant 2: canonical filename, supported but stale version (the minimum itself)
-  printf '# Compliant with %s v%s\n' "$CANONICAL_FILE" "$min"         > "$tmp/m2.toml"; seeded=$((seeded+1))
-  # mutant 4: canonical filename, older than the minimum
+  # mutant 2: canonical filename, supported but stale version (the oldest supported)
+  printf '# Compliant with %s v%s\n' "$CANONICAL_FILE" "$oldest"      > "$tmp/m2.toml"; seeded=$((seeded+1))
+  # mutant 4: canonical filename, version just below the oldest supported
   printf '# Compliant with %s v0.8.9\n' "$CANONICAL_FILE"             > "$tmp/m4.toml"; seeded=$((seeded+1))
   # mutant 3: retired filename WITH the current version -- filename must fail on its own
   printf '# Compliant with %s v%s\n' "$RETIRED_FILE" "$cur" > "$tmp/m3.toml"; seeded=$((seeded+1))
@@ -304,7 +290,7 @@ self_test() {
     return 2
   fi
 
-  out="$(scan "$tmp" "$cur" "$min")" || rc=1
+  out="$(scan "$tmp" "$cur" "$oldest")" || rc=1
 
   # Coverage counters. These are INCREMENTED BY THE CHECKS THEMSELVES so the
   # summary line can never drift from the controls actually run -- the previous
@@ -328,10 +314,10 @@ self_test() {
   check_detects 'retired-filename  m1.toml'
   check_detects 'stale-version     m2.toml'
   check_detects 'retired-filename  m3.toml'
+  check_absent  'unsupported-version  m2.toml'  # the oldest supported version is itself supported
   check_detects 'unsupported-version  m4.toml'
-  check_absent  'unsupported-version  m2.toml'   # the minimum itself is supported
-  check_absent  'stale-version     m4.toml'      # one version defect per citation, not two
-  check_absent  'version  *m3.toml'              # m3 is current; only the filename is wrong
+  check_absent  'stale-version     m4.toml'     # one class per citation
+  check_absent  'm3.toml.*stale-version'   # m3 is current; only the filename is wrong
   check_absent  'clean.toml'
   check_absent  'docs/audits'
   check_absent  'g1-grammar.adoc'                 # G1: grammar version is not document drift
@@ -362,19 +348,19 @@ self_test() {
 }
 
 main() {
-  local root="." standard="" expect="" minimum="" do_self_test=0
+  local root="." standard="" expect="" oldest="" do_self_test=0
   while [ $# -gt 0 ]; do
     # An option that takes a value needs one: `shift 2` with one argument left
     # shifts nothing, and this loop would never end.
     case "$1" in
-      --root|--standard|--expect-version|--minimum-version)
+      --root|--standard|--expect-version|--oldest-supported)
         [ -n "${2:-}" ] || { echo "ERROR: $1 needs a value" >&2; usage >&2; return 2; } ;;
     esac
     case "$1" in
       --root)           root="${2:-}"; shift 2 ;;
       --standard)       standard="${2:-}"; shift 2 ;;
       --expect-version) expect="${2:-}"; shift 2 ;;
-      --minimum-version) minimum="${2:-}"; shift 2 ;;
+      --oldest-supported) oldest="${2:-}"; shift 2 ;;
       --self-test)      do_self_test=1; shift ;;
       -h|--help)        usage; return 0 ;;
       *) echo "ERROR: unknown argument: $1" >&2; usage >&2; return 2 ;;
@@ -387,24 +373,17 @@ main() {
     expect="$(read_standard_version "$standard")" || return 2
   fi
   [ -z "$expect" ] && expect="$CURRENT_VERSION"
-  if [ -z "$minimum" ]; then
-    if [ -n "$standard" ]; then
-      minimum="$(read_minimum_version "$standard")" || return 2
-    else
-      minimum="$MINIMUM_VERSION"
-    fi
+  if [ -z "$oldest" ] && [ -n "$standard" ]; then
+    oldest="$(read_oldest_supported "$standard")"
   fi
-  if ! is_version "$expect"; then
-    echo "ERROR: not an x.y.z version: $expect" >&2
+  [ -z "$oldest" ] && oldest="$OLDEST_SUPPORTED"
+  if ! is_version "$expect" || ! is_version "$oldest"; then
+    echo "ERROR: versions must be MAJOR.MINOR.PATCH: expected='$expect' oldest-supported='$oldest'" >&2
     return 2
   fi
-  if [ -n "$minimum" ]; then
-    is_version "$minimum" || { echo "ERROR: not an x.y.z version: $minimum" >&2; return 2; }
-    # A minimum above the current version would block every correct citation.
-    if version_lt "$expect" "$minimum"; then
-      echo "ERROR: oldest supported version v$minimum is newer than the expected version v$expect" >&2
-      return 2
-    fi
+  if version_lt "$expect" "$oldest"; then
+    echo "ERROR: oldest supported v$oldest is newer than the expected v$expect" >&2
+    return 2
   fi
 
   if [ ! -d "$root" ]; then
@@ -412,8 +391,8 @@ main() {
     return 2
   fi
 
-  echo "check-launcher-standard-currency: canonical=${CANONICAL_FILE} expected=v${expect} minimum=${minimum:+v}${minimum:-none}"
-  if scan "$root" "$expect" "$minimum"; then
+  echo "check-launcher-standard-currency: canonical=${CANONICAL_FILE} expected=v${expect} oldest-supported=v${oldest}"
+  if scan "$root" "$expect" "$oldest"; then
     echo "No stale launcher-standard references."
     return 0
   fi
