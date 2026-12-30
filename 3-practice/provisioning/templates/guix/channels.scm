@@ -33,7 +33,7 @@
        (name 'estate)
        (url "https://github.com/hyperpolymath/guix-channel.git")
        (branch "main")
-       (commit "d4c84bde7a728a4a5bbc6bf865ed45e983d01c6d")
+       (commit "e776076ecbf17e3c6872dfa9652aefd542276211")
        (introduction
         (make-channel-introduction
          "4b91d37a4bbb4bc8c16de791eb5bd2241fb26f4b"
