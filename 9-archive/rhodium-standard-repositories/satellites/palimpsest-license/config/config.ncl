@@ -83,6 +83,9 @@ in
 # =============================================================================
 # Default Configuration
 # =============================================================================
+# `&` is symmetric: two different values for one field do not merge. Every value
+# an override below sets is therefore marked `| default` here, so the override
+# wins and the other fields keep the values given in this record.
 let default_config | ProjectConfig = {
   name = "palimpsest",
   version = "0.4.0",
@@ -99,8 +102,8 @@ let default_config | ProjectConfig = {
   citation_formats = ["oscola", "ieee", "mla", "harvard", "bibtex", "ris"],
 
   consent_registry = {
-    enabled = true,
-    url = "https://consent.palimpsestlicense.org",
+    enabled | default = true,
+    url | default = "https://consent.palimpsestlicense.org",
   },
 
   build = {
@@ -110,8 +113,8 @@ let default_config | ProjectConfig = {
       ocanren = true,
     },
     container = {
-      enabled = true,
-      base_image = "cgr.dev/chainguard/wolfi-base:latest",
+      enabled | default = true,
+      base_image | default = "cgr.dev/chainguard/wolfi-base:latest",
     },
     packages = {
       guix = true,
@@ -242,13 +245,15 @@ let helper_validate_work = validate_work in
 
   # Environment configs
   environments = {
-    development = std.record.merge default_config dev_overrides,
-    production = std.record.merge default_config prod_overrides,
-    ci = std.record.merge default_config ci_overrides,
+    development = default_config & dev_overrides,
+    production = default_config & prod_overrides,
+    ci = default_config & ci_overrides,
   },
 
-  # Type schemas (for documentation/validation)
-  schemas = {
+  # Type schemas (for documentation/validation). Contracts and functions are not
+  # data, so `nickel export` leaves out these two fields; a file that imports
+  # this one still sees them.
+  schemas | not_exported = {
     ConsentType = schema_ConsentType,
     EmotionalLineage = schema_EmotionalLineage,
     WorkMetadata = schema_WorkMetadata,
@@ -256,7 +261,7 @@ let helper_validate_work = validate_work in
   },
 
   # Helper functions
-  helpers = {
+  helpers | not_exported = {
     to_json_ld = helper_to_json_ld,
     to_oscola = helper_to_oscola,
     validate_consent = helper_validate_consent,
