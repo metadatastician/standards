@@ -331,6 +331,25 @@
 # this releases.
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+#
+# 2026-12-30 - draft PATCH 2.2.1 -> 2.2.2. CRITERION 1.2.1 NAMES NO FILE.
+#
+# One artefact changes: the criteria file. Criterion 1.2.1 (guix-primary) said
+# "Guix manifest (guix.scm)", as if guix.scm were the only name, while its gate
+# row accepts guix.scm or manifest.scm, at the root or in build/ (#894). The
+# parenthesis is deleted, so the accepted names have one home: the
+# reproducible-build row of the gate table.
+#
+# Why PATCH: wording only. No criterion is added, removed, re-tiered or
+# re-gated, `detect` is unchanged, and no repository's result moves. It is a
+# deletion because the file is a legacy A2ML record, and a fact may not be
+# added to one.
+#
+# Sequence, per [canon].order: 2.2.1 is published first; then the spine
+# re-adopts the criteria hash; then this releases.
+# ---------------------------------------------------------------------------
+
 [canon]
 # A released major is immutable. Bumping `version` to a new MAJOR means the
 # prior major's criteria file is copied to 0-canon/rsr/archive/ and pinned
@@ -383,7 +402,7 @@ spine_commit = "9d589252eb273555407c700bb73be228d2eab737"
 
 [canon.artifacts]
 criteria = { path = "0-canon/rsr/rsr-criteria-v2.a2ml",           # relocated from the vendored copy
-             sha256 = "6a5aa8857bd0d0d58ef48827938ca17c251b6b854dacf59d306388d61694d82a",
+             sha256 = "1da09910551dd6499234895734a80fbe0a26202d3d2fa3a10186cd5eacc88ae5",
              slot = "criteria", normative = true }
 
 gates = { path = ".machine_readable/template-capability-gates.toml",  # from .machine_readable/

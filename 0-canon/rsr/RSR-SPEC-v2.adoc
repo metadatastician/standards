@@ -279,6 +279,18 @@ Corrections that do not change criteria semantics, shipped as PATCH bumps per
 rule and did not exist before 2.0.2 - the rule pointed at a section that had
 never been written.
 
+=== 2.2.2 — 2026-12-30
+
+* *Criterion `1.2.1` (`guix-primary`) no longer names one file.* It read "Guix
+  manifest (`guix.scm`) as the reproducible build", which left out
+  `manifest.scm`, the name a bare `guix shell` finds
+  (https://github.com/metadatastician/standards/issues/894[standards#894]). The
+  accepted names are the `reproducible-build` row of
+  `template-capability-gates.toml`: `guix.scm` or `manifest.scm`, at the root or
+  in `build/`.
+* *No semantics change.* That row accepted all four paths before this erratum,
+  so no repository's conformance moved.
+
 === 2.0.2 — 2026-09-17
 
 * *The machine tree's spelling is `.machine_readable/`.* Ruling R-A settles the
