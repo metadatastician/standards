@@ -55,6 +55,16 @@ else
   no "DRIFT: gate default is v${gate_default:-?} but the deed says v${deed_version:-?} -- update CURRENT_VERSION in $GATE"
 fi
 
+deed_oldest="$(command grep -m1 -oE '^[[:space:]]*:oldest-supported-version[[:space:]]+"[0-9]+\.[0-9]+\.[0-9]+"' "$DEED" \
+                 | command grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"
+gate_oldest="$(command grep -m1 -oE '^OLDEST_SUPPORTED="[0-9]+\.[0-9]+\.[0-9]+"' "$GATE" \
+                 | command grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"
+if [ -n "$deed_oldest" ] && [ "$deed_oldest" = "$gate_oldest" ]; then
+  ok "gate oldest supported v$gate_oldest == deed :oldest-supported-version v$deed_oldest"
+else
+  no "DRIFT: gate oldest supported is v${gate_oldest:-?} but the deed says v${deed_oldest:-?} -- update OLDEST_SUPPORTED in $GATE"
+fi
+
 echo
 echo "=== 2. the gate's premise still holds on disk ==="
 if [ -f "$DEED" ]; then
@@ -90,6 +100,19 @@ else
   no "--standard produced no recognisable expected version: $out"
 fi
 
+if command grep -q "oldest-supported=v$gate_oldest" <<<"$out"; then
+  ok "a deed that declares no oldest supported version leaves the default in place"
+else
+  no "a deed without :oldest-supported-version was not handled: $out"
+fi
+sed 's/^  :standard-version .*/  :oldest-supported-version "0.7.0"\n&/' "$WORK/fake_praxis.deed" > "$WORK/window_praxis.deed"
+out="$("$GATE" --root "$WORK" --standard "$WORK/window_praxis.deed" 2>&1)" || true
+if command grep -q 'expected=v0.9.9 oldest-supported=v0.7.0' <<<"$out"; then
+  ok "--standard read :oldest-supported-version (0.7.0)"
+else
+  no "--standard did not read :oldest-supported-version: $out"
+fi
+
 echo
 echo "=== 4. the two defect classes fail INDEPENDENTLY ==="
 mkdir -p "$WORK/tree/docs/audits"
@@ -105,7 +128,7 @@ mkdir -p "$WORK/tree/9-archive/a2ml/docs/audits" "$WORK/tree/9-archive-not"
 printf '# Compliant with launcher-standard.a2ml v0.1.0\n'             > "$WORK/tree/9-archive/a2ml/docs/audits/rec-2026-05-26.adoc"
 printf '# Compliant with launcher-standard.a2ml v0.1.0\n'             > "$WORK/tree/9-archive-not/live.toml"
 
-out="$("$GATE" --root "$WORK/tree" --expect-version 0.4.0 2>&1)" || true
+out="$("$GATE" --root "$WORK/tree" --expect-version 0.4.0 --oldest-supported 0.3.0 2>&1)" || true
 
 expect_hit() {
   if command grep -q "$1" <<<"$out"; then ok "detects: $2"; else no "MUTANT SURVIVED: $2"; fi
@@ -124,12 +147,31 @@ expect_miss '9-archive/a2ml'                           'frozen 9-archive/ record
 expect_hit  'retired-filename  9-archive-not/live.toml' 'a sibling merely prefixed 9-archive is still scanned'
 
 echo
+echo "=== 4b. the support window (standards#991) ==="
+mkdir -p "$WORK/window"
+for v in 0.8.9 0.9.0 0.10.0 0.11.0; do
+  printf '# Compliant with launcher-standard_praxis.deed v%s\n' "$v" > "$WORK/window/v$v.toml"
+done
+out="$("$GATE" --root "$WORK/window" --expect-version 0.11.0 --oldest-supported 0.9.0 2>&1)" || true
+expect_hit  'unsupported-version  v0.8.9.toml' 'a version below the window is unsupported'
+expect_miss 'stale-version     v0.8.9.toml'    'an unsupported version is not also reported as stale'
+expect_hit  'stale-version     v0.9.0.toml'    'the oldest supported version is only stale'
+expect_hit  'stale-version     v0.10.0.toml'   '0.10.0 is inside a window from 0.9.0 (compared as numbers)'
+expect_miss 'v0.11.0.toml'                     'the current version'
+# The point of the ruling: a new release alone never makes a citation unsupported.
+out="$("$GATE" --root "$WORK/window" --expect-version 9.0.0 --oldest-supported 0.8.9 2>&1)" || true
+expect_miss 'unsupported-version'              'a new release makes nothing unsupported'
+expect_hit  'stale-version     v0.11.0.toml'   'the same release makes the old citations stale'
+
+echo
 echo "=== 5. exit codes ==="
 assert_rc "defects present -> rc 1"    1 "$GATE" --root "$WORK/tree" --expect-version 0.4.0
 mkdir -p "$WORK/empty"
 assert_rc "no references -> rc 0"      0 "$GATE" --root "$WORK/empty" --expect-version 0.4.0
 assert_rc "unknown argument -> rc 2"   2 "$GATE" --bogus
 assert_rc "missing --root dir -> rc 2" 2 "$GATE" --root "$WORK/does-not-exist"
+assert_rc "window newer than current -> rc 2" 2 "$GATE" --root "$WORK/empty" --expect-version 0.4.0 --oldest-supported 0.5.0
+assert_rc "malformed window -> rc 2"   2 "$GATE" --root "$WORK/empty" --oldest-supported 0.4
 assert_rc "--help -> rc 0"             0 "$GATE" --help
 
 echo
