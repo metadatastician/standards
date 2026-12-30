@@ -22,8 +22,8 @@ PROVISION_ROOT="$PWD" "$BASH" "$engine" guix-stub "$canon" || die "canon channel
 grep -q 'name .estate' "$canon" || die "canon lacks the estate channel"
 grep -q 'E0B3 6C1B 28F6 E9E0 A460  3F47 FE6E 34E9 F311 0F92' "$canon" || die "estate fingerprint missing"
 # A second channel with no commit pin must fail the gate.
-awk '/d4c84bde7a728a4a5bbc6bf865ed45e983d01c6d"\)$/ && !d { d = 1; next } { print }' "$canon" > "$work/unpinned/channels.scm"
-! grep -q '(commit "d4c8' "$work/unpinned/channels.scm" || die "test setup: pin not removed"
+awk '/e776076ecbf17e3c6872dfa9652aefd542276211"\)$/ && !d { d = 1; next } { print }' "$canon" > "$work/unpinned/channels.scm"
+! grep -q '(commit "e776' "$work/unpinned/channels.scm" || die "test setup: pin not removed"
 if PROVISION_ROOT="$PWD" "$BASH" "$engine" guix-stub "$work/unpinned/channels.scm" >/dev/null; then die "unpinned estate channel accepted"; fi
 # Re-pin: only the guix channel moves.
 eval "$(awk '/^guix_channel_commit\(\)/,/^}/' "$engine")"
@@ -32,7 +32,7 @@ cp "$canon" "$work/c.scm"
 new=0123456789abcdef0123456789abcdef01234567
 repin_guix_channel "$work/c.scm" "$new" || die "repin failed"
 [ "$(guix_channel_commit < "$work/c.scm")" = "$new" ] || die "guix pin not moved"
-grep -q "(commit \"d4c84bde7a728a4a5bbc6bf865ed45e983d01c6d\")" "$work/c.scm" || die "estate pin moved"
+grep -q "(commit \"e776076ecbf17e3c6872dfa9652aefd542276211\")" "$work/c.scm" || die "estate pin moved"
 # A guix channel with no commit must not re-pin the estate channel in its place.
 awk '/ae77aeb9543de2661d739104bc4d3803d8c6f38b/ { next } { print }' "$canon" > "$work/nog/channels.scm"
 cp "$work/nog/channels.scm" "$work/nog.before"
