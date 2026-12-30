@@ -10,13 +10,14 @@
 # comment saying "BLOCKS" proves nothing. The step body is extracted with yq,
 # never copied, and run against the real gate over seeded trees.
 #
-# Proves: a retired file name fails the step; a stale version alone warns and
+# Proves: a retired file name fails the step; a version older than the oldest
+# supported one fails it; a supported version that is not current warns and
 # passes; a broken gate run (exit 2) fails; an unclassified failure fails; the
-# canonical/expected header is printed on every run, a clean one included. Two
-# mutants of the step (the blocking tier made a warning, the exit-2 branch
-# removed) must each be caught, or the cases above prove nothing.
+# canonical/expected header is printed on every run, a clean one included.
+# Three mutants of the step (each blocking tier made a warning, the exit-2
+# branch removed) must be caught, or the cases above prove nothing.
 #
-# Does not cover: which tier stale-version should have (standards#991, owner).
+# The tiers are the owner's ruling of 2026-12-30 (standards#991).
 # Run: bash scripts/tests/launcher-currency-step-test.sh
 set -uo pipefail
 
@@ -35,12 +36,17 @@ yq -e '.jobs[].steps[] | select(.name == "Check launcher-standard currency") | .
 # The retired name and the old version are assembled, never written as a claim:
 # the gate scans this file too.
 RETIRED="launcher-standard.a2""ml"
-OLD="0.0.1"
+OLD="0.0.1"   # older than any minimum the standard can declare
 CURRENT="$(sed -n 's/^CURRENT_VERSION="\(.*\)"$/\1/p' "$GATE")"
-mkdir -p "$WORK/clean" "$WORK/retired" "$WORK/stale"
+# The oldest supported version, unless the minimum has caught up with the
+# current one; then any other version that is not older will do.
+STALE="$(sed -n 's/^MINIMUM_VERSION="\(.*\)"$/\1/p' "$GATE")"
+[ "$STALE" != "$CURRENT" ] || STALE="9999.0.0"
+mkdir -p "$WORK/clean" "$WORK/retired" "$WORK/stale" "$WORK/unsupported"
 echo "Compliant with launcher-standard_praxis.deed v$CURRENT" > "$WORK/clean/app.launcher"
 echo "Compliant with $RETIRED v$CURRENT" > "$WORK/retired/app.launcher"
-echo "Compliant with launcher-standard_praxis.deed v$OLD" > "$WORK/stale/app.launcher"
+echo "Compliant with launcher-standard_praxis.deed v$STALE" > "$WORK/stale/app.launcher"
+echo "Compliant with launcher-standard_praxis.deed v$OLD" > "$WORK/unsupported/app.launcher"
 printf '#!/usr/bin/env bash\nexec bash "%s" "$@" --no-such-flag\n' "$GATE" > "$WORK/usage-gate.sh"
 printf '#!/usr/bin/env bash\necho "Segmentation fault"; exit 139\n' > "$WORK/crash-gate.sh"
 
@@ -61,8 +67,11 @@ HEADER="expected=v$CURRENT"
 run_step retired
 check "AC1: a retired file name fails the step" nonzero "::error::This repository names the retired"
 check "AC3: …with the header printed" nonzero "$HEADER"
+run_step unsupported
+check "a version older than the oldest supported one fails the step" nonzero "::error::This repository cites a launcher-standard version older"
+check "AC3: …with the header printed" nonzero "$HEADER"
 run_step stale
-check "AC1: a stale version alone warns and passes" zero "::warning::This repository cites a launcher-standard version"
+check "AC1: a supported version that is not current warns and passes" zero "::warning::This repository cites a launcher-standard version"
 check "AC3: …with the header printed" zero "$HEADER"
 run_step clean "$WORK/usage-gate.sh"
 check "AC2: a bogus flag fails the step over a clean tree" nonzero "exited 2"
@@ -83,6 +92,8 @@ mutant() {
 }
 # shellcheck disable=SC2016  # sed programs, matched against the step text
 mutant "the retired tier only warns" '/"\$retired" -eq 1/,/^fi$/{s/::error::/::warning::/;s/exit 1/:/;}' retired "$GATE"
+# shellcheck disable=SC2016
+mutant "the unsupported tier only warns" '/"\$unsupported" -eq 1/,/^fi$/{s/::error::/::warning::/;s/exit 1/:/;}' unsupported "$GATE"
 # shellcheck disable=SC2016
 mutant "exit 2 is read as a clean pass" '/"\$rc" -eq 2/,/^fi$/{s/exit 1/exit 0/;}' clean "$WORK/usage-gate.sh"
 

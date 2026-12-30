@@ -17,6 +17,43 @@ literal there is an error). The deed that `templates/launcher.sh.tmpl` embeds
 in a generated launcher carries `#uuid"__ESTATE_UUID__"`, which `provision-set`
 fills with the estate's id.
 
+[[supported-versions]]
+== Supported versions
+
+A repository that says which version of this standard it follows cites it as
+`launcher-standard_praxis.deed v<x.y.z>`. The deed declares two versions:
+`:standard-version`, the current one, and `:oldest-supported-version`, the
+oldest one a repository may still cite. The governance workflow checks each
+citation (`scripts/check-launcher-standard-currency.sh`):
+
+[cols="2,1",options="header"]
+|===
+| The citation names | Result
+| the current version | passes
+| any other version that is not older than the oldest supported one | warns
+| a version older than the oldest supported one | *blocks*
+| the retired `.a2ml` file name, at any version | *blocks*
+|===
+
+This is the owner's ruling of 2026-12-30 (standards#991).
+
+*Releasing a new version* moves `:standard-version` only. Citations of earlier
+supported versions start to warn, and nothing new blocks.
+
+*Raising `:oldest-supported-version`* can make repositories fail that changed
+nothing, so it is a separate, deliberate step:
+
+. Count the live citations older than the new minimum, across the estate.
+. Update those repositories first.
+. Raise the field here and `MINIMUM_VERSION` in the script in one pull request,
+  and give the count in it. A test fails if the two differ.
+
+The minimum is 0.4.0, the first version published under the present file name.
+When it was set, a code search of the estate's default branches found 15
+citations of 0.4.0, 8 of 0.6.0, and 2 of 0.3.0. The two are in one repository's
+`dev-notes/`, which the check exempts as historical, so the minimum blocked
+nothing.
+
 == Standard Launcher Template
 
 The reference implementation is provided in link:comprehensive-launcher-template.sh[comprehensive-launcher-template.sh].

@@ -1913,18 +1913,20 @@ jobs:
           #   defective repos through the identical harness, so the twelve
           #   zeros are a real measurement and not a broken probe.
           #
-          #   stale-version -> WARNS, and does not block. A TIME-DEPENDENT
-          #   predicate: the gate compares against its own CURRENT_VERSION, so
-          #   every correctly-citing caller flips to defect the moment the
-          #   standard bumps, having done nothing. A baked-in cutoff DATE does
-          #   not cure that -- the #505 split above can use one because its
-          #   missing-CONTRIBUTING population is static, while this population
-          #   is regenerated at every bump. Each CURRENT_VERSION bump is a
-          #   measure-then-arm event, not a date.
+          #   unsupported-version -> BLOCKS (owner ruling 2026-12-30, #991).
+          #   Older than the standard's :oldest-supported-version. Also stable:
+          #   a bump of the standard does not move the minimum, only a
+          #   deliberate raise does, and that is the measure-then-arm event
+          #   (docs/UX-standards/launcher-standard.adoc, "Supported versions").
           #
-          # Deliberately no --standard / --expect-version: the gate arrives
-          # from the standard's own tree, so its CURRENT_VERSION is current by
-          # construction. Pointing it at a caller's vendored copy of the deed
+          #   stale-version -> WARNS, and never blocks. Supported, but not
+          #   current. A TIME-DEPENDENT predicate: every correctly-citing
+          #   caller flips to it the moment the standard bumps, having done
+          #   nothing, so blocking on it would red the estate at each bump.
+          #
+          # Deliberately no --standard / --expect-version / --minimum-version:
+          # the gate arrives from the standard's own tree, so its versions are
+          # current by construction. Pointing it at a caller's vendored copy of the deed
           # would red that caller for citing an older canon.
           rc=0
           bash "$RUNNER_TEMP/check-launcher-standard-currency.sh" --root . \
@@ -1939,9 +1941,11 @@ jobs:
           fi
 
           # The tiers are split on the gate's own typed stdout lines, not on its exit
-          # code -- rc=1 means "some defect", and the two classes are armed differently.
+          # code -- rc=1 means "some defect", and the classes are armed differently.
           retired=0
           if grep -q '^DEFECT retired-filename' "$RUNNER_TEMP/launcher-currency.out"; then retired=1; fi
+          unsupported=0
+          if grep -q '^DEFECT unsupported-version' "$RUNNER_TEMP/launcher-currency.out"; then unsupported=1; fi
           stale=0
           if grep -q '^DEFECT stale-version' "$RUNNER_TEMP/launcher-currency.out"; then stale=1; fi
 
@@ -1956,13 +1960,18 @@ jobs:
             exit 1
           fi
 
+          if [ "$unsupported" -eq 1 ]; then
+            echo "::error::This repository cites a launcher-standard version older than the oldest supported one (standards#991). The offending file:line, the oldest supported version and the cure are printed above."
+            exit 1
+          fi
+
           if [ "$stale" -eq 1 ]; then
-            echo "::warning::This repository cites a launcher-standard version that is no longer current. NOT blocking, by policy (standards#991): the expected version moves with the standard, so a correct citation goes stale with no action of yours. Refresh it when convenient."
+            echo "::warning::This repository cites a launcher-standard version that is supported but no longer current. NOT blocking, by policy (standards#991): the expected version moves with the standard, so a correct citation goes stale with no action of yours. Refresh it when convenient."
           fi
 
           # Any other non-zero rc is the gate failing in a way this wrapper does not
           # classify; fail rather than guess.
-          if [ "$rc" -ne 0 ] && [ "$retired" -eq 0 ] && [ "$stale" -eq 0 ]; then
+          if [ "$rc" -ne 0 ] && [ "$retired" -eq 0 ] && [ "$unsupported" -eq 0 ] && [ "$stale" -eq 0 ]; then
             echo "::error::check-launcher-standard-currency exited $rc but emitted no recognised DEFECT line. Failing closed."
             exit 1
           fi

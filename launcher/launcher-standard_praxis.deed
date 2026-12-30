@@ -28,6 +28,14 @@
   ;; family (see `archetypes` and `provisioning-modes` below).
   :standard-version "0.6.0"
   :standard-date    "2026-10-01"
+  ;; The oldest :standard-version a consumer may still cite (owner ruling
+  ;; 2026-12-30, standards#991). Older citations fail the governance gate; a
+  ;; supported one that is not current only warns. 0.4.0 is the first version
+  ;; published under this file name. It changes nothing a launcher must do, so
+  ;; adding it did not bump :standard-version. Before raising it, measure who
+  ;; cites an older version: docs/UX-standards/launcher-standard.adoc,
+  ;; "Supported versions".
+  :oldest-supported-version "0.4.0"
   :compliance ("launcher-standard.adoc"
                "LM-LA-LIFECYCLE-STANDARD.adoc"
                "cross-platform-system-integration-modes"

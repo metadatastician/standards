@@ -54,6 +54,17 @@ if [ -n "$deed_version" ] && [ "$deed_version" = "$gate_default" ]; then
 else
   no "DRIFT: gate default is v${gate_default:-?} but the deed says v${deed_version:-?} -- update CURRENT_VERSION in $GATE"
 fi
+# The same for the oldest supported version (standards#991): it decides what
+# BLOCKS, so a deed and a gate that disagree block the wrong repositories.
+deed_minimum="$(command grep -m1 -oE '^[^;]*:oldest-supported-version[[:space:]]+"[0-9]+\.[0-9]+\.[0-9]+"' "$DEED" \
+                  | command grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"
+gate_minimum="$(command grep -m1 -oE '^MINIMUM_VERSION="[0-9]+\.[0-9]+\.[0-9]+"' "$GATE" \
+                  | command grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"
+if [ -n "$deed_minimum" ] && [ "$deed_minimum" = "$gate_minimum" ]; then
+  ok "gate minimum v$gate_minimum == deed :oldest-supported-version v$deed_minimum"
+else
+  no "DRIFT: gate minimum is v${gate_minimum:-?} but the deed says v${deed_minimum:-?} -- update MINIMUM_VERSION in $GATE"
+fi
 
 echo
 echo "=== 2. the gate's premise still holds on disk ==="
@@ -91,7 +102,7 @@ else
 fi
 
 echo
-echo "=== 4. the two defect classes fail INDEPENDENTLY ==="
+echo "=== 4. filename and version fail INDEPENDENTLY ==="
 mkdir -p "$WORK/tree/docs/audits"
 printf '# Compliant with launcher-standard.a2ml\n'                    > "$WORK/tree/retired-only.toml"
 printf '# Compliant with launcher-standard_praxis.deed v0.3.0\n'      > "$WORK/tree/stale-only.toml"
@@ -105,7 +116,7 @@ mkdir -p "$WORK/tree/9-archive/a2ml/docs/audits" "$WORK/tree/9-archive-not"
 printf '# Compliant with launcher-standard.a2ml v0.1.0\n'             > "$WORK/tree/9-archive/a2ml/docs/audits/rec-2026-05-26.adoc"
 printf '# Compliant with launcher-standard.a2ml v0.1.0\n'             > "$WORK/tree/9-archive-not/live.toml"
 
-out="$("$GATE" --root "$WORK/tree" --expect-version 0.4.0 2>&1)" || true
+out="$("$GATE" --root "$WORK/tree" --expect-version 0.4.0 --minimum-version 0.3.0 2>&1)" || true
 
 expect_hit() {
   if command grep -q "$1" <<<"$out"; then ok "detects: $2"; else no "MUTANT SURVIVED: $2"; fi
@@ -124,8 +135,46 @@ expect_miss '9-archive/a2ml'                           'frozen 9-archive/ record
 expect_hit  'retired-filename  9-archive-not/live.toml' 'a sibling merely prefixed 9-archive is still scanned'
 
 echo
+echo "=== 4b. older than the minimum is its own class (standards#991) ==="
+# Versions chosen so a text comparison gets both boundaries wrong: 0.10.0 is
+# newer than 0.9.0, and 0.10.0 is older than 0.11.0.
+mkdir -p "$WORK/ver"
+for v in 0.8.9 0.9.0 0.10.0 0.11.0 0.12.0 1.0.0; do
+  printf '# Compliant with launcher-standard_praxis.deed v%s\n' "$v" > "$WORK/ver/v$v.toml"
+done
+printf '# See launcher-standard_praxis.deed\n' > "$WORK/ver/unversioned.toml"
+out="$("$GATE" --root "$WORK/ver" --expect-version 0.11.0 --minimum-version 0.10.0 2>&1)" || true
+expect_hit  'unsupported-version  v0.8.9.toml:1  claims v0.8.9, oldest supported is v0.10.0' 'older than the minimum'
+expect_hit  'unsupported-version  v0.9.0.toml'  '0.9.0 is older than 0.10.0 (numeric, not text)'
+expect_miss 'unsupported-version  v0.10.0.toml' 'the minimum itself is supported'
+expect_hit  'stale-version     v0.10.0.toml'    'the minimum is stale when it is not current'
+expect_miss 'v0.11.0.toml'                      'the current version'
+expect_miss 'unsupported-version  v0.12.0.toml' 'a newer version is not too old'
+expect_hit  'stale-version     v1.0.0.toml'     'a newer version is still not the current one'
+expect_miss 'stale-version     v0.8.9.toml'     'one version defect per citation'
+expect_miss 'unversioned.toml'                  'a reference with no version'
+
+# Where the minimum comes from.
+printf '(praxis-deed\n  :standard-version "0.11.0"\n  ;; :oldest-supported-version "0.1.0"\n  :oldest-supported-version "0.10.0")\n' > "$WORK/min.deed"
+printf '(praxis-deed\n  :standard-version "0.11.0"\n  :oldest-supported-version 0.10)\n' > "$WORK/badmin.deed"
+out="$("$GATE" --root "$WORK/ver" --standard "$WORK/min.deed" 2>&1)" || true
+expect_hit  'minimum=v0.10.0'                   '--standard reads :oldest-supported-version, not a comment'
+expect_hit  'unsupported-version  v0.9.0.toml'  '…and applies it'
+out="$("$GATE" --root "$WORK/ver" --standard "$WORK/fake_praxis.deed" 2>&1)" || true
+expect_hit  'minimum=none'                      'a deed that declares no minimum has none'
+expect_miss 'unsupported-version'               '…so nothing is unsupported'
+out="$("$GATE" --root "$WORK/ver" 2>&1)" || true
+expect_hit  "minimum=v$gate_minimum"            'the default minimum is used and printed'
+assert_rc "a malformed minimum in the deed -> rc 2"    2 "$GATE" --root "$WORK/ver" --standard "$WORK/badmin.deed"
+assert_rc "a malformed --minimum-version -> rc 2"      2 "$GATE" --root "$WORK/ver" --minimum-version 0.4
+assert_rc "a minimum newer than the current -> rc 2"   2 "$GATE" --root "$WORK/ver" --expect-version 0.9.0 --minimum-version 0.10.0
+
+echo
 echo "=== 5. exit codes ==="
 assert_rc "defects present -> rc 1"    1 "$GATE" --root "$WORK/tree" --expect-version 0.4.0
+mkdir -p "$WORK/old"
+cp "$WORK/ver/v0.8.9.toml" "$WORK/old/"
+assert_rc "only an unsupported version -> rc 1" 1 "$GATE" --root "$WORK/old" --expect-version 0.11.0 --minimum-version 0.10.0
 mkdir -p "$WORK/empty"
 assert_rc "no references -> rc 0"      0 "$GATE" --root "$WORK/empty" --expect-version 0.4.0
 assert_rc "unknown argument -> rc 2"   2 "$GATE" --bogus
