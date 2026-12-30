@@ -346,8 +346,8 @@
 # deletion because the file is a legacy A2ML record, and a fact may not be
 # added to one.
 #
-# Sequence, per [canon].order: 2.2.1 is published first; then the spine
-# re-adopts the criteria hash; then this releases.
+# Sequence, per [canon].order: the spine re-adopts the criteria hash
+# (rsr-template-repo#615), then this releases.
 # ---------------------------------------------------------------------------
 
 [canon]
@@ -368,28 +368,25 @@
 # Gate is green at 35fbc61. The tag goes on the main commit merging this lock.
 # 2026-12-28: draft PATCH 2.2.1 corrects the gate table (0.4.1). 2.2.0 was
 # released 2026-12-18 at commit 01109b4 / spine 35fbc61 / tag canon-v2.2.0.
-# 2026-12-30: 2.2.1 released. The artefacts merged in #1926 (rebase merge,
-# tip 28b9338), but those commits landed on main unsigned, and the release tag
-# needs a verified source. `commit` is therefore 4fb583b (#1931), the first
-# verified main commit after 28b9338; its artefact bytes are identical (owner
-# selector, 2026-12-30). The spine adopted the pin in rsr-template-repo#603,
-# and its main push Dogfood Gate is green at 9d58925. The tag goes on the main
-# commit merging this lock.
-version      = "2.2.1"
+# 2026-12-30: draft PATCH 2.2.2 corrects the wording of criterion 1.2.1. 2.2.1
+# was never validly released: #1944 published it after 2.2.2's criteria had
+# merged, so its lock named criteria its source commit does not contain. That
+# lock was withdrawn the same day, and no canon-v2.2.1 tag exists.
+version      = "2.2.2"
 spec_family  = "rhodium-standard-repositories"
-status       = "stable"         # draft | stable
-released     = "2026-12-30"
+status       = "draft"          # draft | stable
+released     = ""
 authority    = "0-canon/constitution/ESTATE-CONSTITUTION.adoc"
 
 # The commit identifies the already-merged artefact bytes. The release tag
 # identifies the subsequent main commit publishing this stable lock. Keeping
 # the two separate avoids putting a commit's own hash in its tree.
-commit       = "4fb583bb942612809c1db3b050d90b1aec7dff19"
-tag          = "canon-v2.2.1"
+commit       = "0000000000000000000000000000000000000000"   # ← fill at release
+tag          = "canon-v2.2.2"
 # The tag peels to the publication: the first main commit from which this lock
 # is stable (the merge of this release), which descends from `commit`.
 tag_target   = "publication"
-spine_commit = "9d589252eb273555407c700bb73be228d2eab737"
+spine_commit = "0000000000000000000000000000000000000000"   # ← fill at release
 
 # ---------------------------------------------------------------------------
 # THE ARTEFACT SET — the files that ARE the canon.
