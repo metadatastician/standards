@@ -107,7 +107,7 @@ fx() { printf '%s\n' "$2" >"$FIX/$(fkey "$1").json"; }
 # fx_fail PATH BODY: GitHub answers PATH with an HTTP error carrying BODY.
 fx_fail() { printf '%s\n' "$2" >"$FIX/$(fkey "$1").fail"; }
 RATE='{"message":"API rate limit exceeded for installation ID 1.","documentation_url":"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api"}'
-HASH="$(printf 'row' | sha256sum | cut -d' ' -f1)"
+HASH="$(printf 'row' | openssl dgst -sha3-512 -r | cut -d' ' -f1)"
 # The evaluated commit, and another one the default branch can move to.
 SHA_A="$(printf a%.0s {1..40})"
 SHA_B="$(printf b%.0s {1..40})"
@@ -119,6 +119,7 @@ head_is() {
 
 # Timeline items. ITEMS is a JSON array built from these words, oldest first:
 #   mark      a comment by the bot carrying the bot's marker
+#   oldmark   the same with the row-sha256 marker written before SHA3-512
 #   note:WHO  a comment by WHO without a marker
 #   closed:WHO / reopened:WHO
 timeline() {
@@ -127,6 +128,8 @@ timeline() {
     i=$((i + 1))
     case "$w" in
       mark) item="$(jq -c -n --arg b "$BOT" --arg h "$HASH" --argjson i "$i" \
+        '{id: $i, event: "commented", user: {login: $b}, actor: {login: $b}, body: ("**issue-evidence:** closing.\n\n<!-- issue-evidence-bot: row-sha3-512=" + $h + " -->")}')" ;;
+      oldmark) item="$(jq -c -n --arg b "$BOT" --arg h "$HASH" --argjson i "$i" \
         '{id: $i, event: "commented", user: {login: $b}, actor: {login: $b}, body: ("**issue-evidence:** closing.\n\n<!-- issue-evidence-bot: row-sha256=" + $h + " -->")}')" ;;
       note:*) item="$(jq -c -n --arg u "${w#note:}" --argjson i "$i" \
         '{id: $i, event: "commented", user: {login: $u}, actor: {login: $u}, body: "a remark"}')" ;;
@@ -371,7 +374,7 @@ check "C4: the bot-closed issue whose row was removed is planned for reopening" 
 check "C4: ... with a comment that says the row was removed" \
   out_has "the row was removed"
 check "C4: ... ending with the bot's marker for the row it closed on" \
-  test "$(jq -r .body <<<"$OUT" | tail -n 1)" = "<!-- issue-evidence-bot: row-sha256=$HASH -->"
+  test "$(jq -r .body <<<"$OUT" | tail -n 1)" = "<!-- issue-evidence-bot: row-sha3-512=$HASH -->"
 check "C4: an issue a person closed (after the bot) is never touched" not_called "issues/64/timeline"
 check "C4: an issue that is still open is not planned" not_out_has "\"issue\":65"
 check "C4: an issue whose row is still there is not read" not_called "issues/62"
@@ -495,7 +498,7 @@ git -C "$VREPO" add -A && git -C "$VREPO" commit -q -m rows
 printf '%s\n' "$V81" "$V82" >"$VREPO/$LEDGER_PATH"
 git -C "$VREPO" commit -q -am "remove row 83"
 VSHA="$(git -C "$VREPO" rev-parse HEAD)"
-hash_of() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
+hash_of() { printf '%s' "$1" | openssl dgst -sha3-512 -r | cut -d' ' -f1; }
 CONTENTS="repos/$R/contents/$LEDGER_PATH?ref=$VSHA"
 v_fixtures() { # the GitHub side: issue states, the head, and the ledger by API
   reset_fix
@@ -609,6 +612,29 @@ issue 83 closed "$(timeline mark closed:"$BOT")"
 jq -c '[.[] | select(.issue == 83)]' "$WORK/v-full.json" >"$WORK/v-83.json"
 run bash "$IA" apply --repo "$R" --commit "$VSHA" --plan "$WORK/v-83.json" --max-actions 10
 check "apply: no removed-row reopen when the bot's marker names another row" no_action "reopen 83"
+
+# --- a marker written before SHA3-512 is still read -----------------------------
+v_fixtures
+old83="$(printf '%s' "$V83" | sha256sum | cut -d' ' -f1)"
+save="$HASH"; HASH="$old83"; issue 83 closed "$(timeline oldmark closed:"$BOT")"; HASH="$save"
+cd "$VREPO" || exit 2
+run bash "$IA" removed-rows --repo "$R" --ledger "$LEDGER_PATH" --commit HEAD
+cd "$REPO_ROOT" || exit 2
+printf '%s\n' "$OUT" >"$WORK/v-old-removed.jsonl"
+check "old marker: the bot's row-sha256 close is still recognised and reopened" \
+  test "$(jq -r '"\(.action) \(.issue) \(.hash)"' "$WORK/v-old-removed.jsonl")" = "reopen 83 $old83"
+check "old marker: the reopen comment keeps the algorithm label of the hash it quotes" \
+  test "$(jq -r .body "$WORK/v-old-removed.jsonl" | tail -n 1)" = "<!-- issue-evidence-bot: row-sha256=$old83 -->"
+jq -c --arg h "$old83" '.[2].hash = $h' "$WORK/v-plan.json" >"$WORK/v-old-plan.json"
+verify "$WORK/v-old-plan.json"
+check "old marker: verify-plan accepts a removed-row reopen naming a row-sha256 hash" rc_is 0
+printf '%s\n' "$OUT" >"$WORK/v-old-full.json"
+run bash "$IA" apply --repo "$R" --commit "$VSHA" --plan "$WORK/v-old-full.json" --max-actions 10
+check "old marker: ... and apply performs it" test "$(actions | tr '\n' '|')" = "close 81 completed|reopen 82 |reopen 83 |"
+v_fixtures
+jq -c --arg h "$(printf '%s' "$V81" | sha256sum | cut -d' ' -f1)" '.[0].hash = $h' "$WORK/v-plan.json" >"$WORK/v-old-bad.json"
+verify "$WORK/v-old-bad.json"
+check "old marker: a row entry may not name its row by SHA-256" test "$RC/${OUT:-}" = "1/"
 
 # --- one definition of the marker ------------------------------------------------
 marker="$(sed -n "s/^MARKER='\\(.*\\)'\$/\\1/p" "$IA")"

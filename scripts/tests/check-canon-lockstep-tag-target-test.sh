@@ -12,6 +12,11 @@ git -C "$ROOT" worktree add -q --detach "$W/wt" HEAD || { echo "cannot create wo
 cd "$W/wt" || exit 2
 cp "$ROOT/scripts/check-canon-lockstep.sh" scripts/
 cp "$ROOT/canon.lock" canon.lock
+# The rule under test is about a STABLE publication. Between releases the live
+# lock is a draft, for which the gate rightly asks for no tag_target, so the
+# copy is made stable here instead of taking the state of the day.
+sed -i 's/^status\([[:space:]]*\)= "[a-z]*"/status\1= "stable"/' canon.lock
+grep -q '^status[[:space:]]*= "stable"' canon.lock || { echo "FAIL: could not make the lock copy stable"; exit 1; }
 # The worktree shares this repository's config, so `git config` here would
 # leave the fixture identity, with signing off, on the real checkout.
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t

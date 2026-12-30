@@ -12,9 +12,9 @@
 #   HM-7  a credential in a URL query parameter
 #   HM-8  curl with certificate checks switched off
 #
-# A credential in the user part of a URL (user:password@host) is reported as a
-# warning and does not fail: four workflow steps in this repository still do it,
-# and REMOTE-URL-POLICY.adoc owns that rule. Make it fail once they are fixed.
+# A credential in the user part of a URL (user:password@host, or a token or
+# variable before the @) also fails HM-7. REMOTE-URL-POLICY.adoc says how to
+# pass a token instead: a git credential helper that reads the environment.
 #
 # This is a line scanner for shell-shaped code, not a proof that the code is
 # free of OWASP Top 10 faults. What it cannot see (a method held in a variable,
@@ -92,8 +92,9 @@ awk '
       report("HM-4", "method-override header")
     if (low ~ /https?:\/\/[^ \t"\047<>]*[?&](access_token|api_key|apikey|client_secret|private_token|password|secret|token)=/)
       report("HM-7", "credential in a URL query")
-    if (low ~ /https?:\/\/[^ \t"\047<>\/@]*:[^ \t"\047<>\/@]+@/)
-      printf "%s:%d: warning: HM-7: credential in the user part of a URL (REMOTE-URL-POLICY.adoc)\n", FILENAME, first
+    if (low ~ /https?:\/\/[^ \t"\047<>\/@]*:[^ \t"\047<>\/@]+@/ ||
+        low ~ /https?:\/\/[^ \t"\047<>\/@]*(\$|gh[pousr]_|github_pat_)[^ \t"\047<>\/@]*@/)
+      report("HM-7", "credential in the user part of a URL (REMOTE-URL-POLICY.adoc)")
     n = split(line, parts, / \|\|? | && |; /)
     for (i = 1; i <= n; i++) curl_cmd(parts[i])
   }

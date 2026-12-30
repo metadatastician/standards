@@ -10,7 +10,7 @@
 # Arrays are kept single-line so the checker can parse them with grep.
 
 [meta]
-version = "0.4.0"
+version = "0.4.1"
 policy = "0-canon/TEMPLATE-APPLICABILITY-POLICY.adoc"
 
 [capabilities]
@@ -39,9 +39,10 @@ known = ["rust", "zig", "agda", "idris2", "haskell", "gleam", "elixir", "affines
 # Every alternation here is an estate spelling that CONFORMS, not a concession:
 # * .adoc is the canonical docs format (ADR-004); .md is accepted where a
 #   repository has not migrated and where GitHub itself reads it.
-# * 0-AI-MANIFEST: the template retired the .a2ml spelling in favour of .deed
-#   (#1229). Demanding only .a2ml made every deed-era repo fail on a file the
-#   template itself no longer ships.
+# * 0-AI-MANIFEST: only .deed, or the validated (manifest …) clause of the repo
+#   deed. A2ML is retired, so an .a2ml file no longer satisfies any row (#1631).
+# * The profile has no row: check-rsr-profile.sh cannot run without one (exit 2),
+#   and reads it from the repo deed's (rsr-profile …) clause.
 # * .well-known: the estate publishes it from www/ since the 2026-09 migration
 #   (#851); the root spelling is kept for repos that have not moved.
 # * 3-practice/: hyperpolymath/standards keeps its own contributing and
@@ -49,7 +50,7 @@ known = ["rust", "zig", "agda", "idris2", "haskell", "gleam", "elixir", "affines
 # A single repo chora deed may carry the manifest and descriptive records.
 # The checker recognizes their substantive native AST clauses, not a wildcard
 # filename alternative: malformed, empty and wrong-repository records fail.
-paths = ["README.adoc", "EXPLAINME.adoc|docs/EXPLAINME.adoc", "LICENSE", "SECURITY.md|.github/SECURITY.md", "CONTRIBUTING.md|.github/CONTRIBUTING.md|CONTRIBUTING.adoc|3-practice/CONTRIBUTING.adoc", "CODE_OF_CONDUCT.md|.github/CODE_OF_CONDUCT.md|CODE_OF_CONDUCT.adoc|3-practice/CODE_OF_CONDUCT.adoc", "CHANGELOG.adoc|CHANGELOG.md", "0-AI-MANIFEST.a2ml|0-AI-MANIFEST.deed", ".machine_readable/descriptiles/|machine-readable/descriptiles/", ".machine_readable/rsr-profile.a2ml|machine-readable/rsr-profile.a2ml", ".well-known/|www/.well-known/", ".gitignore", "Justfile"]
+paths = ["README.adoc", "EXPLAINME.adoc|docs/EXPLAINME.adoc", "LICENSE", "SECURITY.md|.github/SECURITY.md", "CONTRIBUTING.md|.github/CONTRIBUTING.md|CONTRIBUTING.adoc|3-practice/CONTRIBUTING.adoc", "CODE_OF_CONDUCT.md|.github/CODE_OF_CONDUCT.md|CODE_OF_CONDUCT.adoc|3-practice/CODE_OF_CONDUCT.adoc", "CHANGELOG.adoc|CHANGELOG.md", "0-AI-MANIFEST.deed", ".machine_readable/descriptiles/|machine-readable/descriptiles/", ".well-known/|www/.well-known/", ".gitignore", "Justfile"]
 
 [gates]
 # "module path (file, dir/, or glob)" = "gating capability"
@@ -87,10 +88,11 @@ paths = ["README.adoc", "EXPLAINME.adoc|docs/EXPLAINME.adoc", "LICENSE", "SECURI
 "build/container/Containerfile|container/Containerfile|Containerfile" = "container"
 # Guix is primary; Nix is fallback-only (criterion 1.2.1). As two separate rows
 # this demanded BOTH, so every repo that correctly retired Nix failed the gate.
-# manifest.scm is the estate's Guix convention and was missing from this row
-# (#894); flake.nix is gone because Nix is retired (#1125) — leaving it made a
+# manifest.scm is the estate's Guix convention and was missing from this row,
+# then only its root spelling was added; build/ has both names now (#894).
+# flake.nix is gone because Nix is retired (#1125) — leaving it made a
 # retired toolchain count as a satisfied build gate.
-"guix.scm|build/guix.scm|manifest.scm" = "reproducible-build"
+"guix.scm|build/guix.scm|manifest.scm|build/manifest.scm" = "reproducible-build"
 "affinescript/" = "affinescript"
 "benches/" = "benchmarks"
 ".github/workflows/release.yml" = "published-package"

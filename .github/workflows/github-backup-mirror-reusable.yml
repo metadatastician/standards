@@ -241,11 +241,13 @@ jobs:
           fi
 
           # ── Destination exists: prove we are not about to clobber it ─────
-          # Embed the token in the fetch URL. `secrets.BACKUP_MIRROR_TOKEN`
-          # arrives through the secrets context, so Actions masks it in logs;
-          # a base64 extraheader would NOT be masked, which is why the plain
-          # form is the safer one here.
-          DEST_URL="https://x-access-token:${MIRROR_TOKEN}@github.com/${DEST_SLUG}.git"
+          # The token stays in the environment: git asks the helper below for it,
+          # so it is never written into a remote URL or into .git/config
+          # (HTTP-METHOD-POLICY.adoc HM-7). persist-credentials: false above keeps
+          # the job token's extraheader from answering first.
+          git config --local --replace-all credential.https://github.com/.helper ''
+          git config --local --add credential.https://github.com/.helper '!f() { if [ "$1" = get ]; then printf "username=x-access-token\npassword=%s\n" "$MIRROR_TOKEN"; fi; }; f'
+          DEST_URL="https://github.com/${DEST_SLUG}.git"
           git remote add backup "$DEST_URL" 2>/dev/null || git remote set-url backup "$DEST_URL"
 
           # `git fetch` returns non-zero for BOTH "no such branch" and "the
@@ -313,7 +315,9 @@ jobs:
           DEST_BRANCH: ${{ inputs.destination-branch }}
         run: |
           set -euo pipefail
-          DEST_URL="https://x-access-token:${MIRROR_TOKEN}@github.com/${DEST_SLUG}.git"
+          git config --local --replace-all credential.https://github.com/.helper ''
+          git config --local --add credential.https://github.com/.helper '!f() { if [ "$1" = get ]; then printf "username=x-access-token\npassword=%s\n" "$MIRROR_TOKEN"; fi; }; f'
+          DEST_URL="https://github.com/${DEST_SLUG}.git"
           git remote add backup "$DEST_URL" 2>/dev/null || git remote set-url backup "$DEST_URL"
 
           # HEAD:refs/heads/<branch> rather than a bare branch name: the local

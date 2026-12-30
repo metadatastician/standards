@@ -1219,7 +1219,7 @@ regenerates the rows, the first two columns and the count.
 | None: "for owner approval"
 | Nothing: no flag, no fixture, not in the differential
 
-| `rsr-profile.abnf` 1.1.0
+| `rsr-profile.abnf` 1.2.0
 | DRAFT
 | None: A7 is not ratified
 | `--rsr-profile`; fixtures in CI
