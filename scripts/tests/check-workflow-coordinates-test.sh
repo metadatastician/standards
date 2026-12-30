@@ -14,6 +14,10 @@ jobs:
     uses: metadatastician/standards/.github/workflows/ok.yml@abc
     with:
       repository: metadatastician/standards
+  renamed:
+    uses: hyperpolymath/proven-cicd-and-workflows/.github/workflows/ok.yml@abc
+  lookalike:
+    uses: hyperpolymath/standards-extra/.github/workflows/ok.yml@abc
   descriptive:
     runs-on: ubuntu-latest
     env:
@@ -28,10 +32,15 @@ for old in \
   $'jobs:\n  bad:\n    uses: owner/reusable/.github/workflows/a.yml@abc\n    with: {"repository": "hyperpolymath/standards"}' \
   $'jobs:\n  bad:\n    steps:\n      - {uses: hyperpolymath/standards/action@abc}' \
   $'jobs:\n  bad:\n    steps:\n      - uses: actions/checkout@abc\n        with:\n          repository: >-\n            hyperpolymath/standards' \
-  $'defaults: &bad {uses: hyperpolymath/standards/.github/workflows/a.yml@abc}\njobs: {check: {<<: *bad}}'; do
+  $'defaults: &bad {uses: hyperpolymath/standards/.github/workflows/a.yml@abc}\njobs: {check: {<<: *bad}}' \
+  $'jobs:\n  bad:\n    uses: hyperpolymath/cicd-suite/.github/workflows/a.yml@abc' \
+  $'jobs:\n  bad:\n    steps:\n      - uses: hyperpolymath/a2ml-validate-action@abc' \
+  $'jobs:\n  bad:\n    steps:\n      - uses: hyperpolymath/a2ml-ecosystem/validate-action@main' \
+  $'jobs:\n  bad:\n    uses: hyperpolymath/panic-attacker/.github/workflows/a.yml@abc' \
+  $'jobs:\n  bad:\n    uses: owner/reusable/.github/workflows/a.yml@__PROVEN_SHA__'; do
   printf '%s\n' "$old" > "$tmp/workflows/bad.yaml"
   if bash "$checker" "$tmp/workflows" >/dev/null 2>&1; then
-    echo "FAIL: former-owner coordinate escaped: $old" >&2; exit 1
+    echo "FAIL: unusable coordinate escaped: $old" >&2; exit 1
   fi
 done
 printf '%s\n' 'bad: [unterminated' > "$tmp/workflows/bad.yaml"

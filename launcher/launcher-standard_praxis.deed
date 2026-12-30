@@ -28,6 +28,14 @@
   ;; family (see `archetypes` and `provisioning-modes` below).
   :standard-version "0.6.0"
   :standard-date    "2026-10-01"
+
+  ;; The oldest version a repository may still cite (owner ruling 2026-12-30,
+  ;; standards#991). The governance gate blocks a citation older than this and
+  ;; only warns about one that is supported but not current, so a new
+  ;; :standard-version never breaks a correct citation. Raise this only on
+  ;; purpose, after counting which repositories the new value would block.
+  ;; 0.4.0 is the first version this .deed file carried.
+  :oldest-supported-version "0.4.0"
   :compliance ("launcher-standard.adoc"
                "LM-LA-LIFECYCLE-STANDARD.adoc"
                "cross-platform-system-integration-modes"

@@ -267,7 +267,7 @@ when a consumer appears.
 | Escape hatches | None in `HuntGate.idr`: no `believe_me`, `assert_total`, `assert_smaller`, `postulate`, `idris_crash` or holes. Its import cone: 40 occurrences of those names in 7 of 36 library modules, recorded as the `argued` row.
 | Import cone | Computed from the `import` lines of the Idris2 0.7.0 `libs/prelude` and `libs/base` sources, starting at `Prelude`, `Data.List` and `Data.List.Elem`: `Builtin`, `Control.Function`, `Control.Ord`, `Control.Order`, `Control.Relation`, `Data.Bool`, `Data.Either`, `Data.Fin`, `Data.List`, `Data.List.Elem`, `Data.List1`, `Data.List1.Properties`, `Data.Maybe`, `Data.Nat`, `Data.Singleton`, `Data.SnocList`, `Data.So`, `Data.These`, `Data.Zippable`, `Decidable.Equality`, `Decidable.Equality.Core`, `Prelude`, `Prelude.Basics`, `Prelude.Cast`, `Prelude.EqOrd`, `Prelude.IO`, `Prelude.Interfaces`, `Prelude.Interpolation`, `Prelude.Num`, `Prelude.Ops`, `Prelude.Show`, `Prelude.Types`, `Prelude.Uninhabited`, `PrimIO`, `Syntax.PreorderReasoning`, `Syntax.PreorderReasoning.Generic`
 | Run | 2026-11-09, in an agent session.
-| CI | The Idris2 check runs in the `idris2-standards` job of `echidna-verify.yml`. It runs on a pull request or a push to `main` that changes `1-formats/k9/spec/proofs/`, any other proof path the workflow watches, or the workflow itself; weekly; and on manual dispatch. It refuses holes, postulates, `believe_me`, `assert_*` and `partial`/`covering` before `idris2 --check --total`. Until #1621 (2026-11-16) a separate step in the `idris2-avow` job ran plain `idris2 --check`. It ran whenever that job ran: weekly, on manual dispatch, and on any pull request or push to `main` that touched another proof path the workflow watched (the grammar proofs, `lol/proofs/`, the AVOW `.idr` files) or the workflow itself. No trigger matched this directory, so a pull request or push that changed only `HuntGate.idr` did not check it. Last CI receipt: run `43939972991`, 2026-11-16, on #1621 at `0e6675c`, on the digests above: Idris 2 0.8.0-ab7bbfd91 (executable sha256 `767c6ff57a554e9d275543c80821ea78667532c8717fdc0c1c1b8f3922739543`), escape-hatch audit passed, `idris2 --check --total`: "Building HuntGate", no error. This was the first `--total` check of the file. The exhaustive Nickel check runs in the `k9-validate.sh --self-test` step of `k9-conformance.yml`.
+| CI | The Idris2 check runs in the `idris2-standards` job of `echidna-verify.yml`. It runs on a pull request or a push to `main` that changes `1-formats/k9/spec/proofs/`, any other proof path the workflow watches, or the workflow itself; weekly; and on manual dispatch. It refuses holes, postulates, `believe_me`, `assert_*` and `partial`/`covering` before `idris2 --check --total`. Until #1621 (2026-11-16) a separate step in the `idris2-avow` job ran plain `idris2 --check`. It ran whenever that job ran: weekly, on manual dispatch, and on any pull request or push to `main` that touched another proof path the workflow watched (the grammar proofs, `lol/proofs/`, the AVOW `.idr` files) or the workflow itself. No trigger matched this directory, so a pull request or push that changed only `HuntGate.idr` did not check it. Last CI receipt: <<receipt-ci>>, on the `HuntGate.idr` digest above. The exhaustive Nickel check runs in the `k9-validate.sh --self-test` step of `k9-conformance.yml`.
 |===
 
 [[pin-accept-ledger]]
@@ -284,7 +284,7 @@ proved.
 
 | An accepted change moves to an approved release, not a held one, not backwards, of the same action, with no other edit, and leaves no wrong lock; a tag reference always has an exact lock
 | proven
-| Idris2 0.7.0, `--check --total`, `%default total`; checked locally 2026-12-25, first CI run not yet recorded
+| Idris2 0.7.0, `--check --total`, `%default total`; checked locally 2026-12-25; in CI, see <<receipt-ci>>
 | `PinAccept.idr:acceptedIsSafe`
 | A fact about the model, relative to the Idris2 `prelude`.
 
@@ -310,7 +310,7 @@ proved.
 
 | PROVED means at least one observation was made and every one holds; a run that checked nothing, or could not check something, is never PROVED
 | proven
-| Idris2 0.7.0, `--check --total`, `%default total`; checked locally 2026-12-28, first CI run not yet recorded
+| Idris2 0.7.0, `--check --total`, `%default total`; checked locally 2026-12-28; in CI, see <<receipt-ci>>
 | `GateVerdict.idr:provedMeansAllHold`, `nothingIsNotProved`
 | A fact about the model, relative to the Idris2 `prelude`.
 
@@ -331,6 +331,17 @@ proved.
 | The same test, parts 2 to 5. Measured 2026-12-28 with Idris2 0.7.0: 36 of 36 faults, 7 of 7 sound proofs, 16 of 16 on this repository's proofs with and without a fault added, 7 of 7 toolchain cases
 | `scripts/tests/idris2/`
 | Bounded by the kinds of fault planted. Idris2 0.7.0 accepts `Type : Type`, so PROVED means accepted by Idris2 with no way round it found.
+|===
+
+[[receipt-ci]]
+=== CI receipt: the Idris2 proof gate
+
+[cols="1,3"]
+|===
+| Run | https://github.com/metadatastician/standards/actions/runs/52380963642[run 52380963642] of `echidna-verify.yml`, 2026-12-28, a push to `main` at `a40e94e9e624f7c3737484d6bb34a01c93801783` (#1928). Job `Idris2 — this repository's proofs` (`162021736561`): success. The `idris2-avow` and `agda-lol` jobs were skipped, so this run says nothing about them.
+| Toolchain | Idris 2, version 0.7.0, executable sha256 `0233ddcd3cd50efebe0a1f86f9f4d6cf9706bb2f469dd51576b7b389a8e6632b`, in image `sha256:2b0888cc488c6384095310474fd8adde7c52c9dd7dbeef917a15b9f9236f45a6`
+| Input digests at that commit | `HuntGate.idr` `20ab44470afec01affc8ade89f08a83259ba00914b460afd293a4b2da2237920`; `GrammarExtension.idr` `1ce002d6bda80487305a0046914e6e9cb1c0b9b91d12183eaa05c7eec2c8194a`; `ReportBack.idr` `865cd9fa02a81e9aa889988ccf21aab021a10a3893244211f06ddcce1e249da5`; `PinAccept.idr` `ed34d14697bd6f011146c9b0aca35cacbe9b079697f9788572c5a2e698daa0b1`; `GateVerdict.idr` `a7e8903a24a84e2494af52b63ab036ceb2aca1a5960fe59d0edaf36a7b6ae86e`; `scripts/idris2-proof-gate.sh` `2adf054895c39191916cbd4b5643dbc36983a45532e11babb65ffa73f53a3148`
+| Result | `PROVED: 5 module(s)`, each with source ok, `idris2 --check --total` ok and no holes. `idris2-proof-gate-test.sh` passed. The models of `ReportBack.idr`, `PinAccept.idr` and `GateVerdict.idr` print their committed case tables (1344, 320 and 364 cases).
 |===
 
 [[report-back-ledger]]
@@ -425,7 +436,7 @@ row at the end of the table.
 | Escape hatches | None in `ReportBack.idr`: the escape-hatch audit of `echidna-verify.yml` (comments removed, then `believe_me`, `assert_total`, `assert_smaller`, `idris_crash`, `postulate`, `partial`, `covering` and holes) finds nothing. Its import cone: 40 occurrences of those names in 7 of 36 library modules, recorded as the `argued` row.
 | Import cone | Computed from the `import` lines of the Idris2 0.7.0 `libs/prelude` and `libs/base` sources, starting at `Prelude`, `Data.List`, `Data.List.Elem` and `Data.Nat`: `Builtin`, `Control.Function`, `Control.Ord`, `Control.Order`, `Control.Relation`, `Data.Bool`, `Data.Either`, `Data.Fin`, `Data.List`, `Data.List.Elem`, `Data.List1`, `Data.List1.Properties`, `Data.Maybe`, `Data.Nat`, `Data.Singleton`, `Data.SnocList`, `Data.So`, `Data.These`, `Data.Zippable`, `Decidable.Equality`, `Decidable.Equality.Core`, `Prelude`, `Prelude.Basics`, `Prelude.Cast`, `Prelude.EqOrd`, `Prelude.IO`, `Prelude.Interfaces`, `Prelude.Interpolation`, `Prelude.Num`, `Prelude.Ops`, `Prelude.Show`, `Prelude.Types`, `Prelude.Uninhabited`, `PrimIO`, `Syntax.PreorderReasoning`, `Syntax.PreorderReasoning.Generic`
 | Run | 2026-11-17, in an agent session.
-| CI | The `idris2-standards` job of `echidna-verify.yml` lists `3-practice/fork-governance/proofs:ReportBack.idr`, runs the escape-hatch audit and `idris2 --check --total` on it, then regenerates the case table and compares it byte for byte. The workflow and the change detector now watch `3-practice/fork-governance/proofs/`. The differential test runs in the shell suite (`scripts/run-shell-test-suite.sh`). No CI receipt yet: the first is the run on the pull request that adds these files.
+| CI | The `idris2-standards` job of `echidna-verify.yml` lists `3-practice/fork-governance/proofs:ReportBack.idr`, runs the escape-hatch audit and `idris2 --check --total` on it, then regenerates the case table and compares it byte for byte. The workflow and the change detector now watch `3-practice/fork-governance/proofs/`. The differential test runs in the shell suite (`scripts/run-shell-test-suite.sh`). Last CI receipt: <<receipt-ci>>.
 |===
 
 [[counterexample]]
@@ -529,14 +540,14 @@ that CI runs (`tools/validate/validate.js`) supplies the tested rows.
 
 [cols="1,3"]
 |===
-| Checker | Locally, two builds: Idris2 0.7.0, the build named in <<receipt>>; and Idris2 0.8.0 at commit `74055b69dc13b58fd0326104324233964a867475`, the commit pack installed in CI on 2026-11-09, bootstrapped from source with Chez Scheme 9.5.8 (`idris2_app/idris2.so` sha256 `5ba1aac07718765000d106869c37a86f1ee079ef2415a8d6e67f96f6f2ed0963`). In CI: Idris2 0.7.0 from the estate Guix channel, in the estate Guix CI image (no run has passed yet), whose version and executable digest each run writes to the `idris2-standards-log` artifact (see <<deviation>>).
-| Input digest | `2-protocols/k9-coordination/tools/validate/proofs/GrammarExtension.idr`, sha256 `fcb535558539f8e7719d5d9675e8bce1745db5b9be50309dcce6720ee9a91a42`. The local runs above checked the file at `c15c859` (sha256 `6d0a591b22008c4d580406ba4cd323c07d26ccf061aa6db3bc84485de86f77b8`). Its only change since is to doc comments, in `e880a2d` (#1476), which restate claim 1 with the line-limit caveat; no definition or proof term changed.
+| Checker | Locally, two builds: Idris2 0.7.0, the build named in <<receipt>>; and Idris2 0.8.0 at commit `74055b69dc13b58fd0326104324233964a867475`, the commit pack installed in CI on 2026-11-09, bootstrapped from source with Chez Scheme 9.5.8 (`idris2_app/idris2.so` sha256 `5ba1aac07718765000d106869c37a86f1ee079ef2415a8d6e67f96f6f2ed0963`). In CI: Idris2 0.7.0 from the estate Guix channel, in the estate Guix CI image (see <<receipt-ci>>), whose version and executable digest each run writes to the `idris2-standards-log` artifact (see <<deviation>>).
+| Input digest | `2-protocols/k9-coordination/tools/validate/proofs/GrammarExtension.idr`, sha256 `fcb535558539f8e7719d5d9675e8bce1745db5b9be50309dcce6720ee9a91a42`. The local runs above checked the file at `c15c859` (sha256 `6d0a591b22008c4d580406ba4cd323c07d26ccf061aa6db3bc84485de86f77b8`). Its only change since is to doc comments, in `e880a2d` (#1476), which restate claim 1 with the line-limit caveat, and in `d438b3c3` (#1862), which renames two grammar paths in them; no definition or proof term changed. The digest of the file now, and in <<receipt-ci>>, is `1ce002d6bda80487305a0046914e6e9cb1c0b9b91d12183eaa05c7eec2c8194a`.
 | Invocation | `idris2 --check --total GrammarExtension.idr`, from `2-protocols/k9-coordination/tools/validate/proofs/`
 | Result | exit 0 and no reported error on both local builds. The CI step also fails on any reported error, because idris2 exited 0 with "Module Prelude not found" when its library path was wrong.
 | Escape hatches | None in the file. The `idris2-standards` job refuses holes, postulates, `believe_me`, `assert_*` and `partial`/`covering` before it checks.
 | Controls | Two mutants fail to typecheck (exit 1) on 0.8.0: v1.2's `body` gaining a required element, and v1.2's `body` lacking a v1.1 element.
 | Run | Every change to `proofs/` or to `echidna-verify.yml`, and weekly, in the `idris2-standards` job.
-| Last CI receipt | Run `43816238257`, 2026-11-16, at `305743d`, on the current digest: Idris 2 0.8.0-ab7bbfd91 (pack collection `nightly-261116`, executable sha256 `767c6ff57a554e9d275543c80821ea78667532c8717fdc0c1c1b8f3922739543`), "Building GrammarExtension", no error.
+| Last CI receipt | <<receipt-ci>>, on the digest of the file now.
 |===
 
 [[deviation]]
@@ -552,7 +563,8 @@ module `(estate packages idris)`) at the pin in
 builds nothing. They no longer use
 https://github.com/stefan-hoeck/idris2-pack[idris2-pack].
 
-* *Leg:* Idris2 typechecking of `HuntGate.idr` and `GrammarExtension.idr`.
+* *Leg:* Idris2 typechecking of `HuntGate.idr`, `GrammarExtension.idr`,
+  `ReportBack.idr`, `PinAccept.idr` and `GateVerdict.idr`.
   The `idris2-avow` job uses the same image and is skipped, because its corpus
   is absent here.
 * *Tool and version:* Idris2 0.7.0 from the estate channel, at the channel
@@ -569,15 +581,17 @@ https://github.com/stefan-hoeck/idris2-pack[idris2-pack].
   (Debian base digest; Guix 1.5.0 tarball sha256 and OpenPGP signature; two
   substitute keys) are recorded in the deed (`:guix-ci-*`) and checked by
   `scripts/check-guix-ci-image-pin.sh`.
-* *State:* `open`. Measured 2026-12-28 in the pinned image: the channel's recipe
-  cannot be built in a Guix chroot. Idris2 writes its launcher with `#!/bin/sh`,
-  which the chroot does not have, and the build stops at
-  `build/exec/idris2: No such file or directory`. The image now builds Idris2
-  while it is being made, where `/bin/sh` exists, and is published only if the
-  proof gate test passes in it with no network, as it did on 2026-12-28
+* *State:* `closed`, by #1928, which moved the jobs onto this image. The
+  closing condition was a green run of the job on `main`: <<receipt-ci>>.
+* *Still true after closing:* measured 2026-12-28 in the pinned image, the
+  channel's recipe cannot be built in a Guix chroot. Idris2 writes its
+  launcher with `#!/bin/sh`, which the chroot does not have, and the build
+  stops at `build/exec/idris2: No such file or directory`. The image builds
+  Idris2 while it is being made, where `/bin/sh` exists, and is published only
+  if the proof gate test passes in it with no network
   (https://github.com/metadatastician/standards/actions/runs/52366671869[run 52366671869]).
-  It closes when a green run of the job on `main` is recorded here. The recipe
-  itself is fixed in the channel, by its owner's signed commit.
+  The recipe itself is to be fixed in the channel, by its owner's signed
+  commit.
 
 [[proof-debt]]
 == Proof debt

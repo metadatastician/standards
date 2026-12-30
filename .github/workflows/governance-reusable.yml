@@ -1913,14 +1913,22 @@ jobs:
           #   defective repos through the identical harness, so the twelve
           #   zeros are a real measurement and not a broken probe.
           #
+          #   unsupported-version -> BLOCKS (owner ruling 2026-12-30). A
+          #   citation older than the deed's :oldest-supported-version. Also
+          #   stable: a new release of the standard does not move that value,
+          #   only a deliberate edit does, and that edit needs a fresh count of
+          #   the repositories it would block. Measured 2026-12-30 by GitHub
+          #   code search of both owners' default branches: every version cited
+          #   next to the current file name was 0.4.0 or 0.6.0.
+          #
           #   stale-version -> WARNS, and does not block. A TIME-DEPENDENT
           #   predicate: the gate compares against its own CURRENT_VERSION, so
           #   every correctly-citing caller flips to defect the moment the
           #   standard bumps, having done nothing. A baked-in cutoff DATE does
           #   not cure that -- the #505 split above can use one because its
           #   missing-CONTRIBUTING population is static, while this population
-          #   is regenerated at every bump. Each CURRENT_VERSION bump is a
-          #   measure-then-arm event, not a date.
+          #   is regenerated at every bump. The support window above is what
+          #   catches a citation that is really old.
           #
           # Deliberately no --standard / --expect-version: the gate arrives
           # from the standard's own tree, so its CURRENT_VERSION is current by
@@ -1942,6 +1950,8 @@ jobs:
           # code -- rc=1 means "some defect", and the two classes are armed differently.
           retired=0
           if grep -q '^DEFECT retired-filename' "$RUNNER_TEMP/launcher-currency.out"; then retired=1; fi
+          unsupported=0
+          if grep -q '^DEFECT unsupported-version' "$RUNNER_TEMP/launcher-currency.out"; then unsupported=1; fi
           stale=0
           if grep -q '^DEFECT stale-version' "$RUNNER_TEMP/launcher-currency.out"; then stale=1; fi
 
@@ -1953,6 +1963,11 @@ jobs:
             # Nothing is lost by staying general: the gate has already printed
             # both the offending file:line and its own cure text above.
             echo "::error::This repository names the retired .a2ml spelling of the launcher standard, deleted upstream on 2026-09-22 (standards#952). The offending file:line and the cure are printed above."
+            exit 1
+          fi
+
+          if [ "$unsupported" -eq 1 ]; then
+            echo "::error::This repository cites a launcher-standard version older than the oldest supported one (standards#991). The offending file:line and the cure are printed above."
             exit 1
           fi
 
