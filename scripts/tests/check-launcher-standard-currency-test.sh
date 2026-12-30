@@ -169,6 +169,10 @@ assert_rc "defects present -> rc 1"    1 "$GATE" --root "$WORK/tree" --expect-ve
 mkdir -p "$WORK/empty"
 assert_rc "no references -> rc 0"      0 "$GATE" --root "$WORK/empty" --expect-version 0.4.0
 assert_rc "unknown argument -> rc 2"   2 "$GATE" --bogus
+# timeout: without the check these never return, and rc is 124.
+for opt in --root --standard --expect-version --oldest-supported; do
+  assert_rc "$opt with no value -> rc 2" 2 timeout 5 "$GATE" "$opt"
+done
 assert_rc "missing --root dir -> rc 2" 2 "$GATE" --root "$WORK/does-not-exist"
 assert_rc "window newer than current -> rc 2" 2 "$GATE" --root "$WORK/empty" --expect-version 0.4.0 --oldest-supported 0.5.0
 assert_rc "malformed window -> rc 2"   2 "$GATE" --root "$WORK/empty" --oldest-supported 0.4
