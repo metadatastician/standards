@@ -17,6 +17,26 @@ literal there is an error). The deed that `templates/launcher.sh.tmpl` embeds
 in a generated launcher carries `#uuid"__ESTATE_UUID__"`, which `provision-set`
 fills with the estate's id.
 
+=== Supported versions
+
+The deed declares two versions of this standard. `:standard-version` is the
+current one. `:oldest-supported-version` is the oldest a repository may
+still cite. The shared governance workflow treats a cited version like this:
+
+[cols="1,1"]
+|===
+| Cited version | Result
+
+| Current | Passes
+| Supported, but not current | Warns
+| Older than `:oldest-supported-version` | Blocks
+|===
+
+A new release therefore never blocks a repository that cites a supported
+version. Raising `:oldest-supported-version` can, so first count the
+repositories the new value would block and record the count on standards#991
+(owner ruling, 2026-12-30).
+
 == Standard Launcher Template
 
 The reference implementation is provided in link:comprehensive-launcher-template.sh[comprehensive-launcher-template.sh].
