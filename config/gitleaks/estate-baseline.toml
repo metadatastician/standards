@@ -242,35 +242,42 @@ regexes = [
 [[rules]]
 id = "estate-beam-cookie-assignment"
 description = "Erlang/Elixir/Gleam: literal distribution cookie. It lets another node run code here. Reference a secret, or set RELEASE_DISTRIBUTION=none."
-regex = '''(?:RELEASE|ERLANG|RABBITMQ_ERLANG|EMQX_NODE__?)_?COOKIE["']?\s*(?:=>|=|:|,)\s*["']([^"'$\{\}<%\s]{3,})["']'''
+regex = '''(?:RELEASE|ERLANG|RABBITMQ_ERLANG|EMQX_NODE__?)_?COOKIE["']?\s*(?:=>|=|:|,)\s*["']([^"'$\{\}<%\s]{1,})["']'''
 secretGroup = 1
 keywords = ["cookie"]
 
 [[rules]]
 id = "estate-beam-cookie-env-line"
 description = "Erlang/Elixir/Gleam: literal distribution cookie in an environment, container or YAML line."
-regex = '''(?m)^[ \t]*(?:-[ \t]+|export[ \t]+|ENV[ \t]+)?(?:RELEASE|ERLANG|RABBITMQ_ERLANG)_COOKIE(?:=|:[ \t]+|[ \t]+)([A-Za-z0-9_\-+/.@!#]{3,})[ \t]*\\?[ \t]*\r?$'''
+regex = '''(?m)^[ \t]*(?:-[ \t]+|export[ \t]+|ENV[ \t]+)?(?:RELEASE|ERLANG|RABBITMQ_ERLANG)_COOKIE(?:=|:[ \t]+|[ \t]+)([A-Za-z0-9_\-+/.@!#]{1,})[ \t]*\\?[ \t]*\r?$'''
 secretGroup = 1
 keywords = ["cookie"]
 
 [[rules]]
 id = "estate-beam-setcookie-flag"
 description = "Erlang/Elixir/Gleam: literal cookie passed on a command line or in vm.args."
-regex = '''-setcookie[ \t]+["']?([A-Za-z0-9_\-+/.@!#]{3,})'''
+regex = '''-setcookie[ \t]+["']?([A-Za-z0-9_\-+/.@!#]{1,})'''
 secretGroup = 1
 keywords = ["setcookie"]
 
 [[rules]]
 id = "estate-beam-set-cookie-call"
 description = "Erlang/Elixir/Gleam: literal cookie set in code."
-regex = '''(?:Node\.set_cookie|:?erlang[.:]set_cookie)\(\s*(?:[A-Za-z_][\w.()]*\s*,\s*)?(?::|')([A-Za-z0-9_\-]{3,})'?\s*\)'''
+regex = '''(?:Node\.set_cookie|:?erlang[.:]set_cookie)\(\s*(?:[A-Za-z_][\w.()]*\s*,\s*)?(?::|')([A-Za-z0-9_\-]{1,})'?\s*\)'''
+secretGroup = 1
+keywords = ["set_cookie"]
+
+[[rules]]
+id = "estate-erlang-set-cookie-atom"
+description = "Erlang: literal cookie given as an unquoted atom. A variable starts with a capital, so it does not match."
+regex = '''\berlang:set_cookie\(\s*(?:[^,\n]{1,80},\s*)?([a-z][A-Za-z0-9_@]*)\s*\)'''
 secretGroup = 1
 keywords = ["set_cookie"]
 
 [[rules]]
 id = "estate-beam-release-cookie"
 description = "Elixir: literal cookie in the releases section of mix.exs."
-regex = '''\bcookie:\s*"([^"#\s]{3,})"'''
+regex = '''\bcookie:\s*"([^"#\s]{1,})"'''
 path = '''(^|/)mix\.exs$'''
 secretGroup = 1
 keywords = ["cookie"]
@@ -278,49 +285,49 @@ keywords = ["cookie"]
 [[rules]]
 id = "estate-phoenix-secret-key-base"
 description = "Elixir/Phoenix: literal secret_key_base. Whoever has it can forge sessions."
-regex = '''\bsecret_key_base:\s*"([^"#\s]{3,})"'''
+regex = '''\bsecret_key_base:\s*"([^"#\s]{1,})"'''
 secretGroup = 1
 keywords = ["secret_key_base"]
 
 [[rules]]
 id = "estate-gleam-wisp-secret"
 description = "Gleam/Wisp: literal secret key base passed to the request handler."
-regex = '''\bwisp(?:_mist)?\.(?:mist_)?handler\([^\n"]{1,120},\s*"([^"]{3,})"'''
+regex = '''\bwisp(?:_mist)?\.(?:mist_)?handler\([^\n"]{1,120},\s*"([^"]{1,})"'''
 secretGroup = 1
 keywords = ["wisp"]
 
 [[rules]]
 id = "estate-julia-cluster-cookie"
 description = "Julia: literal cluster cookie. It lets another process run code on the workers."
-regex = '''\b(?:cluster_cookie|init_worker|start_worker|elastic_worker)\(\s*"([^"$]{3,})"'''
+regex = '''\b(?:cluster_cookie|init_worker|start_worker|elastic_worker)\(\s*"([^"$]{1,})"'''
 secretGroup = 1
 keywords = ["cluster_cookie", "init_worker", "start_worker", "elastic_worker"]
 
 [[rules]]
 id = "estate-julia-worker-flag"
 description = "Julia: literal cluster cookie on a command line."
-regex = '''\bjulia\b[^\n]{0,120}--worker[= ]["']?([A-Za-z0-9]{3,})'''
+regex = '''\bjulia\b[^\n]{0,120}--worker[= ]["']?([A-Za-z0-9]{1,})'''
 secretGroup = 1
 keywords = ["--worker"]
 
 [[rules]]
 id = "estate-julia-genie-secret"
 description = "Julia/Genie: literal application secret token."
-regex = '''\bsecret_token!\(\s*"([^"$]{3,})"'''
+regex = '''\bsecret_token!\(\s*"([^"$]{1,})"'''
 secretGroup = 1
 keywords = ["secret_token!"]
 
 [[rules]]
 id = "estate-rust-jwt-literal"
 description = "Rust: token-signing key built from a literal."
-regex = '''\b(?:EncodingKey|DecodingKey)::from_secret\(\s*&?b?"([^"]{3,})"'''
+regex = '''\b(?:EncodingKey|DecodingKey)::from_secret\(\s*&?b?"([^"]{1,})"'''
 secretGroup = 1
 keywords = ["from_secret"]
 
 [[rules]]
 id = "estate-rust-rocket-secret"
 description = "Rust/Rocket: literal secret_key in Rocket.toml."
-regex = '''\bsecret_key\s*=\s*"([^"$]{3,})"'''
+regex = '''\bsecret_key\s*=\s*"([^"$]{1,})"'''
 path = '''(^|/)Rocket\.toml$'''
 secretGroup = 1
 keywords = ["secret_key"]
@@ -328,7 +335,7 @@ keywords = ["secret_key"]
 [[rules]]
 id = "estate-cargo-registry-token"
 description = "Rust/Cargo: literal registry token."
-regex = '''\btoken\s*=\s*"([^"$]{3,})"'''
+regex = '''\btoken\s*=\s*"([^"$]{1,})"'''
 path = '''(^|/)\.cargo/(credentials|config)(\.toml)?$'''
 secretGroup = 1
 keywords = ["token"]
@@ -336,28 +343,28 @@ keywords = ["token"]
 [[rules]]
 id = "estate-ocaml-dream-secret"
 description = "OCaml/Dream: literal server secret."
-regex = '''\bDream\.set_secret\s+"([^"]{3,})"'''
+regex = '''\bDream\.set_secret\s+"([^"]{1,})"'''
 secretGroup = 1
 keywords = ["set_secret"]
 
 [[rules]]
 id = "estate-js-jwt-literal"
 description = "JavaScript: token-signing key given as a literal."
-regex = '''\b(?:jwt|jsonwebtoken)\.(?:sign|verify)\(\s*(?:\{[^{}\n]{0,160}\}|[^,{}\n]{1,160})\s*,\s*["']([^"'$]{3,})["']'''
+regex = '''\b(?:jwt|jsonwebtoken)\.(?:sign|verify)\(\s*(?:\{[^{}\n]{0,160}\}|[^,{}\n]{1,160})\s*,\s*["']([^"'$]{1,})["']'''
 secretGroup = 1
 keywords = ["jwt", "jsonwebtoken"]
 
 [[rules]]
 id = "estate-js-session-secret"
 description = "JavaScript: literal session or cookie secret."
-regex = '''\b(?:session|cookieSession)\(\s*\{[^}]{0,300}?\bsecret:\s*["']([^"'$]{3,})["']'''
+regex = '''\b(?:session|cookieSession)\(\s*\{(?:[^{}]|\{[^{}]*\})*?\bsecret:\s*["']([^"'$]{1,})["']'''
 secretGroup = 1
 keywords = ["session"]
 
 [[rules]]
 id = "estate-php-wordpress-secret"
 description = "PHP/WordPress: literal key, salt or database password in single quotes."
-regex = '''\bdefine\(\s*["'](?:(?:SECURE_)?AUTH_(?:KEY|SALT)|LOGGED_IN_(?:KEY|SALT)|NONCE_(?:KEY|SALT)|DB_PASSWORD)["']\s*,\s*'([^'\n]{3,})'\s*\)'''
+regex = '''\bdefine\(\s*["'](?:(?:SECURE_)?AUTH_(?:KEY|SALT)|LOGGED_IN_(?:KEY|SALT)|NONCE_(?:KEY|SALT)|DB_PASSWORD)["']\s*,\s*'([^'\n]{1,})'\s*\)'''
 secretGroup = 1
 keywords = ["define("]
 [rules.allowlist]
@@ -368,7 +375,7 @@ regexes = ['''^(?:put your unique phrase here|password_here)$''']
 [[rules]]
 id = "estate-php-wordpress-secret-dq"
 description = "PHP/WordPress: literal key, salt or database password in double quotes."
-regex = '''\bdefine\(\s*["'](?:(?:SECURE_)?AUTH_(?:KEY|SALT)|LOGGED_IN_(?:KEY|SALT)|NONCE_(?:KEY|SALT)|DB_PASSWORD)["']\s*,\s*"([^"$\n]{3,})"'''
+regex = '''\bdefine\(\s*["'](?:(?:SECURE_)?AUTH_(?:KEY|SALT)|LOGGED_IN_(?:KEY|SALT)|NONCE_(?:KEY|SALT)|DB_PASSWORD)["']\s*,\s*"([^"$\n]{1,})"'''
 secretGroup = 1
 keywords = ["define("]
 [rules.allowlist]
@@ -379,14 +386,14 @@ regexes = ['''^(?:put your unique phrase here|password_here)$''']
 [[rules]]
 id = "estate-secret-default-value"
 description = "Shell, compose, TOML, YAML: a password, secret or cookie falls back to a literal. Any literal works as a password, so none is exempt. Remove the default so a missing secret stops the start."
-regex = '''\$\{[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|COOKIE|SECRET_KEY|SECRET_KEY_BASE):?-([^}$\s"']{3,})\}'''
+regex = '''\$\{[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|COOKIE|SECRET_KEY|SECRET_KEY_BASE):?-([^}$\s"']{1,})\}'''
 secretGroup = 1
 keywords = ["password", "passwd", "secret", "cookie"]
 
 [[rules]]
 id = "estate-token-default-value"
 description = "Shell, compose, TOML, YAML: an issued token or key falls back to a literal."
-regex = '''\$\{[A-Z0-9_]*(?:TOKEN|API_KEY|PRIVATE_KEY):?-([^}$\s"']{3,})\}'''
+regex = '''\$\{[A-Z0-9_]*(?:TOKEN|API_KEY|PRIVATE_KEY):?-([^}$\s"']{1,})\}'''
 secretGroup = 1
 keywords = ["token", "api_key", "private_key"]
 [rules.allowlist]

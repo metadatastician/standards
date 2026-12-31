@@ -54,7 +54,7 @@ clean() { # FILE CONTENT
 }
 
 # The word is assembled so that this file carries no literal in a slot.
-w="plain""word"; n="123""456"; none="no""ne"
+w="plain""word"; n="123""456"; none="no""ne"; two="p""w"; q="'"
 
 caught estate-beam-cookie-assignment stapeln.toml "env = { RELEASE_COOKIE = \"$w\" }"
 caught estate-beam-cookie-assignment lib/a.ex "System.get_env(\"RELEASE_COOKIE\", \"$w\")"
@@ -74,13 +74,17 @@ caught estate-cargo-registry-token .cargo/credentials.toml "token = \"$w\""
 caught estate-ocaml-dream-secret bin/main.ml "Dream.set_secret \"$w\""
 caught estate-js-jwt-literal a.js "jwt.sign(payload, \"$w\")"
 caught estate-js-session-secret b.js "app.use(session({ resave: false, secret: \"$w\" }))"
-caught estate-php-wordpress-secret wp-config.php "define( 'AUTH_KEY', '$w' );"
+caught estate-php-wordpress-secret wp-config.php "define( 'AUTH_KEY', ${q}$w${q} );"
 caught estate-php-wordpress-secret-dq wp-config.php "define(\"DB_PASSWORD\", \"$w\");"
 caught estate-js-jwt-literal c.js "jwt.sign({ roles: [\"reader\", \"writer\"] }, \"$w\")"
 caught estate-beam-set-cookie-call lib/c.ex "Node.set_cookie(node(), :$w)"
 caught estate-beam-set-cookie-call src/d.erl "erlang:set_cookie(node(), '$w')"
 caught estate-secret-default-value weak.yaml "p: \${POSTGRES_PASSWORD:-$n}"
 caught estate-secret-default-value weak.sh "p=\${POSTGRES_PASSWORD:-$none}"
+caught estate-erlang-set-cookie-atom src/e.erl "erlang:set_cookie(node(), $w)."
+caught estate-js-session-secret c.js "session({ cookie: { secure: true }, secret: \"$w\" })"
+caught estate-secret-default-value short.sh "p=\${POSTGRES_PASSWORD:-$two}"
+caught estate-beam-cookie-assignment short.toml "RELEASE_COOKIE = \"ab\""
 caught estate-token-default-value a.sh "t=\${GH_TOKEN:-$w}"
 caught estate-secret-default-value compose.toml "url = \"\${POSTGRES_PASSWORD:-$w}\""
 
@@ -97,6 +101,7 @@ clean b.ex 'Node.set_cookie(Application.fetch_env!(:my_app, :cookie))'
 clean c.ex 'Node.set_cookie(node(), Application.get_env(:my_app, :cookie))'
 clean wp-config.php 'define("DB_PASSWORD", "$DB_PASSWORD"); define("AUTH_KEY", "{$auth_key}");'
 clean wp-config-sample.php "define( 'AUTH_KEY', 'put your unique phrase here' );"
+clean src/f.erl 'erlang:set_cookie(node(), Cookie).'
 clean docs/a.adoc.txt 'RELEASE_COOKIE="YOUR_PASSWORD_HERE"'
 
 # A rule nobody plants for is a rule nobody knows works.
