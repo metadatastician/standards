@@ -263,7 +263,7 @@ keywords = ["setcookie"]
 [[rules]]
 id = "estate-beam-set-cookie-call"
 description = "Erlang/Elixir/Gleam: literal cookie set in code."
-regex = '''(?:Node\.set_cookie|:?erlang[.:]set_cookie)\([^\n]{0,80}?(?::|')([A-Za-z0-9_\-]{3,})'?\s*\)'''
+regex = '''(?:Node\.set_cookie|:?erlang[.:]set_cookie)\(\s*(?:[A-Za-z_][\w.()]*\s*,\s*)?(?::|')([A-Za-z0-9_\-]{3,})'?\s*\)'''
 secretGroup = 1
 keywords = ["set_cookie"]
 
@@ -343,7 +343,7 @@ keywords = ["set_secret"]
 [[rules]]
 id = "estate-js-jwt-literal"
 description = "JavaScript: token-signing key given as a literal."
-regex = '''\b(?:jwt|jsonwebtoken)\.(?:sign|verify)\([^\n]{1,160}?,\s*["']([^"'$]{3,})["']'''
+regex = '''\b(?:jwt|jsonwebtoken)\.(?:sign|verify)\(\s*(?:\{[^{}\n]{0,160}\}|[^,{}\n]{1,160})\s*,\s*["']([^"'$]{3,})["']'''
 secretGroup = 1
 keywords = ["jwt", "jsonwebtoken"]
 
@@ -356,17 +356,39 @@ keywords = ["session"]
 
 [[rules]]
 id = "estate-php-wordpress-secret"
-description = "PHP/WordPress: literal key, salt or database password."
-regex = '''\bdefine\(\s*["'](?:(?:SECURE_)?AUTH_(?:KEY|SALT)|LOGGED_IN_(?:KEY|SALT)|NONCE_(?:KEY|SALT)|DB_PASSWORD)["']\s*,\s*["']([^"'\s]{3,})["']'''
+description = "PHP/WordPress: literal key, salt or database password in single quotes."
+regex = '''\bdefine\(\s*["'](?:(?:SECURE_)?AUTH_(?:KEY|SALT)|LOGGED_IN_(?:KEY|SALT)|NONCE_(?:KEY|SALT)|DB_PASSWORD)["']\s*,\s*'([^'\n]{3,})'\s*\)'''
 secretGroup = 1
 keywords = ["define("]
+[rules.allowlist]
+description = "The values WordPress ships in wp-config-sample.php"
+regexes = ['''^(?:put your unique phrase here|password_here)$''']
 
+# Double quotes expand variables in PHP, so a value holding a $ is a reference.
+[[rules]]
+id = "estate-php-wordpress-secret-dq"
+description = "PHP/WordPress: literal key, salt or database password in double quotes."
+regex = '''\bdefine\(\s*["'](?:(?:SECURE_)?AUTH_(?:KEY|SALT)|LOGGED_IN_(?:KEY|SALT)|NONCE_(?:KEY|SALT)|DB_PASSWORD)["']\s*,\s*"([^"$\n]{3,})"'''
+secretGroup = 1
+keywords = ["define("]
+[rules.allowlist]
+description = "The values WordPress ships in wp-config-sample.php"
+regexes = ['''^(?:put your unique phrase here|password_here)$''']
+
+# The variable name must END in the secret word, so K9_SECRETS_MAX_DEPTH is not one.
 [[rules]]
 id = "estate-secret-default-value"
-description = "Shell, compose, TOML, YAML: a secret-named variable falls back to a literal. Remove the default so a missing secret stops the start."
-regex = '''\$\{[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|COOKIE|API_KEY|PRIVATE_KEY)[A-Z0-9_]*:?-([^}$\s"']{3,})\}'''
+description = "Shell, compose, TOML, YAML: a password, secret or cookie falls back to a literal. Any literal works as a password, so none is exempt. Remove the default so a missing secret stops the start."
+regex = '''\$\{[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|COOKIE|SECRET_KEY|SECRET_KEY_BASE):?-([^}$\s"']{3,})\}'''
 secretGroup = 1
-keywords = ["password", "passwd", "secret", "token", "cookie", "api_key", "private_key"]
+keywords = ["password", "passwd", "secret", "cookie"]
+
+[[rules]]
+id = "estate-token-default-value"
+description = "Shell, compose, TOML, YAML: an issued token or key falls back to a literal."
+regex = '''\$\{[A-Z0-9_]*(?:TOKEN|API_KEY|PRIVATE_KEY):?-([^}$\s"']{3,})\}'''
+secretGroup = 1
+keywords = ["token", "api_key", "private_key"]
 [rules.allowlist]
-description = "Markers for 'not set', and numbers. None of them can be a working secret."
+description = "Markers for 'not set'. An issuer never hands one out as a token."
 regexes = ['''^(?:none|unset|null|dry|true|false|[0-9]+)$''']

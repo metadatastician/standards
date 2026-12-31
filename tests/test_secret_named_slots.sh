@@ -29,29 +29,32 @@ fi
 command -v "$bin" >/dev/null || { echo "FAIL: gitleaks not found ($bin)"; exit 1; }
 fails=0; tested=""
 
-# scan FILE CONTENT -> the rule ids reported, one per line. The report stays
+# scan FILE CONTENT -> sets $found to the rule ids, one per line. Call it directly, never in a
+# pipe or $( ): a scanner failure must stop the run, not read as "clean". The report stays
 # outside the scanned tree: gitleaks would otherwise scan its own output.
+found=""
 scan() {
   rm -rf "$work/tree"; mkdir -p "$work/tree/$(dirname "$1")"
   printf '%s\n' "$2" > "$work/tree/$1"
   "$bin" detect --no-git --source "$work/tree" -c "$baseline" --redact \
     --exit-code 0 -f json -r "$work/report.json" >/dev/null 2>"$work/err" \
     || { echo "FAIL: scanner error: $(tail -1 "$work/err")" >&2; exit 1; }
-  jq -r '.[].RuleID' "$work/report.json"
+  found="$(jq -r '.[].RuleID' "$work/report.json")" || { echo "FAIL: unreadable report" >&2; exit 1; }
 }
 caught() { # RULE FILE CONTENT
   tested="$tested $1"
-  if scan "$2" "$3" | grep -qx "$1"; then echo "ok   caught  $1 ($2)"
+  scan "$2" "$3"
+  if grep -qx "$1" <<<"$found"; then echo "ok   caught  $1 ($2)"
   else echo "FAIL missed  $1 ($2)"; fails=$((fails + 1)); fi
 }
 clean() { # FILE CONTENT
-  local got; got="$(scan "$1" "$2" | grep '^estate-' || true)"
+  local got; scan "$1" "$2"; got="$(grep '^estate-' <<<"$found" || true)"
   if [ -z "$got" ]; then echo "ok   clean   $1"
   else echo "FAIL false alarm in $1: $got"; fails=$((fails + 1)); fi
 }
 
 # The word is assembled so that this file carries no literal in a slot.
-w="plain""word"
+w="plain""word"; n="123""456"; none="no""ne"
 
 caught estate-beam-cookie-assignment stapeln.toml "env = { RELEASE_COOKIE = \"$w\" }"
 caught estate-beam-cookie-assignment lib/a.ex "System.get_env(\"RELEASE_COOKIE\", \"$w\")"
@@ -72,6 +75,13 @@ caught estate-ocaml-dream-secret bin/main.ml "Dream.set_secret \"$w\""
 caught estate-js-jwt-literal a.js "jwt.sign(payload, \"$w\")"
 caught estate-js-session-secret b.js "app.use(session({ resave: false, secret: \"$w\" }))"
 caught estate-php-wordpress-secret wp-config.php "define( 'AUTH_KEY', '$w' );"
+caught estate-php-wordpress-secret-dq wp-config.php "define(\"DB_PASSWORD\", \"$w\");"
+caught estate-js-jwt-literal c.js "jwt.sign({ roles: [\"reader\", \"writer\"] }, \"$w\")"
+caught estate-beam-set-cookie-call lib/c.ex "Node.set_cookie(node(), :$w)"
+caught estate-beam-set-cookie-call src/d.erl "erlang:set_cookie(node(), '$w')"
+caught estate-secret-default-value weak.yaml "p: \${POSTGRES_PASSWORD:-$n}"
+caught estate-secret-default-value weak.sh "p=\${POSTGRES_PASSWORD:-$none}"
+caught estate-token-default-value a.sh "t=\${GH_TOKEN:-$w}"
 caught estate-secret-default-value compose.toml "url = \"\${POSTGRES_PASSWORD:-$w}\""
 
 clean stapeln.toml 'env = { RELEASE_COOKIE = "${RELEASE_COOKIE}", RELEASE_DISTRIBUTION = "none" }'
@@ -82,6 +92,11 @@ clean config/runtime.exs '  secret_key_base: System.fetch_env!("SECRET_KEY_BASE"
 clean a.jl 'cluster_cookie(ENV["CLUSTER_COOKIE"])'
 clean a.rs 'EncodingKey::from_secret(secret.as_bytes())'
 clean a.js 'jwt.sign(payload, process.env.JWT_SECRET)'
+clean b.js 'jwt.sign({ roles: ["reader", "writer"] }, process.env.JWT_SECRET)'
+clean b.ex 'Node.set_cookie(Application.fetch_env!(:my_app, :cookie))'
+clean c.ex 'Node.set_cookie(node(), Application.get_env(:my_app, :cookie))'
+clean wp-config.php 'define("DB_PASSWORD", "$DB_PASSWORD"); define("AUTH_KEY", "{$auth_key}");'
+clean wp-config-sample.php "define( 'AUTH_KEY', 'put your unique phrase here' );"
 clean docs/a.adoc.txt 'RELEASE_COOKIE="YOUR_PASSWORD_HERE"'
 
 # A rule nobody plants for is a rule nobody knows works.
