@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell
+#
+# Every named-secret-slot rule in config/gitleaks/estate-baseline.toml must
+# report a literal in its slot and stay silent on a reference. Fails closed:
+# no gitleaks, an unreadable report or an untested rule is a failure.
+#
+# Usage: GITLEAKS_BIN=/path/to/gitleaks tests/test_secret_named_slots.sh
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+baseline="${BASELINE:-$root/config/gitleaks/estate-baseline.toml}"
+command -v jq >/dev/null || { echo "FAIL: jq not found"; exit 1; }
+work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
+
+# Without GITLEAKS_BIN, fetch the version the estate's gate pins, by checksum.
+bin="${GITLEAKS_BIN:-}"
+if [ -z "$bin" ]; then
+  version=8.18.4
+  sha=ba6dbb656933921c775ee5a2d1c13a91046e7952e9d919f9bac4cec61d628e7d
+  curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 120 \
+    "https://github.com/gitleaks/gitleaks/releases/download/v${version}/gitleaks_${version}_linux_x64.tar.gz" \
+    -o "$work/gitleaks.tar.gz"
+  printf '%s  %s\n' "$sha" "$work/gitleaks.tar.gz" | sha256sum -c - >/dev/null
+  tar -xzf "$work/gitleaks.tar.gz" -C "$work" gitleaks
+  bin="$work/gitleaks"
+fi
+command -v "$bin" >/dev/null || { echo "FAIL: gitleaks not found ($bin)"; exit 1; }
+fails=0; tested=""
+
+# scan FILE CONTENT -> the rule ids reported, one per line. The report stays
+# outside the scanned tree: gitleaks would otherwise scan its own output.
+scan() {
+  rm -rf "$work/tree"; mkdir -p "$work/tree/$(dirname "$1")"
+  printf '%s\n' "$2" > "$work/tree/$1"
+  "$bin" detect --no-git --source "$work/tree" -c "$baseline" --redact \
+    --exit-code 0 -f json -r "$work/report.json" >/dev/null 2>"$work/err" \
+    || { echo "FAIL: scanner error: $(tail -1 "$work/err")" >&2; exit 1; }
+  jq -r '.[].RuleID' "$work/report.json"
+}
+caught() { # RULE FILE CONTENT
+  tested="$tested $1"
+  if scan "$2" "$3" | grep -qx "$1"; then echo "ok   caught  $1 ($2)"
+  else echo "FAIL missed  $1 ($2)"; fails=$((fails + 1)); fi
+}
+clean() { # FILE CONTENT
+  local got; got="$(scan "$1" "$2" | grep '^estate-' || true)"
+  if [ -z "$got" ]; then echo "ok   clean   $1"
+  else echo "FAIL false alarm in $1: $got"; fails=$((fails + 1)); fi
+}
+
+# The word is assembled so that this file carries no literal in a slot.
+w="plain""word"
+
+caught estate-beam-cookie-assignment stapeln.toml "env = { RELEASE_COOKIE = \"$w\" }"
+caught estate-beam-cookie-assignment lib/a.ex "System.get_env(\"RELEASE_COOKIE\", \"$w\")"
+caught estate-beam-cookie-env-line Containerfile "ENV RELEASE_COOKIE=$w \\"$'\n'"    A=b"
+caught estate-beam-cookie-env-line compose.yaml "      RELEASE_COOKIE: $w"
+caught estate-beam-setcookie-flag rel/vm.args "-setcookie $w"
+caught estate-beam-set-cookie-call lib/b.ex "Node.set_cookie(:$w)"
+caught estate-beam-release-cookie mix.exs "releases: [app: [cookie: \"$w\"]]"
+caught estate-phoenix-secret-key-base config/dev.exs "  secret_key_base: \"$w\","
+caught estate-gleam-wisp-secret src/app.gleam "wisp_mist.handler(handle, \"$w\")"
+caught estate-julia-cluster-cookie src/a.jl "Distributed.cluster_cookie(\"$w\")"
+caught estate-julia-worker-flag run.sh "julia --project=. --worker=$w"
+caught estate-julia-genie-secret config/secrets.jl "Genie.Secrets.secret_token!(\"$w\")"
+caught estate-rust-jwt-literal src/a.rs "EncodingKey::from_secret(b\"$w\")"
+caught estate-rust-rocket-secret Rocket.toml "secret_key = \"$w\""
+caught estate-cargo-registry-token .cargo/credentials.toml "token = \"$w\""
+caught estate-ocaml-dream-secret bin/main.ml "Dream.set_secret \"$w\""
+caught estate-js-jwt-literal a.js "jwt.sign(payload, \"$w\")"
+caught estate-js-session-secret b.js "app.use(session({ resave: false, secret: \"$w\" }))"
+caught estate-php-wordpress-secret wp-config.php "define( 'AUTH_KEY', '$w' );"
+caught estate-secret-default-value compose.toml "url = \"\${POSTGRES_PASSWORD:-$w}\""
+
+clean stapeln.toml 'env = { RELEASE_COOKIE = "${RELEASE_COOKIE}", RELEASE_DISTRIBUTION = "none" }'
+clean compose.yaml '      RELEASE_COOKIE: ${RELEASE_COOKIE}'$'\n''      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it}'
+clean run.sh 'export RELEASE_COOKIE="$(cat "$RELEASE_COOKIE_FILE")"'$'\n''x="${K9_SECRETS_MAX_DEPTH:-500}" y="${GH_TOKEN:-}" z="${GH_TOKEN:-none}"'
+clean mix.exs 'releases: [app: [cookie: System.fetch_env!("RELEASE_COOKIE")]]'
+clean config/runtime.exs '  secret_key_base: System.fetch_env!("SECRET_KEY_BASE"),'
+clean a.jl 'cluster_cookie(ENV["CLUSTER_COOKIE"])'
+clean a.rs 'EncodingKey::from_secret(secret.as_bytes())'
+clean a.js 'jwt.sign(payload, process.env.JWT_SECRET)'
+clean docs/a.adoc.txt 'RELEASE_COOKIE="YOUR_PASSWORD_HERE"'
+
+# A rule nobody plants for is a rule nobody knows works.
+while read -r id; do
+  case " $tested " in *" $id "*) ;; *) echo "FAIL untested rule $id"; fails=$((fails + 1)) ;; esac
+done < <(grep -oE '^id = "estate-[a-z-]+"' "$baseline" | cut -d'"' -f2)
+
+echo "named secret slots: $fails failure(s)"
+[ "$fails" -eq 0 ]

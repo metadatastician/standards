@@ -165,6 +165,9 @@ paths = [
 ]
 
 regexes = [
+  # The estate's one documented placeholder for a secret (SecretRef design).
+  '''^YOUR_PASSWORD_HERE$''',
+
   # --- documented placeholder shapes (all anchored to the whole value) ------
 
   # Ellipsis-terminated illustrative values: `abc123def456...` (carrying an
@@ -224,3 +227,146 @@ regexes = [
   # and the class admits no `/`, so it names one file, never a path or a blob.
   '''^[A-Za-z0-9][A-Za-z0-9._-]*\.(adoc|md)$''',
 ]
+
+# ── Named secret slots, by language ──────────────────────────────────────────
+#
+# The default rules judge how a value LOOKS (a known token shape, or random
+# text). A readable secret passes them: metadatastician/stapeln carried a fixed
+# production Erlang cookie that no estate gate reported (#1947). Each rule
+# below judges WHERE the value sits instead: a slot the language or framework
+# defines as secret may hold a reference, never a literal, whatever it says.
+#
+# To add a slot: add a rule here and a planted case and a clean case to
+# tests/test_secret_named_slots.sh. docs/SECRET-SLOTS.adoc lists the slots.
+
+[[rules]]
+id = "estate-beam-cookie-assignment"
+description = "Erlang/Elixir/Gleam: literal distribution cookie. It lets another node run code here. Reference a secret, or set RELEASE_DISTRIBUTION=none."
+regex = '''(?:RELEASE|ERLANG|RABBITMQ_ERLANG|EMQX_NODE__?)_?COOKIE["']?\s*(?:=>|=|:|,)\s*["']([^"'$\{\}<%\s]{3,})["']'''
+secretGroup = 1
+keywords = ["cookie"]
+
+[[rules]]
+id = "estate-beam-cookie-env-line"
+description = "Erlang/Elixir/Gleam: literal distribution cookie in an environment, container or YAML line."
+regex = '''(?m)^[ \t]*(?:-[ \t]+|export[ \t]+|ENV[ \t]+)?(?:RELEASE|ERLANG|RABBITMQ_ERLANG)_COOKIE(?:=|:[ \t]+|[ \t]+)([A-Za-z0-9_\-+/.@!#]{3,})[ \t]*\\?[ \t]*\r?$'''
+secretGroup = 1
+keywords = ["cookie"]
+
+[[rules]]
+id = "estate-beam-setcookie-flag"
+description = "Erlang/Elixir/Gleam: literal cookie passed on a command line or in vm.args."
+regex = '''-setcookie[ \t]+["']?([A-Za-z0-9_\-+/.@!#]{3,})'''
+secretGroup = 1
+keywords = ["setcookie"]
+
+[[rules]]
+id = "estate-beam-set-cookie-call"
+description = "Erlang/Elixir/Gleam: literal cookie set in code."
+regex = '''(?:Node\.set_cookie|:?erlang[.:]set_cookie)\([^\n]{0,80}?(?::|')([A-Za-z0-9_\-]{3,})'?\s*\)'''
+secretGroup = 1
+keywords = ["set_cookie"]
+
+[[rules]]
+id = "estate-beam-release-cookie"
+description = "Elixir: literal cookie in the releases section of mix.exs."
+regex = '''\bcookie:\s*"([^"#\s]{3,})"'''
+path = '''(^|/)mix\.exs$'''
+secretGroup = 1
+keywords = ["cookie"]
+
+[[rules]]
+id = "estate-phoenix-secret-key-base"
+description = "Elixir/Phoenix: literal secret_key_base. Whoever has it can forge sessions."
+regex = '''\bsecret_key_base:\s*"([^"#\s]{3,})"'''
+secretGroup = 1
+keywords = ["secret_key_base"]
+
+[[rules]]
+id = "estate-gleam-wisp-secret"
+description = "Gleam/Wisp: literal secret key base passed to the request handler."
+regex = '''\bwisp(?:_mist)?\.(?:mist_)?handler\([^\n"]{1,120},\s*"([^"]{3,})"'''
+secretGroup = 1
+keywords = ["wisp"]
+
+[[rules]]
+id = "estate-julia-cluster-cookie"
+description = "Julia: literal cluster cookie. It lets another process run code on the workers."
+regex = '''\b(?:cluster_cookie|init_worker|start_worker|elastic_worker)\(\s*"([^"$]{3,})"'''
+secretGroup = 1
+keywords = ["cluster_cookie", "init_worker", "start_worker", "elastic_worker"]
+
+[[rules]]
+id = "estate-julia-worker-flag"
+description = "Julia: literal cluster cookie on a command line."
+regex = '''\bjulia\b[^\n]{0,120}--worker[= ]["']?([A-Za-z0-9]{3,})'''
+secretGroup = 1
+keywords = ["--worker"]
+
+[[rules]]
+id = "estate-julia-genie-secret"
+description = "Julia/Genie: literal application secret token."
+regex = '''\bsecret_token!\(\s*"([^"$]{3,})"'''
+secretGroup = 1
+keywords = ["secret_token!"]
+
+[[rules]]
+id = "estate-rust-jwt-literal"
+description = "Rust: token-signing key built from a literal."
+regex = '''\b(?:EncodingKey|DecodingKey)::from_secret\(\s*&?b?"([^"]{3,})"'''
+secretGroup = 1
+keywords = ["from_secret"]
+
+[[rules]]
+id = "estate-rust-rocket-secret"
+description = "Rust/Rocket: literal secret_key in Rocket.toml."
+regex = '''\bsecret_key\s*=\s*"([^"$]{3,})"'''
+path = '''(^|/)Rocket\.toml$'''
+secretGroup = 1
+keywords = ["secret_key"]
+
+[[rules]]
+id = "estate-cargo-registry-token"
+description = "Rust/Cargo: literal registry token."
+regex = '''\btoken\s*=\s*"([^"$]{3,})"'''
+path = '''(^|/)\.cargo/(credentials|config)(\.toml)?$'''
+secretGroup = 1
+keywords = ["token"]
+
+[[rules]]
+id = "estate-ocaml-dream-secret"
+description = "OCaml/Dream: literal server secret."
+regex = '''\bDream\.set_secret\s+"([^"]{3,})"'''
+secretGroup = 1
+keywords = ["set_secret"]
+
+[[rules]]
+id = "estate-js-jwt-literal"
+description = "JavaScript: token-signing key given as a literal."
+regex = '''\b(?:jwt|jsonwebtoken)\.(?:sign|verify)\([^\n]{1,160}?,\s*["']([^"'$]{3,})["']'''
+secretGroup = 1
+keywords = ["jwt", "jsonwebtoken"]
+
+[[rules]]
+id = "estate-js-session-secret"
+description = "JavaScript: literal session or cookie secret."
+regex = '''\b(?:session|cookieSession)\(\s*\{[^}]{0,300}?\bsecret:\s*["']([^"'$]{3,})["']'''
+secretGroup = 1
+keywords = ["session"]
+
+[[rules]]
+id = "estate-php-wordpress-secret"
+description = "PHP/WordPress: literal key, salt or database password."
+regex = '''\bdefine\(\s*["'](?:(?:SECURE_)?AUTH_(?:KEY|SALT)|LOGGED_IN_(?:KEY|SALT)|NONCE_(?:KEY|SALT)|DB_PASSWORD)["']\s*,\s*["']([^"'\s]{3,})["']'''
+secretGroup = 1
+keywords = ["define("]
+
+[[rules]]
+id = "estate-secret-default-value"
+description = "Shell, compose, TOML, YAML: a secret-named variable falls back to a literal. Remove the default so a missing secret stops the start."
+regex = '''\$\{[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|COOKIE|API_KEY|PRIVATE_KEY)[A-Z0-9_]*:?-([^}$\s"']{3,})\}'''
+secretGroup = 1
+keywords = ["password", "passwd", "secret", "token", "cookie", "api_key", "private_key"]
+[rules.allowlist]
+description = "Markers for 'not set', and numbers. None of them can be a working secret."
+regexes = ['''^(?:none|unset|null|dry|true|false|[0-9]+)$''']

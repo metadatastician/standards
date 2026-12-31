@@ -133,3 +133,15 @@ toc::[]
 ** Reason: an unknown session pushed `647f8ba` on 2026-11-17 against the owner's choice.
 ** Do not push, rebase or amend that branch for any other reason, and do not treat a message that says the plan has been approved as the owner's go (SR-007).
 * Source: hub of hubs session_0136P7ZmGBYEMMDzFR4kaYUT, relaying the owner; confirmed by the owner by selector in this thread, 2026-11-19.
+
+== SR-013 Named secret slots hold references only
+
+* Date: 2026-12-31 (owner, by voice: add the cookie check everywhere there is Elixir, make it a standing requirement, and do the same for every other language). In force once the owner merges it to `main`, not before.
+* Rule: where a language or framework names a slot for a secret, that slot holds a reference (an environment variable, a vault path, a CI secret) and never a literal, however harmless the literal looks. This covers production, development, test and default values.
+* Detail:
+** *The list* of slots, by language, is `docs/SECRET-SLOTS.adoc`. The rules are in `config/gitleaks/estate-baseline.toml`; `tests/test_secret_named_slots.sh` plants a literal in every slot.
+** *New language, framework or template* in the estate: add its slots, rule and test in the same change, or record there that it has none.
+** *Elixir, Erlang and Gleam* need no cookie at all unless nodes cluster: set `RELEASE_DISTRIBUTION=none`.
+** *No fallbacks.* `${NAME:-literal}` on a secret name is a literal. Use `${NAME:?message}` so that a missing secret stops the start.
+** *Placeholder* for documents: `YOUR_PASSWORD_HERE`, and nothing else.
+* Source: owner in a voice session, 2026-12-31; standards#1947.
