@@ -93,6 +93,11 @@ caught estate-rust-jwt-literal src/b.rs "EncodingKey::from_secret(br#\"$w\"#)"
 caught estate-rust-jwt-literal src/c.rs "EncodingKey::from_secret(br\"$w\")"
 caught estate-js-session-key-list d.js "session({ secret: [\"$w\", \"$none\"] })"
 caught estate-js-session-key-list e.js "cookieSession({ keys: [process.env.K1, \"$w\"] })"
+caught estate-js-jwt-literal f.js "jwt.sign(payload, \"$w\$x\")"
+caught estate-js-session-secret g.js "session({ secret: \"$w\$x\" })"
+caught estate-js-session-key-list h.js "cookieSession({ keys: [process.env[\"K1\"], \"$w\$x\"] })"
+caught estate-secret-default-value q1.sh "p=\${POSTGRES_PASSWORD:-${q}$w${q}}"
+caught estate-secret-default-value q2.sh "p=\${POSTGRES_PASSWORD:-\"$w\"}"
 caught estate-token-default-value a.sh "t=\${GH_TOKEN:-$w}"
 caught estate-secret-default-value compose.toml "url = \"\${POSTGRES_PASSWORD:-$w}\""
 
@@ -114,6 +119,9 @@ clean wp-config.php 'define("AUTH_KEY", "wordpress-" . getenv("AUTH_KEY"));'
 clean src/b.gleam '#(wisp_mist.handler(handle, secret_key_base), "public-label")'
 clean d.js 'cookieSession({ keys: [process.env.K1, process.env.K2] })'
 clean e.js 'session({ secret: [process.env.S1, process.env.S2] })'
+clean f.js 'cookieSession({ keys: [process.env["SESSION_KEY"]] })'
+clean g.js 'session({ secret: [secrets.get("session-key"), process.env["OLD"]] })'
+clean q.sh 'p="${POSTGRES_PASSWORD:-"$OTHER"}" r="${POSTGRES_PASSWORD:-}"'
 clean docs/a.adoc.txt 'RELEASE_COOKIE="YOUR_PASSWORD_HERE"'
 
 # A rule nobody plants for is a rule nobody knows works.
