@@ -18,3 +18,5 @@
 63d2bbf64020b5f87bc546973d21881c19e79c65:rhodium-standard-repositories/satellites/rsr-certifier/container/compose.yml:estate-secret-default-value:194
 63d2bbf64020b5f87bc546973d21881c19e79c65:rhodium-standard-repositories/satellites/rsr-certifier/container/compose.yml:estate-secret-default-value:240
 63d2bbf64020b5f87bc546973d21881c19e79c65:rhodium-standard-repositories/satellites/rsr-certifier/container/compose.yml:estate-secret-default-value:244
+# Planted test values in this branch's own earlier commits.
+77cd0817be1a9f1f9f98a833b1d782d73ebb1dcd:tests/test_secret_named_slots.sh:estate-php-wordpress-secret:74
