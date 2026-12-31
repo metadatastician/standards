@@ -249,7 +249,7 @@ keywords = ["cookie"]
 [[rules]]
 id = "estate-beam-cookie-env-line"
 description = "Erlang/Elixir/Gleam: literal distribution cookie in an environment, container or YAML line."
-regex = '''(?m)^[ \t]*(?:-[ \t]+|export[ \t]+|ENV[ \t]+)?(?:RELEASE|ERLANG|RABBITMQ_ERLANG)_COOKIE(?:=|:[ \t]+|[ \t]+)([A-Za-z0-9_\-+/.@!#]{1,})[ \t]*\\?[ \t]*\r?$'''
+regex = '''(?m)^[ \t]*(?:-[ \t]+|export[ \t]+|ENV[ \t]+)?(?:RELEASE|ERLANG|RABBITMQ_ERLANG)_COOKIE(?:=|:[ \t]+|[ \t]+)([A-Za-z0-9_\-+/.@!#]{1,})[ \t]*(?:\\|#[^\r\n]*)?[ \t]*\r?$'''
 secretGroup = 1
 keywords = ["cookie"]
 
@@ -292,7 +292,7 @@ keywords = ["secret_key_base"]
 [[rules]]
 id = "estate-gleam-wisp-secret"
 description = "Gleam/Wisp: literal secret key base passed to the request handler."
-regex = '''\bwisp(?:_mist)?\.(?:mist_)?handler\([^\n"]{1,120},\s*"([^"]{1,})"'''
+regex = '''\bwisp(?:_mist)?\.(?:mist_)?handler\([^\n"(),]{1,80},\s*"([^"]+)"'''
 secretGroup = 1
 keywords = ["wisp"]
 
@@ -320,7 +320,7 @@ keywords = ["secret_token!"]
 [[rules]]
 id = "estate-rust-jwt-literal"
 description = "Rust: token-signing key built from a literal."
-regex = '''\b(?:EncodingKey|DecodingKey)::from_secret\(\s*&?b?"([^"]{1,})"'''
+regex = '''\b(?:EncodingKey|DecodingKey)::from_secret\(\s*&?b?r?#*"([^"]+)"'''
 secretGroup = 1
 keywords = ["from_secret"]
 
@@ -362,6 +362,13 @@ secretGroup = 1
 keywords = ["session"]
 
 [[rules]]
+id = "estate-js-session-key-list"
+description = "JavaScript: session or cookie signing keys listed as literals."
+regex = '''\b(?:session|cookieSession)\(\s*\{(?:[^{}]|\{[^{}]*\})*?\b(?:secret|keys):\s*\[[^\]"']*["']([^"'$]+)["']'''
+secretGroup = 1
+keywords = ["session"]
+
+[[rules]]
 id = "estate-php-wordpress-secret"
 description = "PHP/WordPress: literal key, salt or database password in single quotes."
 regex = '''\bdefine\(\s*["'](?:(?:SECURE_)?AUTH_(?:KEY|SALT)|LOGGED_IN_(?:KEY|SALT)|NONCE_(?:KEY|SALT)|DB_PASSWORD)["']\s*,\s*'([^'\n]{1,})'\s*\)'''
@@ -375,7 +382,7 @@ regexes = ['''^(?:put your unique phrase here|password_here)$''']
 [[rules]]
 id = "estate-php-wordpress-secret-dq"
 description = "PHP/WordPress: literal key, salt or database password in double quotes."
-regex = '''\bdefine\(\s*["'](?:(?:SECURE_)?AUTH_(?:KEY|SALT)|LOGGED_IN_(?:KEY|SALT)|NONCE_(?:KEY|SALT)|DB_PASSWORD)["']\s*,\s*"([^"$\n]{1,})"'''
+regex = '''\bdefine\(\s*["'](?:(?:SECURE_)?AUTH_(?:KEY|SALT)|LOGGED_IN_(?:KEY|SALT)|NONCE_(?:KEY|SALT)|DB_PASSWORD)["']\s*,\s*"((?:[^"$\\\n]|\\.|\$[^A-Za-z_{"\n])+)"\s*\)'''
 secretGroup = 1
 keywords = ["define("]
 [rules.allowlist]

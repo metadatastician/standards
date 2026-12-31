@@ -85,6 +85,14 @@ caught estate-erlang-set-cookie-atom src/e.erl "erlang:set_cookie(node(), $w)."
 caught estate-js-session-secret c.js "session({ cookie: { secure: true }, secret: \"$w\" })"
 caught estate-secret-default-value short.sh "p=\${POSTGRES_PASSWORD:-$two}"
 caught estate-beam-cookie-assignment short.toml "RELEASE_COOKIE = \"ab\""
+caught estate-php-wordpress-secret-dq wp-config.php "define(\"AUTH_KEY\", \"plain\\\$word\");"
+caught estate-php-wordpress-secret-dq wp-config.php "define(\"DB_PASSWORD\", \"plain\$123\");"
+caught estate-beam-cookie-env-line c.sh "export RELEASE_COOKIE=$w # cluster"
+caught estate-beam-cookie-env-line c.yaml "      RELEASE_COOKIE: $w # cluster"
+caught estate-rust-jwt-literal src/b.rs "EncodingKey::from_secret(br#\"$w\"#)"
+caught estate-rust-jwt-literal src/c.rs "EncodingKey::from_secret(br\"$w\")"
+caught estate-js-session-key-list d.js "session({ secret: [\"$w\", \"$none\"] })"
+caught estate-js-session-key-list e.js "cookieSession({ keys: [process.env.K1, \"$w\"] })"
 caught estate-token-default-value a.sh "t=\${GH_TOKEN:-$w}"
 caught estate-secret-default-value compose.toml "url = \"\${POSTGRES_PASSWORD:-$w}\""
 
@@ -102,6 +110,10 @@ clean c.ex 'Node.set_cookie(node(), Application.get_env(:my_app, :cookie))'
 clean wp-config.php 'define("DB_PASSWORD", "$DB_PASSWORD"); define("AUTH_KEY", "{$auth_key}");'
 clean wp-config-sample.php "define( 'AUTH_KEY', 'put your unique phrase here' );"
 clean src/f.erl 'erlang:set_cookie(node(), Cookie).'
+clean wp-config.php 'define("AUTH_KEY", "wordpress-" . getenv("AUTH_KEY"));'
+clean src/b.gleam '#(wisp_mist.handler(handle, secret_key_base), "public-label")'
+clean d.js 'cookieSession({ keys: [process.env.K1, process.env.K2] })'
+clean e.js 'session({ secret: [process.env.S1, process.env.S2] })'
 clean docs/a.adoc.txt 'RELEASE_COOKIE="YOUR_PASSWORD_HERE"'
 
 # A rule nobody plants for is a rule nobody knows works.
