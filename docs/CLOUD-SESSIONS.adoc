@@ -13,7 +13,7 @@ rules. The owner has answered these questions many times. Do not ask them again.
 * *A missing `CLAUDE_SIGNING_KEY` does not matter* if that check passes. Never
   ask for this key, a new key, or any private key.
 * *The owner's second account, `HoTT-stuff`, already exists.* It is for the
-  owner's reviews. No agent uses it.
+  owner's reviews. No cloud session uses it.
 * *The owner's merge is the approval.* Do not ask them to confirm each commit.
 
 SR-011 is the rule. If this page disagrees with it, follow SR-011.
