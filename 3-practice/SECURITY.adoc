@@ -436,3 +436,8 @@ _Thank you for helping keep Standards and its users safe._ 🛡️
 '''''
 
 Last updated: 2026 · Policy version: 1.0.0
+
+
+== Comprehensive register
+
+See `SECURITY-REGISTER.adoc` for aspects, campaigns, proofs and gaps. Reporting route unchanged: GitHub Security Advisories.

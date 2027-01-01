@@ -1206,3 +1206,8 @@ feedback-o-tron should be soft-grooved into every repo that has a CI pipeline:
 | 1.0.1 | 2026-04-03 | Added Appendix C: K9 Coordination Protocol as reference implementation for the taxonomy.
 | 1.1.0 | 2026-04-04 | Added Part VII (Dogfooding Tests — DOG-01 to DOG-10, 10 Hypatia rules, gitbot dispatch targets, feedback-o-tron integration) and Part VIII (Soft Groove Strategy) based on estate-wide dogfooding audit findings.
 |===
+
+
+== Security register companion (01/01/2027)
+
+Security test/bench categories and gaps are registered in `3-practice/SECURITY-REGISTER.adoc`. Draw from proven-tests-and-benches first, contribute back; N/A requires justification. Known gaps: .proven.toml 68/543, 461/528 caller-less, empty bench baselines, declared-not-gated Credo/Dialyxir/ExCoveralls.

@@ -33,7 +33,7 @@
 [map]
 repo        = "metadatastician/standards"
 version     = "1.0.0"
-entry_count = 138
+entry_count = 139
 generated   = false   # hand-curated; the district index.adoc files ARE generated
 checked_by  = "scripts/check-standards-map.sh"
 
@@ -771,6 +771,19 @@ lifecycle   = "versioned"
 canonical   = true
 canon_slot  = ""
 canonical_doc = "3-practice/SECURITY.adoc"
+gate        = "canon-self-conformance"
+note        = "SPDX/licence policy is owner-only, flag-never-edit"
+
+[[entry]]
+from        = "3-practice/SECURITY-REGISTER.adoc"
+target      = "3-practice/SECURITY-REGISTER.adoc"
+district    = "3-practice"
+kind        = "policy"
+files       = 1
+lifecycle   = "versioned"
+canonical   = true
+canon_slot  = ""
+canonical_doc = "3-practice/SECURITY-REGISTER.adoc"
 gate        = "canon-self-conformance"
 note        = "SPDX/licence policy is owner-only, flag-never-edit"
 

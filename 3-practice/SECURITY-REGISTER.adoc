@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Comprehensive Security Register
+
+
+Prose CC-BY-SA-4.0. Code MPL-2.0 sole-owner, AGPL-3.0-or-later shared/network/games,
+justified exceptions only. Evidence grades: live_verified / code_search_mention /
+inferred / unverified / stale. Unknown is not zero. Blind is not green or red.
+
+== 0-canon — aspects
+Dependability, security, performance, functionality, accessibility, usability,
+portability, maintainability, licence/provenance, privacy.
+Security/maintainability deepest. Performance L0 only: bench files 172/173
+hyperpolymath, baseline-gated count does not exist. Accessibility below L0:
+no UI-surface denominator; elegantbot + next-generation accessibility C08/C15.
+Privacy tool-privacy L1, data-privacy unmeasured. Detail slices/ASPECTS-TESTING.md.
+
+== 1-formats — deed/K9/palimpsest/licence
+Deed canon v2.0.1, NOTICE v1.0.0 drift. K9 partial, L3 signature uncertified.
+13,539 .a2ml vs 1,177 .deed stale census. ANCHOR/lattice dispatch nothing.
+Palimpsest register 5 repos, PAGPL fresh drafting/legal. Six games manual
+MPL→AGPL. Datatracker MIT: no evidenced instance. Licence flag-only, no bulk sweep.
+
+== 2-protocols — HTTP/servers/gateway
+http-capability-gateway canary-harden first, itself plug_cowboy alpha.
+Cowboy 13 → Bandit 20. Deny TRACE/TRACK/CONNECT/WebDAV; PUT/DELETE/PATCH
+authenticated API; OPTIONS declared. Scott Helme A+ headers. nginx 12 pilot
+Pingora, Apache retire, HTTP/3 quinn only verified. Idris2 ABI boundary,
+Zig FFI native, no wholesale Phoenix rewrite. Dragonfly 13→Valkey,
+Arango 11 exit, SurrealDB BSL exit despite Rust.
+
+== 3-practice — scanners/plugins/bots/testing
+CodeQL 431, ~380–400 unsupported, remove template-first. Bandit scanner 295
+mentions vs 1 Python repo. Keep Clippy/Credo/Sobelow/OSV/Trivy/hadolint/
+ESLint/Psalm/PSScriptAnalyzer/Flawfinder C-only/Syft/Scorecard/zizmor/
+actionlint/gitleaks tuned. Semgrep own rules no registry/token. YARA-X yes
+local, VirusTotal public no estate-wide, ClamAV weekly. Sonar 148 + Codacy
+invisible: keep at most one, neither gate. OikosBot ours alias rot.
+Dead plugins, floating actions, curl-pipe-bash, declared-not-gated: C14 packet.
+Testing: policy awareness high, propagation low. .proven.toml 68/543,
+461/528 caller-less, 57 unspaced vs 10 spaced gate producers, empty bench
+baselines, Credo/Dialyxir/ExCoveralls declared-not-gated. No estate property L2;
+L3 pockets SNIF, canonical callers 91/91. Update TESTING-TAXONOMY.adoc +
+ADVANCED-TESTING-POLICY.adoc, proven tests aware gaps, contribute back
+proven-tests-and-benches. Hypatia K0-partial E0 unsigned, Squabbler paused billing.
+
+== 4-readiness — proofs/Mathesis/types
+0/225 PWG-1, 72 PWG-2ii, 136 PWG-3, 17 ungraded; 233 pins/13 repos.
+Ceiling digest-pinned checker images. pwg1-receipt fields only, not witnesses.
+Marches 124/215 PWG-2i, 0/233 Mathesis pins biggest crevice. Absolute zero
+18/18 PWG-3, six-prover stale. Halting islands informal+tested atlas-invisible.
+Pons 83/1,554 files, panic-attack 366 weak points. Workspace Agda 2.9.0 local
+checked echo/hope≠promise/Kant/deed, invisible Mathesis. Cubical mode ≠ library,
+--hexagonal exit 71 not variant. FibreStripper 0/8 Kenneth-receipted, corrected
+uncompiled. Types echo/epistemic/choreographic/secret/occupancy/tropical/fatigue/
+residual-evidence/ET/affordance-Delphi/trope/sortal/Kautz 1–6 placements.
+Wrong-checker migration M1 freeze/downgrade → M2 pin inventory → M3 recheck
+mutants → M4 independent route → M5 restore grade new receipts only.
+GELO/codebunny definition owed. Detail slices/PROOFS-MATHESIS-TYPES.md.
+
+== Repo face
+Social previews 9/472. Descriptions strong, topics 501/579 at 20 cap,
+homepage missing 428/579, 16 bare incl elegantbot/ubiety. C15 scaffoldia#97.
+
+== Patch-bridge P0
+ambientops Google keys rotate, zip critical, pimcore RCE, quinn-proto,
+lettre TLS, Hex lockfile sweep, Arango latest kill, gateway canary.
