@@ -90,3 +90,8 @@ https://github.com/hyperpolymath/standards/blob/main/templates/cliff.toml[`+clif
 — this is one-shot mechanical work.
 
 '''''
+
+
+== 01/01/2027
+
+* Add `3-practice/SECURITY-REGISTER.adoc` comprehensive security register.
