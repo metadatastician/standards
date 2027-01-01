@@ -1,0 +1,288 @@
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2027 Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
+#
+# Machine-readable form of VERSION-CODENAMES.adoc Tables 1-4.
+# Draft standard, issued for review 01/01/2027. Proposed items are
+# marked; everything freezes at ratification. Amendments are
+# prospective only and never rename a released codename.
+
+[meta]
+standard = "version-codenames"
+status = "draft"
+issued = "2027-01-01"
+grammar = "milestone=[era-]anniversary-animal; patch>0 prefix is kingdom adjective below v10, era from v10, then anniversary-animal-plant; long form inserts kingdom before plant, adding kingdom-plant at patch 0"
+
+# Table 1: minor digit -> wedding anniversary. Index = digit.
+[[anniversary]]
+digit = 0
+display = "Tin"
+slug = "tin"
+[[anniversary]]
+digit = 1
+display = "Paper"
+slug = "paper"
+[[anniversary]]
+digit = 2
+display = "Cotton"
+slug = "cotton"
+[[anniversary]]
+digit = 3
+display = "Leather"
+slug = "leather"
+[[anniversary]]
+digit = 4
+display = "Fruit and Flowers"
+slug = "fruitandflowers"
+[[anniversary]]
+digit = 5
+display = "Wood"
+slug = "wood"
+[[anniversary]]
+digit = 6
+display = "Iron"
+slug = "iron"
+[[anniversary]]
+digit = 7
+display = "Wool and Copper"
+slug = "woolandcopper"
+[[anniversary]]
+digit = 8
+display = "Bronze"
+slug = "bronze"
+[[anniversary]]
+digit = 9
+display = "Pottery"
+slug = "pottery"
+
+# Table 2: major units digit -> animal. Traditional order rotated so
+# v9 = Dragon. Dropped pair proposed, Jonathan to rule at ratification.
+[[animal]]
+digit = 0
+display = "Goat"
+slug = "goat"
+[[animal]]
+digit = 1
+display = "Monkey"
+slug = "monkey"
+[[animal]]
+digit = 2
+display = "Rooster"
+slug = "rooster"
+[[animal]]
+digit = 3
+display = "Dog"
+slug = "dog"
+[[animal]]
+digit = 4
+display = "Pig"
+slug = "pig"
+[[animal]]
+digit = 5
+display = "Rat"
+slug = "rat"
+[[animal]]
+digit = 6
+display = "Ox"
+slug = "ox"
+[[animal]]
+digit = 7
+display = "Tiger"
+slug = "tiger"
+[[animal]]
+digit = 8
+display = "Rabbit"
+slug = "rabbit"
+[[animal]]
+digit = 9
+display = "Dragon"
+slug = "dragon"
+
+[dropped_animals]
+proposed = ["Snake", "Horse"]
+standing = "proposed"
+
+# Table 3: patch digit -> kingdom. Only firey is pinned (v9.1.1);
+# other adjectives proposed until ratification.
+[[kingdom]]
+digit = 0
+display = "Bacteria"
+adjective = ""
+slug = "bacteria"
+standing = "real"
+[[kingdom]]
+digit = 1
+display = "Archaea"
+adjective = "firey"
+slug = "archaea"
+standing = "real"
+[[kingdom]]
+digit = 2
+display = "Protozoa"
+adjective = "pondy"
+slug = "protozoa"
+standing = "real"
+[[kingdom]]
+digit = 3
+display = "Chromista"
+adjective = "seaweedy"
+slug = "chromista"
+standing = "real"
+[[kingdom]]
+digit = 4
+display = "Plantae"
+adjective = "leafy"
+slug = "plantae"
+standing = "real"
+[[kingdom]]
+digit = 5
+display = "Fungi"
+adjective = "mushroomy"
+slug = "fungi"
+standing = "real"
+[[kingdom]]
+digit = 6
+display = "Animalia"
+adjective = "beastly"
+slug = "animalia"
+standing = "real"
+[[kingdom]]
+digit = 7
+display = "Fenrir"
+adjective = "wolfy"
+slug = "fenrir"
+standing = "dedicated"
+[[kingdom]]
+digit = 8
+display = "Archaeopteryx"
+adjective = "feathery"
+slug = "archaeopteryx"
+standing = "dedicated"
+[[kingdom]]
+digit = 9
+display = "Ancient Potato"
+adjective = "potatoey"
+slug = "ancientpotato"
+standing = "made-up"
+
+# Table 4: major tens -> elemental era. Tens 0 = no era. Beyond the
+# five-era cycle the slug gains the cycle numeral (watery2 at v60s);
+# display gains the Roman numeral (Watery II). Aethery proposed.
+[[era]]
+tens = 1
+display = "Watery"
+slug = "watery"
+[[era]]
+tens = 2
+display = "Firey"
+slug = "firey"
+[[era]]
+tens = 3
+display = "Windy"
+slug = "windy"
+[[era]]
+tens = 4
+display = "Earthy"
+slug = "earthy"
+[[era]]
+tens = 5
+display = "Aethery"
+slug = "aethery"
+standing = "proposed"
+
+[era_cycle]
+period_tens = 5
+rule = "era_index = floor(major/10); 0 = none; else element[(era_index-1) mod 5], cycle = floor((era_index-1)/5)+1, numeral appended only when cycle > 1"
+
+[rules]
+minor_patch_single_digit = true
+v0_0_unissued = true
+patch_zero_keeps_era = true
+status_outside_codename = true
+number_authoritative = true
+clamping_is_nonconformance = true
+
+# Test vectors. plant is the repository plant used for the vector.
+# expect = "reject" means the encoder must refuse, not clamp or wrap.
+[[test_vector]]
+version = "0.1.0"
+plant = "bluebell"
+short = "paper-goat"
+long = "paper-goat-bacteria-bluebell"
+[[test_vector]]
+version = "0.2.0"
+plant = "bluebell"
+short = "cotton-goat"
+long = "cotton-goat-bacteria-bluebell"
+[[test_vector]]
+version = "0.5.0"
+plant = "bluebell"
+short = "wood-goat"
+long = "wood-goat-bacteria-bluebell"
+[[test_vector]]
+version = "1.0.0"
+plant = "bluebell"
+short = "tin-monkey"
+long = "tin-monkey-bacteria-bluebell"
+[[test_vector]]
+version = "6.5.3"
+plant = "hawthorn"
+short = "seaweedy-wood-ox-hawthorn"
+long = "seaweedy-wood-ox-chromista-hawthorn"
+[[test_vector]]
+version = "9.1.0"
+plant = "bluebell"
+short = "paper-dragon"
+long = "paper-dragon-bacteria-bluebell"
+pinned = true
+[[test_vector]]
+version = "9.1.1"
+plant = "bluebell"
+short = "firey-paper-dragon-bluebell"
+long = "firey-paper-dragon-archaea-bluebell"
+pinned = true
+[[test_vector]]
+version = "9.9.9"
+plant = "poppy"
+short = "potatoey-pottery-dragon-poppy"
+long = "potatoey-pottery-dragon-ancientpotato-poppy"
+[[test_vector]]
+version = "10.0.0"
+plant = "daffodil"
+short = "watery-tin-goat"
+long = "watery-tin-goat-bacteria-daffodil"
+[[test_vector]]
+version = "11.4.6"
+plant = "daffodil"
+short = "watery-fruitandflowers-monkey-daffodil"
+long = "watery-fruitandflowers-monkey-animalia-daffodil"
+pinned = true
+[[test_vector]]
+version = "19.1.0"
+plant = "bluebell"
+short = "watery-paper-dragon"
+long = "watery-paper-dragon-bacteria-bluebell"
+[[test_vector]]
+version = "59.9.9"
+plant = "poppy"
+short = "aethery-pottery-dragon-poppy"
+long = "aethery-pottery-dragon-ancientpotato-poppy"
+[[test_vector]]
+version = "60.1.0"
+plant = "bluebell"
+short = "watery2-paper-goat"
+long = "watery2-paper-goat-bacteria-bluebell"
+[[test_vector]]
+version = "0.0.1"
+plant = "bluebell"
+expect = "reject"
+reason = "v0.0 unissued"
+[[test_vector]]
+version = "1.10.0"
+plant = "bluebell"
+expect = "reject"
+reason = "minor above 9"
+[[test_vector]]
+version = "1.0.10"
+plant = "bluebell"
+expect = "reject"
+reason = "patch above 9"

@@ -1,0 +1,313 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2027 Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
+= Version Codenames — The Encoder Is the Name
+Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
+:toc: macro
+:icons: font
+
+Status: *draft standard, issued for review 01/01/2027.* The tables below
+are the working issue from the codename page of the same date, refined so
+that the system is total, deterministic and closed to improvisation.
+Items marked _proposed_ are Jonathan's to overrule before this standard
+is ratified; once ratified they freeze like everything else here.
+
+toc::[]
+
+== Why this exists
+
+Release codenames elsewhere decay into marketing: a place, a film
+character, an adjective-animal pair chosen because it sounds good that
+quarter, a dessert. Each such name is a small unrecorded decision, and
+the accumulation is unsearchable, unpronounceable in sequence, and
+impossible to reconstruct from the version number.
+
+This estate therefore does not *choose* codenames. It *encodes* them.
+A codename is a deterministic function of the version number and the
+repository's registered plant. Nobody — maintainer, contributor, agent
+or future enthusiast — gets to call a release after a mountain, a
+cartoon cowboy's friend, a decimated dinosaur or a toaster pastry.
+If a name cannot be produced by the encoder in this document, it is
+not a codename of this estate, whatever a release note says.
+
+The numeric version remains authoritative for ordering, ranges,
+compatibility and support. The codename is the name you can say out
+loud, tag, celebrate and search for. It never replaces `vX.Y.Z`, and
+it is always written with it at first mention: `v9.1.0 Paper Dragon`.
+
+== The grammar
+
+....
+codename      = milestone / patch-name
+milestone     = [ era "-" ] anniversary "-" animal            ; patch = 0
+patch-name    = prefix "-" anniversary "-" animal "-" plant   ; patch > 0, major < 10
+              / era "-" anniversary "-" animal "-" plant      ; patch > 0, major >= 10
+prefix        = kingdom-adjective
+long-form     = short-form with kingdom "-" inserted
+                before plant; at patch 0, milestone "-"
+                kingdom "-" plant                             ; always, any patch
+slug          = lower-case, hyphen-joined, one token per slot,
+                multi-word tokens closed up (fruitandflowers)
+display       = Title Case, space-joined
+....
+
+Slots, in order:
+
+. *Era* (major tens): the elemental prefix, present from v10.
+. *Anniversary* (minor units digit): the wedding-anniversary material.
+. *Animal* (major units digit): the Chinese-calendar animal, two dropped.
+. *Kingdom* (patch units digit): lends its adjective as the prefix on
+  patch releases below v10, and is named in the long form always.
+. *Plant*: the repository's own registered lay plant name.
+
+Pinned examples, exactly as issued:
+
+[cols="1,2,3",options="header"]
+|===
+| Version | Codename | Reading
+| v9.1.0 | Paper Dragon | Paper (minor 1), Dragon (major 9), patch 0 stands clean
+| v9.1.1 | firey-paper-dragon-bluebell | firey = Archaea (patch 1); bluebell stands in for the repo plant
+| v11.4.6 | watery-fruitandflowers-monkey-daffodil | watery era, Fruit and Flowers, Monkey again; long form inserts animalia before daffodil
+|===
+
+== Table 1 — Minor digit: wedding anniversary
+
+[cols="1,2,2",options="header"]
+|===
+| Digit | Display | Slug token
+| 1 | Paper | paper
+| 2 | Cotton | cotton
+| 3 | Leather | leather
+| 4 | Fruit and Flowers | fruitandflowers
+| 5 | Wood | wood
+| 6 | Iron | iron
+| 7 | Wool and Copper | woolandcopper
+| 8 | Bronze | bronze
+| 9 | Pottery | pottery
+| 0 | Tin | tin
+|===
+
+Minor 0 is Tin, the tenth material rolling over, so v1.0.0 is
+Tin Monkey: the stable release, and the proper cake. v0.5.0 Wood Goat
+may have a small cake, labelled an alpha cake. Anniversary lists
+disagree by country; this table fixes the forms above so a codename
+never changes because a list did.
+
+*Single-digit rule.* Minor and patch are codename-eligible only as
+single digits 0–9. A release line that would reach minor 10 or patch
+10 increments the next component instead. This is deliberate: the
+system is decimal by design, and the cap is what keeps every slot
+one word. Versions outside the rule keep their number and get no
+codename until they re-enter it; they do not get an invented name.
+
+*v0.0 is unissued.* The first codename a repository earns is Paper.
+v0.0.x releases are numbered only, never Tin Goat.
+
+== Table 2 — Major units digit: Chinese calendar, minus two
+
+Twelve animals do not fit a decimal major number, so two are dropped
+and the remaining ten take the digits 0–9, in traditional order rotated
+so that the pinned example holds: v9 is Dragon.
+
+[cols="1,2,2",options="header"]
+|===
+| Digit | Animal | Slug token
+| 0 | Goat | goat
+| 1 | Monkey | monkey
+| 2 | Rooster | rooster
+| 3 | Dog | dog
+| 4 | Pig | pig
+| 5 | Rat | rat
+| 6 | Ox | ox
+| 7 | Tiger | tiger
+| 8 | Rabbit | rabbit
+| 9 | Dragon | dragon
+|===
+
+Dropped, _proposed_: *Snake* and *Horse*, the two that follow Dragon
+in the traditional cycle (Rat, Ox, Tiger, Rabbit, Dragon, Snake,
+Horse, Goat, Monkey, Rooster, Dog, Pig), so the count runs cleanly
+Goat to Dragon. Any other pair re-anchors the whole table, which is
+why the pair must be settled at ratification and never revisited.
+
+== Table 3 — Patch digit: the kingdoms, turned up to ten
+
+Whittaker's own model (1969) had five kingdoms. The seven-kingdom
+model — Bacteria, Archaea, Protozoa, Chromista, Plantae, Fungi,
+Animalia — is the later Ruggiero et al. (2015) scheme in Whittaker's
+lineage. Seven does not fill a decimal patch digit, so it is turned
+up to ten: a dedicated kingdom for Fenrir, one for Archaeopteryx,
+and the made-up Ancient Potato kingdom.
+
+[cols="1,2,2,2,1",options="header"]
+|===
+| Digit | Kingdom | Prefix adjective | Long-form token | Standing
+| 0 | Bacteria | — (clean milestone) | bacteria | real
+| 1 | Archaea | firey | archaea | real
+| 2 | Protozoa | pondy | protozoa | real
+| 3 | Chromista | seaweedy | chromista | real
+| 4 | Plantae | leafy | plantae | real
+| 5 | Fungi | mushroomy | fungi | real
+| 6 | Animalia | beastly | animalia | real
+| 7 | Fenrir | wolfy | fenrir | dedicated
+| 8 | Archaeopteryx | feathery | archaeopteryx | dedicated
+| 9 | Ancient Potato | potatoey | ancientpotato | made up, ours
+|===
+
+Only `firey` is pinned, by v9.1.1. The other adjectives are
+_proposed_ and may be reworded before ratification, never after.
+Spellings are fixed as written: `firey`, not fiery; `potatoey`.
+
+Patch 0 stands clean: no kingdom adjective, no plant in the short
+form. The era prefix, where one exists, is retained at patch 0 —
+v19.1.0 is Watery Paper Dragon, distinguished from v9.1.0 by the era
+alone. (This resolves a wording inconsistency on the originating
+page, whose rule text said the element arrives with the first patch
+while its encoder and examples kept it at .0. The encoder was right:
+the era is part of the major number's identity.)
+
+== Table 4 — Major tens: the elemental era
+
+At v10 the animal cycle repeats — v11 is Monkey again — so an
+elemental prefix steps in front to mark the era. The era word
+replaces the kingdom adjective in the short patch name; the kingdom
+is kept in the long form, so nothing is lost.
+
+[cols="1,1,2,2",options="header"]
+|===
+| Tens | Versions | Era | Slug token
+| 0 | v0–v9 | — | —
+| 1 | v10–v19 | Watery | watery
+| 2 | v20–v29 | Firey | firey
+| 3 | v30–v39 | Windy | windy
+| 4 | v40–v49 | Earthy | earthy
+| 5 | v50–v59 | Aethery | aethery
+|===
+
+`aethery`, the quintessence, is _proposed_. `firey` does double duty
+as the Archaea patch adjective and the v20s era; position and the
+long form disambiguate, and in the short form only one of the two
+can appear, since the era replaces the kingdom adjective.
+
+*Beyond v59.* The era cycle repeats with a cycle numeral, so the
+encoder is total and never runs out: tens digit-cycle 6 is
+`watery2` (display: Watery II), 7 is `firey2`, and so on, the
+numeral being the count of completed five-era cycles plus one,
+omitted in the first cycle. Anyone shipping v60 has bigger problems
+than nomenclature, but they will not have an excuse to invent a name.
+
+== The repository plant and its registry
+
+Every repository is issued one lay plant name — daffodil, bluebell,
+whatever — and keeps it for life. It appears on patch releases and
+in every long form, so two repositories at the same version still
+have different full codenames, and it never gets boring.
+
+The plant is the uniqueness slot, so it is governed like one:
+
+* *Registry.* Issued plants are recorded in `plant-registry.toml`
+  beside this document: canonical `owner/repo`, plant token, status
+  (`active`, `reserved`, `retired`), issue date, and former names as
+  aliases. The registry, not memory and not a hash, is the truth.
+* *Issue.* A plant is proposed by deterministic draw — djb2 over the
+  canonical `owner/repo` string, modulo the pool size, probing
+  forward past taken tokens — and confirmed by registry entry in a
+  reviewed pull request. The draw proposes; the registry disposes.
+  First registered claim wins a token.
+* *Uniqueness.* A plant token is unique across the estate, not merely
+  within an organisation. The initial pool is the 48 lay names in
+  the registry file. When the pool is exhausted, tokens are extended
+  with a qualifier from the registry's qualifier list (`pale-`,
+  `dark-`, `wild-`, `garden-`, `early-`, `late-`, …) before the
+  plant, in probe order, so `pale-bluebell` is a distinct issued
+  token. The pool and qualifier list are append-only.
+* *Lifetime.* A plant survives repository rename, transfer between
+  estate organisations, and archival. A fork is a new repository and
+  draws a new plant; the original keeps its own. A deleted or
+  permanently retired repository's plant is tombstoned `retired` and
+  never reissued, so an old codename can never come to mean a
+  different repository.
+* *Form.* Lay names only, one token, lower-case slug
+  (`forgetmenot`, `sweetpea`), pronounceable, no cultivar, brand,
+  person or place names, nothing that reads as a status or a claim.
+
+Milestone short forms omit the plant and are therefore not unique
+across repositories: Paper Dragon could be anyone's v9.1.0. Where
+ambiguity matters — registries, release indexes, cross-repository
+announcements — the long form or the repository name must accompany
+it. The long form, with plant, is unique per repository and version.
+
+== Status, prereleases and cake
+
+Status rides after the codename, never inside it: `v0.2.0 Cotton
+Goat, early alpha preview canary`. Alpha, beta, release-candidate
+and canary numbers are not encoded; a prerelease carries the
+codename of the version it is heading for, plus its status. Build
+metadata is never encoded. Cake follows the same rule: small at
+Wood, proper at Tin, and cake is not a stability claim.
+
+== The anti-improvisation clauses
+
+These clauses are the point of the standard. They bind future
+maintainers exactly as much as present ones.
+
+. *Encoder or nothing.* A release codename MUST be the encoder
+  output for its version and registered plant. A name that is not
+  encoder output MUST NOT be presented as the release's codename in
+  tags, release notes, documentation, announcements or metadata.
+. *No marketing names.* Places, people, fictional characters,
+  films, foods, desserts, brands, slogans and adjective-animal
+  pairs chosen for flavour are prohibited as codenames, however
+  good they sound in the meeting. External names that must be
+  mentioned for interoperability are recorded as aliases, clearly
+  labelled not-a-codename.
+. *Tables freeze at ratification.* After ratification, Tables 1–4,
+  spellings, anchors and the grammar change only by amendment to
+  this standard with owner ruling, and amendments apply
+  prospectively from the next release. A released codename is never
+  renamed, re-spelled or re-anchored; history keeps the name it
+  shipped under.
+. *Append-only growth.* The plant pool, qualifier list and registry
+  grow by addition. Entries are tombstoned, never deleted or reused.
+. *No silent exceptions.* A repository that cannot use the system
+  (for example, an upstream-mandated naming scheme for a fork)
+  records the exception, its reason and its expiry in the registry.
+  An unrecorded exception is non-conformance, not a precedent.
+. *Agents flag, don't fix.* An agent or bot that encounters a
+  non-encoder codename flags it for the owner. It does not silently
+  rename the release, and it does not silently normalise spellings
+  such as `firey` — see `0-canon/CANONICAL-NAMES.adoc`.
+
+== Encoder conformance
+
+`codename-tables.toml` beside this document is the machine-readable
+form of Tables 1–4, the era cycle rule, and the test vectors. An
+implementation conforms if it reproduces every test vector exactly,
+rejects minor or patch above 9 and v0.0.x as unissued rather than
+clamping or wrapping them, and never emits a name for a repository
+with no registered plant where the grammar requires one. Clamping
+is non-conformance: a wrong name said confidently is worse than no
+name.
+
+Test vectors include the three pinned examples, the milestone and
+era boundaries (v0.1.0, v1.0.0, v9.9.9, v10.0.0, v19.1.0, v59.9.9,
+v60.1.0), and the rejections (v0.0.1, v1.10.0, v1.0.10).
+
+== Open decisions for ratification
+
+. Dropped pair: Snake and Horse _proposed_. Any other pair
+  re-anchors Table 2.
+. Kingdom adjectives other than `firey`: _proposed_ as tabled.
+. `aethery` for the v50s: _proposed_; the cycle-numeral rule beyond
+  v59 is new in this refinement and needs the same ruling.
+. Fenrir and Archaeopteryx as two dedicated kingdoms: _proposed_,
+  because seven plus two plus the Ancient Potato is exactly ten.
+. Initial plant assignments: none are made by this draft. First
+  registrations should be batched and reviewed, not raced.
+
+== Sources for the real parts
+
+Wedding-anniversary materials follow the UK list as fixed in
+Table 1. The animal order is the traditional Chinese-calendar cycle
+with the proposed pair removed. The seven kingdoms are Ruggiero et
+al. (2015) in Whittaker's lineage; Fenrir, Archaeopteryx as a
+kingdom, and the Ancient Potato have no sources. They are ours.

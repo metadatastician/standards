@@ -57,6 +57,10 @@ deno-ci-reusable (semantics-level fix for estate-template drift) (#168)
 
 ==== Documentation
 
+* docs(codenames): add draft version codename standard
+  (`3-practice/version-codenames/`) — deterministic encoder,
+  plant registry, anti-improvisation clauses
+
 * docs(policies): trusted-base reduction policy for proof debt (#203)
 * docs: launcher-standard review 2026-05-26 — prose + a2ml campaign
 manifest (#182)
