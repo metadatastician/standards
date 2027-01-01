@@ -144,3 +144,8 @@ adds a requirement MUST say which repositories it affects and whether
 it triggers new cycles under §3. Departures follow the taxonomy
 departure encoding; an unlabelled departure is non-conformance, not
 flexibility.
+
+
+== Security register companion (01/01/2027)
+
+`3-practice/SECURITY-REGISTER.adoc` is a named companion standard. Reassessment triggers include security advisory, secret-scanning alert, incident, checker soundness bug, and campaign denominator movement.
