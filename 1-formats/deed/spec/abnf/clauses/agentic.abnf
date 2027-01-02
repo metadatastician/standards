@@ -27,6 +27,13 @@
 ; Coordination/SafetyCheck/MemoryType). Do not flatten that cartridge form
 ; into generic AGENTIC, and do not read AGENTIC.deed as configuring it.
 ;
+; Deep chora integration: AGENTIC.deed binds by :canonical-name/:of-chora
+; to the chora identity (really-is), states practical operation
+; (permissions/integrity/methodology/hooks with bot-directives/status/
+; playbook), and is checked against the repo's phenotypic expression
+; (gates that run, cartridge/ABI surfaces, carve-outs, evidence). It is
+; not a manifest pointer.
+;
 agentic-field at most once, and at most one of each clause;
 ;   * no model pin and no language allow or ban list (YD04, YL3), and no
 ;     (rule …) (YF02);
