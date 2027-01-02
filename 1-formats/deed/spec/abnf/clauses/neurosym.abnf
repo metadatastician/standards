@@ -29,6 +29,19 @@
 ;   * with the chora deed read alongside, a chora (neurosym …) is warned, and
 ;     refused in strict mode (J35, YF06).
 
+; RECOGNITION (2027-01-02): this descriptile is not the BoJ NeSy cartridge.
+; stuff-of-awe/boj-server-cartridges
+; cartridges/cross-cutting/nesy/nesy-mcp/ is a neural-symbolic
+; harmonisation engine (nesy_harmonize; symbolic truth overrides neural
+; probability; abi/NesyMcp/Protocol.idr ReasoningMode/ProofStatus/
+; DriftKind/MergeStrategy). NEUROSYM.deed records Hypatia scan
+; configuration; the cartridge exposes NeSy tooling to a host.
+;
+; Deep chora integration: NEUROSYM.deed likewise binds to chora identity,
+; states scanning/reasoning practice as actually configured, and is
+; checked against expressed phenotype; a NeSy cartridge surface is a
+; recognised expression, not scan configuration.
+;
 neurosym-field  = ( %s":version"      token-sep string )
                 / ( %s":last-updated" token-sep date-string )
                 / ( %s":rulesets"     token-sep str-list1 )
