@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
 # Assert the invariant parts of the estate language policy in tracked CLAUDE.md files.
 set -uo pipefail
 

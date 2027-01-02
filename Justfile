@@ -207,7 +207,8 @@ clean:
 
 # Run panic-attacker pre-commit scan
 assail:
-    @command -v panic-attack >/dev/null 2>&1 && panic-attack assail . || echo "panic-attack not found — install from https://github.com/hyperpolymath/panic-attacker"
+    @command -v panic-attack >/dev/null 2>&1 || { echo "panic-attack not found — install from https://github.com/hyperpolymath/panic-attacker" >&2; exit 1; }
+    @panic-attack assail .
 
 # cicd-squabbler: map this repo's CI dependency chains (exit 4 = cycle or
 # dead upstream; the same gate .github/workflows/cicd-squabbler.yml runs)

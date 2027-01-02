@@ -22,7 +22,7 @@ WF="${1:-.github/workflows}"
 L="$WF/actions.lock"
 [ -f "$L" ] || { echo "complete-job-refs: no $L" >&2; exit 1; }
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-WANT="$TMP/want"; NEW="$TMP/new.lock"; DEPS="$TMP/deps"
+WANT="$TMP/want"
 # Local composite actions (standards#1122). A local action (`uses: ./dir`) has
 # no dependency record of its own, so the actions it uses belong in the CALLING
 # workflow's entry. gh actions-lock writes them there; prune-stale used to drop
@@ -128,33 +128,50 @@ lock_write_section() {
 }
 
 
-# uses_values FILE: every `uses:` value in FILE, with a trailing comment, YAML
-# quotes and a KYAML trailing comma stripped.
-uses_values() { lock_uses "$1" | cut -f2-; }
+# A marked caller delegates immutable reusable calls to the callee's lock.
+# Only YAML comments count. A run block may contain the same text.
+delegates_jobs() {
+  grep -Fq 'DE-ONBOARDED from actions.lock' "$1" || return 1
+  yq -r '... | (head_comment, foot_comment)' "$1" |
+    grep -F 'DE-ONBOARDED from actions.lock' >/dev/null
+}
 
 # 1. enumerate each workflow's direct refs as well as reusable/composite refs.
-# This completes workflow membership for actions already resolved elsewhere in
-# the lock; it never resolves or changes a dependency digest. Offline verification
+# This completes workflow membership without resolving dependency digests.
+# Remove only records orphaned by the exclusions below. Offline verification
 # must still reject any reference without its own dependency entry.
 : > "$WANT"
 for f in "$WF"/*.yml "$WF"/*.yaml; do
   [ -e "$f" ] || continue
   b=".github/workflows/$(basename "$f")"
   reach_files "$f" > "$TMP/reached" || exit 1
+  delegate=0
+  if delegates_jobs "$f"; then delegate=1; fi
   # Even an action-free workflow needs a key; an empty wanted ref emits [].
   printf '%s\t\n' "$b"
-  set +e
   {
-    uses_values "$f"
-    tail -n +2 "$TMP/reached" | while IFS= read -r a; do uses_values "$a"; done
-  } | while read -r u; do
+    lock_uses "$f" || exit 1
+    # A reachable local action contributes steps, never caller jobs.
+    tail -n +2 "$TMP/reached" | while IFS= read -r a; do
+      lock_uses "$a" | cut -f2- | sed $'s/^/step\t/' || exit 1
+    done
+  } | while IFS=$'\t' read -r kind u; do
       case "$u" in ./*|\$/*|docker://*|'') continue;; esac
       case "$u" in *@*) : ;; *) continue;; esac
       p="${u%%@*}"; r="${u#*@}"
       o=$(printf '%s' "$p" | cut -d/ -f1); n=$(printf '%s' "$p" | cut -d/ -f2)
-      printf '%s\t%s/%s@%s\n' "$b" "$o" "$n" "$r"
+      op=keep
+      # The Proven suite's CI-GATE.adoc also specifies an empty caller entry
+      # for this exact workflow pair, independently of the comment convention.
+      if [[ $kind == job && $r =~ ^[[:xdigit:]]{40}$ &&
+            $p =~ ^[^/]+/[^/]+/\.github/workflows/[^/]+\.ya?ml$ ]]; then
+        if [[ $delegate == 1 || ( $b == .github/workflows/ci-gate.yml &&
+              $p == hyperpolymath/proven-cicd-and-workflows/.github/workflows/ci-gate.yml ) ]]; then
+          op=drop
+        fi
+      fi
+      printf '%s\t%s/%s@%s\t%s\n' "$b" "$o" "$n" "$r" "$op"
     done
-  set -e
 done | LC_ALL=C sort -u >> "$WANT"
 
 # Parse existing entries before merging so escaped refs survive another pass.
@@ -162,11 +179,15 @@ lock_yaml_json "$L" > "$TMP/before.json"
 jq -e '.workflows | type == "object"' "$TMP/before.json" >/dev/null || {
   echo 'complete-job-refs: lock has no workflows mapping' >&2; exit 2;
 }
-jq -Rn '[inputs | split("\t") | {path:.[0], ref:(.[1] // "")}]' "$WANT" > "$TMP/wanted.json"
+jq -Rn '[inputs | split("\t") | {path:.[0], ref:(.[1] // ""), drop:(.[2] == "drop")}]' "$WANT" > "$TMP/wanted.json"
 jq --slurpfile wanted "$TMP/wanted.json" '
   def norm: index("@") as $at | if $at == null then . else (.[:$at] | ascii_downcase) + .[$at:] end;
   (.dependencies // {} | keys) as $records |
-  reduce $wanted[0][] as $row (.workflows;
+  # Remove stale caller membership before the union. A real step using the
+  # same repository and SHA must put that dependency back, in either order.
+  reduce ($wanted[0][] | select(.drop)) as $row (.workflows;
+    .[$row.path] = ((.[$row.path] // []) | map(select(norm != ($row.ref | norm))))) |
+  reduce ($wanted[0][] | select(.drop | not)) as $row (.;
     .[$row.path] = ((.[$row.path] // []) + (if $row.ref == "" then [] else [$row.ref] end))) |
   with_entries(.value |= (
     reduce .[] as $ref ({}; ($ref | norm) as $key |
@@ -176,5 +197,34 @@ jq --slurpfile wanted "$TMP/wanted.json" '
 ' "$TMP/before.json" > "$TMP/workflows.json"
 added=$(jq -n --slurpfile before "$TMP/before.json" --slurpfile after "$TMP/workflows.json" '
   ([$after[0][] | .[]] | unique) - ([$before[0].workflows[] | (. // [])[]] | unique) | length')
-lock_write_section "$L" workflows "$TMP/workflows.json"
+# Keep dependencies shared with other workflows, including nested actions.
+# Compute a bounded graph walk from each set of roots so a pre-existing
+# unrelated orphan is still visible to the verifier. Never prune by name.
+if jq -e 'any(.[]; .drop)' "$TMP/wanted.json" >/dev/null; then
+  jq --slurpfile after "$TMP/workflows.json" '
+    def norm: index("@") as $at | if $at == null then . else (.[:$at] | ascii_downcase) + .[$at:] end;
+    def reachable($workflows; $edges):
+      {seen:[], todo:([$workflows[]?[]? | norm] | unique)}
+      | until(.todo == [];
+          .seen += .todo | .todo = (([.todo[] | $edges[.][]?] | unique) - .seen))
+      | .seen;
+    (.dependencies // {}) as $deps |
+    (reduce ($deps | to_entries[]) as $dep ({};
+      .[$dep.key | norm] += [$dep.value.uses[]? | norm])) as $edges |
+    (reachable(.workflows; $edges) - reachable($after[0]; $edges)) as $lost |
+    $deps | with_entries(select((.key | norm) as $key | ($lost | index($key)) == null))
+  ' "$TMP/before.json" > "$TMP/deps.json"
+fi
+if [[ -f "$TMP/deps.json" ]] && ! jq -e --slurpfile deps "$TMP/deps.json" \
+    '(.dependencies // {}) == $deps[0]' "$TMP/before.json" >/dev/null; then
+  # Validate both section edits before publishing either.
+  stage=$(mktemp -d "$WF/.actions-lock-edit.XXXXXX")
+  trap 'rm -rf "$TMP" "$stage"' EXIT
+  cp -p "$L" "$stage/actions.lock"
+  lock_write_section "$stage/actions.lock" workflows "$TMP/workflows.json"
+  lock_write_section "$stage/actions.lock" dependencies "$TMP/deps.json"
+  mv -f "$stage/actions.lock" "$L"
+else
+  lock_write_section "$L" workflows "$TMP/workflows.json"
+fi
 echo "complete-job-refs: distinct refs newly present in workflows section: $added"
