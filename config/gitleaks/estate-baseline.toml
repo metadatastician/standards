@@ -263,7 +263,7 @@ keywords = ["setcookie"]
 [[rules]]
 id = "estate-beam-set-cookie-call"
 description = "Erlang/Elixir/Gleam: literal cookie set in code."
-regex = '''(?:Node\.set_cookie|:?erlang[.:]set_cookie)\(\s*(?:[A-Za-z_][\w.()]*\s*,\s*)?(?::|')([A-Za-z0-9_\-]{1,})'?\s*\)'''
+regex = '''(?:Node\.set_cookie|:?erlang[.:]set_cookie)\(\s*(?:(?:[A-Za-z_][\w.()]*|:"[^"\n]+"|'[^'\n]+')\s*,\s*)?(?::|')([A-Za-z0-9_\-]{1,})'?\s*\)'''
 secretGroup = 1
 keywords = ["set_cookie"]
 
@@ -327,7 +327,7 @@ keywords = ["from_secret"]
 [[rules]]
 id = "estate-rust-rocket-secret"
 description = "Rust/Rocket: literal secret_key in Rocket.toml."
-regex = '''\bsecret_key\s*=\s*"([^"$]{1,})"'''
+regex = '''\bsecret_key\s*=\s*["']([^"'$]{1,})["']'''
 path = '''(^|/)Rocket\.toml$'''
 secretGroup = 1
 keywords = ["secret_key"]
@@ -335,7 +335,7 @@ keywords = ["secret_key"]
 [[rules]]
 id = "estate-cargo-registry-token"
 description = "Rust/Cargo: literal registry token."
-regex = '''\btoken\s*=\s*"([^"$]{1,})"'''
+regex = '''\btoken\s*=\s*["']([^"'$]{1,})["']'''
 path = '''(^|/)\.cargo/(credentials|config)(\.toml)?$'''
 secretGroup = 1
 keywords = ["token"]
@@ -350,21 +350,23 @@ keywords = ["set_secret"]
 [[rules]]
 id = "estate-js-jwt-literal"
 description = "JavaScript: token-signing key given as a literal."
-regex = '''\b(?:jwt|jsonwebtoken)\.(?:sign|verify)\(\s*(?:\{[^{}\n]{0,160}\}|[^,{}\n]{1,160})\s*,\s*["']([^"'\n]+)["']'''
+regex = '''\b(?:jwt|jsonwebtoken)\.(?:sign|verify)\(\s*(?:\{[^{}\n]{0,160}\}|[^,{}\n]{1,160})\s*,\s*["']([^"'\n]+)["']\s*[,)]'''
 secretGroup = 1
 keywords = ["jwt", "jsonwebtoken"]
 
 [[rules]]
 id = "estate-js-session-secret"
 description = "JavaScript: literal session or cookie secret."
-regex = '''\b(?:session|cookieSession)\(\s*\{(?:[^{}]|\{[^{}]*\})*?\bsecret:\s*["']([^"'\n]+)["']'''
+regex = '''\b(?:session|cookieSession)\(\s*\{(?:[^{}]|\{[^{}]*\})*?(?:\bsecret|"secret"|'secret')\s*:\s*["']([^"'\n]+)["']\s*[,}]'''
 secretGroup = 1
 keywords = ["session"]
 
+# Only references and the documented placeholder may precede the captured
+# literal, so an exempt rotation entry cannot hide a real key beside it.
 [[rules]]
 id = "estate-js-session-key-list"
 description = "JavaScript: session or cookie signing keys listed as literals."
-regex = '''\b(?:session|cookieSession)\(\s*\{(?:[^{}]|\{[^{}]*\})*?\b(?:secret|keys):\s*\[\s*(?:[\w.$]+(?:\[[^\]\n]*\]|\([^)\n]*\))?\s*,\s*|["'][^"'\n]*["']\s*,\s*)*["']([^"'\n]+)["']\s*[,\]]'''
+regex = '''\b(?:session|cookieSession)\(\s*\{(?:[^{}]|\{[^{}]*\})*?(?:\b(?:secret|keys)|"(?:secret|keys)"|'(?:secret|keys)')\s*:\s*\[\s*(?:[\w.$]+(?:\[[^\]\n]*\]|\([^)\n]*\))?\s*,\s*|["']YOUR_PASSWORD_HERE["']\s*,\s*)*["']([^"'\n]+)["']\s*[,\]]'''
 secretGroup = 1
 keywords = ["session"]
 

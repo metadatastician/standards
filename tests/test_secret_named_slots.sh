@@ -101,6 +101,15 @@ caught estate-secret-default-value q2.sh "p=\${POSTGRES_PASSWORD:-\"$w\"}"
 caught estate-token-default-value a.sh "t=\${GH_TOKEN:-$w}"
 caught estate-secret-default-value compose.toml "url = \"\${POSTGRES_PASSWORD:-$w}\""
 
+caught estate-beam-set-cookie-call lib/d.ex "Node.set_cookie(:\"worker@host\", :$w)"
+caught estate-beam-set-cookie-call src/g.erl "erlang:set_cookie('worker@host', '$w')"
+caught estate-rust-rocket-secret Rocket.toml "secret_key = ${q}$w${q}"
+caught estate-cargo-registry-token .cargo/credentials.toml "token = ${q}$w${q}"
+caught estate-js-session-key-list i.js "cookieSession({ keys: [\"$w\", \"YOUR_PASSWORD_HERE\"] })"
+caught estate-js-session-key-list j.js "cookieSession({ keys: [\"YOUR_PASSWORD_HERE\", \"$w\"] })"
+caught estate-js-session-secret k.js "session({ \"secret\": \"$w\" })"
+caught estate-js-session-key-list l.js "cookieSession({ \"keys\": [\"$w\"] })"
+
 clean stapeln.toml 'env = { RELEASE_COOKIE = "${RELEASE_COOKIE}", RELEASE_DISTRIBUTION = "none" }'
 clean compose.yaml '      RELEASE_COOKIE: ${RELEASE_COOKIE}'$'\n''      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it}'
 clean run.sh 'export RELEASE_COOKIE="$(cat "$RELEASE_COOKIE_FILE")"'$'\n''x="${K9_SECRETS_MAX_DEPTH:-500}" y="${GH_TOKEN:-}" z="${GH_TOKEN:-none}"'
@@ -123,6 +132,11 @@ clean f.js 'cookieSession({ keys: [process.env["SESSION_KEY"]] })'
 clean g.js 'session({ secret: [secrets.get("session-key"), process.env["OLD"]] })'
 clean q.sh 'p="${POSTGRES_PASSWORD:-"$OTHER"}" r="${POSTGRES_PASSWORD:-}"'
 clean docs/a.adoc.txt 'RELEASE_COOKIE="YOUR_PASSWORD_HERE"'
+clean lib/e.ex 'Node.set_cookie(:"worker@host", Application.get_env(:my_app, :cookie))'
+clean src/h.erl "erlang:set_cookie('worker@host', Cookie)."
+clean Rocket.toml "secret_key = 'YOUR_PASSWORD_HERE'"
+clean m.js 'jwt.sign(payload, "service-" + process.env.JWT_SECRET)'
+clean n.js 'session({ secret: "service-" + process.env.SESSION_SECRET })'
 
 # A rule nobody plants for is a rule nobody knows works.
 while read -r id; do
