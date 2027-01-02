@@ -253,5 +253,103 @@ run file-action >/dev/null; st=$?
 [[ "$st" != 0 ]] && cmp -s "$WORK/file-action.before" "$d/actions.lock" \
   && ok "completion refuses a regular YAML file used as an action without rewriting" || bad "completion accepted a file without action metadata"
 
+echo "=== de-onboarded immutable reusable callers (phronesis#136) ==="
+d="$WORK/deonboard/.github/workflows"
+mkdir -p "$d" "$WORK/deonboard/.github/actions/local"
+cat > "$d/gate.yml" <<EOF
+# SPDX-License-Identifier: MPL-2.0
+# DE-ONBOARDED from actions.lock: immutable reusable calls use the callee lock.
+jobs:
+  check:
+    uses: org/suite/.github/workflows/gate.yml@$S
+EOF
+cp "$d/gate.yml" "$d/mixed.yml"
+cat >> "$d/mixed.yml" <<EOF
+  steps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@$A
+      - uses: ./.github/actions/local
+EOF
+printf 'runs: {using: composite, steps: [{uses: "local/tool@%s"}]}\n' "$A" > "$WORK/deonboard/.github/actions/local/action.yml"
+cp "$d/gate.yml" "$d/shared.yml"
+cat >> "$d/shared.yml" <<EOF
+  same:
+    steps:
+      - uses: org/suite/action@$S
+EOF
+sed 's/@[0-9]*$/@v1/' "$d/gate.yml" > "$d/mutable.yml"
+cat > "$d/plain.yaml" <<EOF
+jobs:
+  check:
+    uses: org/suite/.github/workflows/gate.yml@$S
+  message:
+    steps:
+      - run: |
+          # DE-ONBOARDED from actions.lock
+          echo example
+EOF
+cat > "$d/actions.lock" <<EOF
+version: v0.0.3
+workflows:
+  '.github/workflows/mixed.yml': ['Org/Suite@$S', 'actions/checkout@$A']
+dependencies: {}
+EOF
+run deonboard >/dev/null && ok "completion accepts mixed callers" || bad "completion failed"
+member() { yq -o=json '.workflows' "$d/actions.lock" | jq -e --arg path ".github/workflows/$1" --argjson expected "$2" '.[$path] == $expected' >/dev/null; }
+member gate.yml '[]' && ok "gate keeps an empty workflow key" || bad "gate re-enrolled"
+member mixed.yml "[\"actions/checkout@$A\",\"local/tool@$A\"]" \
+  && ok "stale job entry removed, direct and composite steps retained" || bad "mixed caller membership"
+member shared.yml "[\"org/suite@$S\"]" && ok "same pin required by a step stays locked" || bad "step pin lost"
+member plain.yaml "[\"org/suite@$S\"]" && ok "a shell comment is not a workflow marker" || bad "plain caller excluded"
+member mutable.yml '["org/suite@v1"]' && ok "mutable call stays locked" || bad "mutable pin excluded"
+cp "$d/actions.lock" "$WORK/deonboard.before"
+run deonboard >/dev/null && cmp -s "$WORK/deonboard.before" "$d/actions.lock" \
+  && ok "mixed completion is byte-idempotent" || bad "mixed completion drifts"
+
+echo "=== cleanup stays confined to the removed workflow edges ==="
+d="$WORK/orphans/.github/workflows"
+mkdir -p "$d"
+cat > "$d/ci-gate.yml" <<EOF
+jobs:
+  gate:
+    uses: hyperpolymath/proven-cicd-and-workflows/.github/workflows/ci-gate.yml@$S
+EOF
+cat > "$d/other.yml" <<EOF
+jobs:
+  job:
+    steps:
+      - uses: keep/action@$A
+EOF
+cat > "$d/actions.lock" <<EOF
+version: v0.0.3
+workflows:
+  '.github/workflows/ci-gate.yml': ['hyperpolymath/proven-cicd-and-workflows@$S']
+  '.github/workflows/other.yml': ['keep/action@$A']
+dependencies:
+  'hyperpolymath/proven-cicd-and-workflows@$S':
+    uses: ['drop/child@$S', 'keep/shared@$A']
+  'drop/child@$S':
+    uses: ['drop/child@$S']
+  'keep/action@$A':
+    uses: ['keep/shared@$A']
+  'keep/shared@$A': {ref: v1}
+  'unrelated/orphan@$A': {ref: v1}
+EOF
+if run orphans >/dev/null && member ci-gate.yml '[]' &&
+   yq -o=json '.dependencies' "$d/actions.lock" | jq -e --arg sha "$A" '
+     keys == ["keep/action@"+$sha, "keep/shared@"+$sha, "unrelated/orphan@"+$sha]
+   ' >/dev/null; then
+  ok "only newly unreachable records go, including a cycle"
+else
+  bad "CI gate cleanup lost a shared record or retained a newly orphaned one"
+fi
+sed -i 's#hyperpolymath/proven-cicd-and-workflows#other/suite#' "$d/ci-gate.yml"
+if run orphans >/dev/null && member ci-gate.yml "[\"other/suite@$S\"]"; then
+  ok "a different suite with the same workflow name stays locked"
+else
+  bad "CI gate exemption applied to a different suite"
+fi
+
 echo "complete-job-refs-test: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
