@@ -298,8 +298,19 @@ jobs:
           # threshold. The alert APIs may change between scans; projecting one
           # captured list is the only way JSON and SARIF describe the same run.
           scan_rc=0
+          # If the escript VM crashes, the wrapper falls back loudly to
+          # the weaker bash scanner and drops a marker here. The fallback
+          # findings still go through every gate below; the crash is
+          # annotated, never silently masked as a full scan. If the
+          # fallback is unusable the wrapper preserves the crash status
+          # and the nonzero branch below fails the job with it.
+          export HYPATIA_CRASH_MARKER="$PWD/hypatia-crash-marker.txt"
+          rm -f "$HYPATIA_CRASH_MARKER"
           HYPATIA_FORMAT=json HYPATIA_SEVERITY=medium \
             "$HOME/hypatia/hypatia-cli.sh" scan . --exit-zero > hypatia-findings.json || scan_rc=$?
+          if [ -s "$HYPATIA_CRASH_MARKER" ]; then
+            echo "::warning title=Hypatia escript crashed::$(cat "$HYPATIA_CRASH_MARKER") — findings are from the weaker bash fallback, not the full scanner"
+          fi
           # --exit-zero: any other status means the scanner did not finish.
           if [ "$scan_rc" -ne 0 ]; then
             how="exit status $scan_rc"
