@@ -372,28 +372,21 @@
 # was never validly released: #1944 published it after 2.2.2's criteria had
 # merged, so its lock named criteria its source commit does not contain. That
 # lock was withdrawn the same day, and no canon-v2.2.1 tag exists.
-# 2026-12-31: 2.2.2 released. The artefacts merged in #1945 (rebase merge,
-# d96b7ab3), which landed on main unsigned, and the release tag needs a verified
-# source. `commit` is therefore 94a27a65 (#1942), the first verified main commit
-# after it; its artefact bytes are identical. The spine adopted the pin in
-# rsr-template-repo#615, and its main push Dogfood Gate is green at e87fca38 (the
-# run at the merge itself was cancelled by later pushes). The tag goes on the
-# main commit merging this lock.
 version      = "2.2.2"
 spec_family  = "rhodium-standard-repositories"
-status       = "stable"         # draft | stable
-released     = "2026-12-31"
+status       = "draft"          # draft | stable
+released     = ""
 authority    = "0-canon/constitution/ESTATE-CONSTITUTION.adoc"
 
 # The commit identifies the already-merged artefact bytes. The release tag
 # identifies the subsequent main commit publishing this stable lock. Keeping
 # the two separate avoids putting a commit's own hash in its tree.
-commit       = "94a27a655383c718201fb5899a763c52e11773b3"
+commit       = "0000000000000000000000000000000000000000"   # ← fill at release
 tag          = "canon-v2.2.2"
 # The tag peels to the publication: the first main commit from which this lock
 # is stable (the merge of this release), which descends from `commit`.
 tag_target   = "publication"
-spine_commit = "e87fca38d0ca6596a8215788f8f44ef42e1c96da"
+spine_commit = "0000000000000000000000000000000000000000"   # ← fill at release
 
 # ---------------------------------------------------------------------------
 # THE ARTEFACT SET — the files that ARE the canon.
