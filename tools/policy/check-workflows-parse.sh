@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
 # Fail if any tracked GitHub Actions workflow does not parse as YAML.
 set -uo pipefail
 

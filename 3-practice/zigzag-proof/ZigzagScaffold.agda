@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MPL-2.0
 {-# OPTIONS --safe --without-K #-}
 -- Zigzag testing proof scaffold (machine-checked mirror).
 -- Checked with Agda 2.9.0, no postulates, no stdlib, under both
