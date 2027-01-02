@@ -33,7 +33,7 @@
 [map]
 repo        = "metadatastician/standards"
 version     = "1.0.0"
-entry_count = 138
+entry_count = 139
 generated   = false   # hand-curated; the district index.adoc files ARE generated
 checked_by  = "scripts/check-standards-map.sh"
 
@@ -1845,3 +1845,16 @@ canon_slot   = ""
 canonical_doc = ""
 gate         = "standards-map-verify"
 note         = "NEW. The map of this repository: one record per top-level entry, all 119. Checked bidirectionally by scripts/check-standards-map.sh (Gate D). index.adoc per district and .machine_readable/map.a2ml are GENERATED from this file."
+
+[[entry]]
+from        = "3-practice/version-codenames"
+target      = "3-practice/version-codenames/ (created 2027-01-01)"
+district    = "3-practice"
+kind        = "policy"
+files       = 3
+lifecycle   = "draft"
+canonical   = false
+canon_slot  = ""
+canonical_doc = "3-practice/version-codenames/VERSION-CODENAMES.adoc"
+gate        = ""
+note        = "Version codename standard (draft): deterministic encoder, wedding-anniversary minor, Chinese-calendar major with two animals dropped, ten-kingdom patch, elemental era from v10, per-repository registered plant. Machine tables with test vectors in codename-tables.toml; plant pool/registry in plant-registry.toml. Anti-improvisation clauses: encoder output or no codename, no marketing names, tables freeze at ratification, amendments prospective only. Non-normative until ratified; dropped pair, kingdom adjectives, aethery and the fireyera era token (disjoint from the pinned Archaea adjective firey, so v9.1.1 and v29.1.1 cannot collide) proposed."

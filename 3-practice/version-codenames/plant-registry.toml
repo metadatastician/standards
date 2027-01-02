@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2027 Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
+#
+# Repository plant registry for VERSION-CODENAMES.adoc.
+# Draft standard, issued for review 01/01/2027.
+#
+# The registry is the truth; the deterministic draw only proposes.
+# Tokens are unique estate-wide, append-only, and never reissued:
+# retired entries are tombstones. A fork draws a new plant; a rename
+# or transfer keeps the plant and records the former name as an alias.
+#
+# Issue procedure:
+#   1. Draw: djb2 over canonical "owner/repo" (h = 5381;
+#      h = ((h << 5) + h + byte) mod 2^32), index = h mod pool size.
+#   2. Probe forward through the pool past taken tokens; when the
+#      pool is exhausted, probe qualifier-plant combinations in
+#      qualifier-list order.
+#   3. Confirm by adding an [[assignment]] entry in a reviewed pull
+#      request. First registered claim wins the token.
+
+[meta]
+standard = "version-codenames"
+registry = "repository-plants"
+status = "draft"
+issued = "2027-01-01"
+
+[pool]
+# Initial pool: the 48 lay plant names from the originating page,
+# in issued order. Append-only; order is part of the draw.
+plants = [
+  "daffodil",
+  "snowdrop",
+  "bluebell",
+  "primrose",
+  "cowslip",
+  "foxglove",
+  "hollyhock",
+  "marigold",
+  "lavender",
+  "rosemary",
+  "thyme",
+  "sage",
+  "mint",
+  "nettle",
+  "bramble",
+  "hawthorn",
+  "rowan",
+  "hazel",
+  "willow",
+  "buttercup",
+  "daisy",
+  "poppy",
+  "cornflower",
+  "forgetmenot",
+  "honeysuckle",
+  "clematis",
+  "wisteria",
+  "peony",
+  "iris",
+  "tulip",
+  "crocus",
+  "hyacinth",
+  "anemone",
+  "geranium",
+  "fuchsia",
+  "camellia",
+  "magnolia",
+  "jasmine",
+  "violet",
+  "pansy",
+  "sweetpea",
+  "lupin",
+  "delphinium",
+  "aster",
+  "chrysanthemum",
+  "dandelion",
+  "clover",
+  "heather",
+]
+
+[qualifiers]
+# Used, in this order, only when the bare pool is exhausted:
+# pale-bluebell, dark-bluebell, ... Append-only.
+order = ["pale", "dark", "wild", "garden", "early", "late",
+         "tall", "dwarf", "common", "rare", "sweet", "bitter"]
+
+# Assignments. None are made by the draft that introduces this file;
+# first registrations should be batched and reviewed, not raced.
+# Entry shape:
+#
+# [[assignment]]
+# repo = "owner/repo"
+# plant = "bluebell"
+# status = "active"        # active | reserved | retired
+# issued = "2027-01-01"
+# aliases = []             # former owner/repo names
+# exception = ""           # recorded non-use exception, with expiry
