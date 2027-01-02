@@ -83,6 +83,8 @@
     "jetli/wasm-pack-action@*",
     "jlumbroso/free-disk-space@*",
     "julia-actions/cache@*",
+    "julia-actions/julia-buildpkg@*",
+    "julia-actions/julia-docdeploy@*",
     "julia-actions/julia-processcoverage@*",
     "julia-actions/setup-julia@*",
     "JuliaRegistries/TagBot@*",
