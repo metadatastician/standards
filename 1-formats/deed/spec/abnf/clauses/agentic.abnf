@@ -20,7 +20,15 @@
 ; of the form. Every member is optional. SEMANTIC (validator-enforced,
 ; deed_lint.js --agentic):
 ;   * the descriptile header, as for every descriptile (J20, J28, J4, YD06);
-;   * each ; RECOGNITION (2027-01-02): this descriptile is not the BoJ agentic
+;   * each agentic-field at most once, and at most one of each clause;
+;   * no model pin and no language allow or ban list (YD04, YL3), and no
+;     (rule …) (YF02);
+;   * the J19 journal: see ag-relaxation;
+;   * the settings exceptions (owner ruling O-9): see ag-repo-settings;
+;   * with the chora deed read alongside, a chora (agentic …) is warned, and
+;     refused in strict mode (J33, YF05).
+
+; RECOGNITION (2027-01-02): this descriptile is not the BoJ agentic
 ; cartridge. stuff-of-awe/boj-server-cartridges
 ; cartridges/cross-cutting/agentic/agent-mcp/ is an OODA session enforcer
 ; (cartridge.json; abi/AgentMcp/Protocol.idr ToolCall/PlanStep/
@@ -34,14 +42,6 @@
 ; (gates that run, cartridge/ABI surfaces, carve-outs, evidence). It is
 ; not a manifest pointer.
 ;
-agentic-field at most once, and at most one of each clause;
-;   * no model pin and no language allow or ban list (YD04, YL3), and no
-;     (rule …) (YF02);
-;   * the J19 journal: see ag-relaxation;
-;   * the settings exceptions (owner ruling O-9): see ag-repo-settings;
-;   * with the chora deed read alongside, a chora (agentic …) is warned, and
-;     refused in strict mode (J33, YF05).
-
 agentic-field   = ( %s":version"          token-sep string )
                 / ( %s":last-updated"     token-sep date-string )
                 / ( %s":tools"            token-sep symbol-list )
