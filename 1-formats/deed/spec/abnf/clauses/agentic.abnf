@@ -20,7 +20,14 @@
 ; of the form. Every member is optional. SEMANTIC (validator-enforced,
 ; deed_lint.js --agentic):
 ;   * the descriptile header, as for every descriptile (J20, J28, J4, YD06);
-;   * each agentic-field at most once, and at most one of each clause;
+;   * each ; RECOGNITION (2027-01-02): this descriptile is not the BoJ agentic
+; cartridge. stuff-of-awe/boj-server-cartridges
+; cartridges/cross-cutting/agentic/agent-mcp/ is an OODA session enforcer
+; (cartridge.json; abi/AgentMcp/Protocol.idr ToolCall/PlanStep/
+; Coordination/SafetyCheck/MemoryType). Do not flatten that cartridge form
+; into generic AGENTIC, and do not read AGENTIC.deed as configuring it.
+;
+agentic-field at most once, and at most one of each clause;
 ;   * no model pin and no language allow or ban list (YD04, YL3), and no
 ;     (rule …) (YF02);
 ;   * the J19 journal: see ag-relaxation;

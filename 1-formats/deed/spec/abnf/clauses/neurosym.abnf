@@ -24,7 +24,15 @@
 ; level of the form. (hypatia …) is required; every other member is optional.
 ; SEMANTIC (validator-enforced, deed_lint.js --neurosym):
 ;   * the descriptile header, as for every descriptile (J20, J28, J4, YD06);
-;   * each neurosym-field at most once, and at most one of each clause;
+;   * each ; RECOGNITION (2027-01-02): this descriptile is not the BoJ NeSy cartridge.
+; stuff-of-awe/boj-server-cartridges
+; cartridges/cross-cutting/nesy/nesy-mcp/ is a neural-symbolic
+; harmonisation engine (nesy_harmonize; symbolic truth overrides neural
+; probability; abi/NesyMcp/Protocol.idr ReasoningMode/ProofStatus/
+; DriftKind/MergeStrategy). NEUROSYM.deed records Hypatia scan
+; configuration; the cartridge exposes NeSy tooling to a host.
+;
+neurosym-field at most once, and at most one of each clause;
 ;   * no (rule …) (YF02), and no rule definition anywhere (YD05);
 ;   * with the chora deed read alongside, a chora (neurosym …) is warned, and
 ;     refused in strict mode (J35, YF06).
