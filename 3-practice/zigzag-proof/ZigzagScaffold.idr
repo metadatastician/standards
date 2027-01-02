@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MPL-2.0
 -- Zigzag testing proof scaffold, Idris 2 port.
 -- STATUS: UNCHECKED -- no Idris 2 compiler was available in the
 -- authoring environment.  The Agda mirror (ZigzagScaffold.agda) is
