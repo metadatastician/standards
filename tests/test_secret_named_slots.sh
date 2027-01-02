@@ -54,7 +54,7 @@ clean() { # FILE CONTENT
 }
 
 # The word is assembled so that this file carries no literal in a slot.
-w="plain""word"; n="123""456"; none="no""ne"; two="p""w"; q="'"
+w="plain""word"; n="123""456"; none="no""ne"; two="p""w"; q="'"; bt='`' 
 
 caught estate-beam-cookie-assignment stapeln.toml "env = { RELEASE_COOKIE = \"$w\" }"
 caught estate-beam-cookie-assignment lib/a.ex "System.get_env(\"RELEASE_COOKIE\", \"$w\")"
@@ -110,6 +110,11 @@ caught estate-js-session-key-list j.js "cookieSession({ keys: [\"YOUR_PASSWORD_H
 caught estate-js-session-secret k.js "session({ \"secret\": \"$w\" })"
 caught estate-js-session-key-list l.js "cookieSession({ \"keys\": [\"$w\"] })"
 
+caught estate-js-jwt-literal o.js "jwt.sign(payload, ${bt}$w${bt})"
+caught estate-js-session-secret p.js "session({ secret: ${bt}$w${bt} })"
+caught estate-js-session-key-list r.js "cookieSession({ keys: [${bt}$w${bt}] })"
+caught estate-beam-set-cookie-call lib/f.ex "Node.set_cookie(:\"$w\")"
+
 clean stapeln.toml 'env = { RELEASE_COOKIE = "${RELEASE_COOKIE}", RELEASE_DISTRIBUTION = "none" }'
 clean compose.yaml '      RELEASE_COOKIE: ${RELEASE_COOKIE}'$'\n''      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it}'
 clean run.sh 'export RELEASE_COOKIE="$(cat "$RELEASE_COOKIE_FILE")"'$'\n''x="${K9_SECRETS_MAX_DEPTH:-500}" y="${GH_TOKEN:-}" z="${GH_TOKEN:-none}"'
@@ -138,6 +143,12 @@ clean Rocket.toml "secret_key = 'YOUR_PASSWORD_HERE'"
 clean m.js 'jwt.sign(payload, "service-" + process.env.JWT_SECRET)'
 clean n.js 'session({ secret: "service-" + process.env.SESSION_SECRET })'
 
+clean s.js "jwt.sign(payload, ${bt}service-\${process.env.JWT_SECRET}${bt})"
+clean t.js "session({ secret: ${bt}service-\${process.env.SESSION_SECRET}${bt} })"
+clean u.js "cookieSession({ keys: [${bt}service-\${process.env.K}${bt}] })"
+clean bt1.sh "p=\${POSTGRES_PASSWORD:-${bt}get_password${bt}}"
+clean bt2.sh "t=\${GH_TOKEN:-${bt}get_token${bt}}"
+
 # A rule nobody plants for is a rule nobody knows works.
 while read -r id; do
   case " $tested " in *" $id "*) ;; *) echo "FAIL untested rule $id"; fails=$((fails + 1)) ;; esac
@@ -145,3 +156,4 @@ done < <(grep -oE '^id = "estate-[a-z-]+"' "$baseline" | cut -d'"' -f2)
 
 echo "named secret slots: $fails failure(s)"
 [ "$fails" -eq 0 ]
+
