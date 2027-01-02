@@ -131,60 +131,12 @@ jobs:
         run: |
           bash .standards-history/scripts/check-workflow-staleness.sh .
 
-  # ⚠ DEPRECATED NAME, kept for one migration (owner ruling 2026-10-14, the
-  # two-stage v8 rename). This job runs the same strict v8 check as
-  # uuid-v8-conformance below. It exists only because live rulesets still
-  # require "<caller> / UUID v7 conformance"; removing it before they are
-  # re-derived would leave that context waiting forever on every consumer.
-  # Stage 2: re-derive rulesets (scripts/apply-branch-gates.sh). Stage 3:
-  # delete this job once scripts/check-required-contexts.sh shows no
-  # consumer still requires it, and drop it from the frozen list.
-  uuid-v7-conformance:
-    name: UUID v7 conformance
-    runs-on: ${{ inputs.runs-on }}
-    timeout-minutes: 10
-    steps:
-      - name: Checkout caller repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-
-      # `job.workflow_sha` names the standards commit for this job's helper
-      # checkouts and is documented as unavailable on GitHub Enterprise Server,
-      # where it resolves EMPTY — and `ref: ''` is not a failure, it is a silent
-      # checkout of standards' DEFAULT BRANCH. Assert it, so that failure names
-      # itself instead of quietly changing which tooling judged the caller.
-      - name: Assert this reusable's own commit resolved
-        env:
-          SELF_WORKFLOW_SHA: ${{ job.workflow_sha }}
-        run: |
-          if ! printf '%s' "$SELF_WORKFLOW_SHA" | grep -Eq '^[0-9a-f]{40}$'; then
-            echo "::error::job.workflow_sha resolved to '${SELF_WORKFLOW_SHA:-<empty>}', not a 40-hex commit, so the standards helper checkout below would follow the default branch. The job workflow-identity properties are unavailable on GitHub Enterprise Server."
-            exit 1
-          fi
-          echo "Standards helper source: $SELF_WORKFLOW_SHA"
-      - name: Checkout UUID validator (ESTATE-UUID-V8)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: metadatastician/standards
-          ref: ${{ job.workflow_sha }}
-          path: .standards-uuid
-          sparse-checkout: scripts/check-uuid-v8.sh
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-
-      # ADR-008 strict (owner ruling D320, 2026-10-07): v8 only. The job id and
-      # name are unchanged so no required context moves. Rollback is dropping
-      # --strict, which restores P2 dual-accept.
-      - name: Reject UUID literals that are not v8
-        run: |
-          chmod +x .standards-uuid/scripts/check-uuid-v8.sh
-          .standards-uuid/scripts/check-uuid-v8.sh --strict .
-
-  # The UUID gate under its true name (ADR-008: version 8 only). Added beside
-  # the deprecated uuid-v7-conformance job above; rulesets move to this
-  # context in stage 2, and the old job goes in stage 3.
+  # The UUID gate under its true name (ADR-008: version 8 only). The
+  # deprecated uuid-v7-conformance alias job was removed (owner instruction
+  # 2027-01-02): it ran this same strict v8 check, so one defect reported
+  # twice under two names. Consumers whose rulesets still require the v7
+  # context must re-derive them (scripts/apply-branch-gates.sh, stage 2)
+  # before re-pinning past this commit, or that context waits forever.
   uuid-v8-conformance:
     name: UUID v8 conformance
     runs-on: ${{ inputs.runs-on }}

@@ -50,7 +50,6 @@ Trusted-base reduction policy
 Licence consistency
 Exemption ratchet
 Debt ratchet
-UUID v7 conformance
 UUID v8 conformance
 No new A2ML
 Existing A2ML (advisory)
