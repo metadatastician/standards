@@ -10,7 +10,7 @@
 standard = "version-codenames"
 status = "draft"
 issued = "2027-01-01"
-grammar = "milestone=[era-]anniversary-animal; patch>0 prefix is kingdom adjective below v10, era from v10, then anniversary-animal-plant; long form inserts kingdom before plant, adding kingdom-plant at patch 0"
+grammar = "milestone=[era-]anniversary-animal; patch>0 prefix is kingdom adjective below v10, era from v10, then anniversary-animal-plant; long form inserts kingdom before plant, adding kingdom-plant at patch 0; era tokens are disjoint from kingdom adjectives (v20s era is fireyera, never bare firey, which is the pinned Archaea adjective)"
 
 # Table 1: minor digit -> wedding anniversary. Index = digit.
 [[anniversary]]
@@ -167,14 +167,20 @@ standing = "made-up"
 # Table 4: major tens -> elemental era. Tens 0 = no era. Beyond the
 # five-era cycle the slug gains the cycle numeral (watery2 at v60s);
 # display gains the Roman numeral (Watery II). Aethery proposed.
+# The v20s era is fireyera, never bare firey: firey is pinned as the
+# Archaea patch adjective (v9.1.1), and an era token equal to it
+# would make v29.1.1 collide with v9.1.1 in short and long form.
+# Era tokens must stay disjoint from kingdom adjectives. The
+# fireyera spelling is proposed for ratification.
 [[era]]
 tens = 1
 display = "Watery"
 slug = "watery"
 [[era]]
 tens = 2
-display = "Firey"
-slug = "firey"
+display = "Firey Era"
+slug = "fireyera"
+standing = "proposed"
 [[era]]
 tens = 3
 display = "Windy"
@@ -200,6 +206,7 @@ patch_zero_keeps_era = true
 status_outside_codename = true
 number_authoritative = true
 clamping_is_nonconformance = true
+era_tokens_disjoint_from_kingdom_adjectives = true
 
 # Test vectors. plant is the repository plant used for the vector.
 # expect = "reject" means the encoder must refuse, not clamp or wrap.
@@ -261,6 +268,19 @@ version = "19.1.0"
 plant = "bluebell"
 short = "watery-paper-dragon"
 long = "watery-paper-dragon-bacteria-bluebell"
+# Collision regression: bare firey is Archaea (9.1.1, pinned above);
+# the v20s era must not reuse it, or 29.1.1 collides with 9.1.1 in
+# both short and long form.
+[[test_vector]]
+version = "29.1.0"
+plant = "bluebell"
+short = "fireyera-paper-dragon"
+long = "fireyera-paper-dragon-bacteria-bluebell"
+[[test_vector]]
+version = "29.1.1"
+plant = "bluebell"
+short = "fireyera-paper-dragon-bluebell"
+long = "fireyera-paper-dragon-archaea-bluebell"
 [[test_vector]]
 version = "59.9.9"
 plant = "poppy"

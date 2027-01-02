@@ -177,20 +177,34 @@ is kept in the long form, so nothing is lost.
 | Tens | Versions | Era | Slug token
 | 0 | v0–v9 | — | —
 | 1 | v10–v19 | Watery | watery
-| 2 | v20–v29 | Firey | firey
+| 2 | v20–v29 | Firey Era | fireyera
 | 3 | v30–v39 | Windy | windy
 | 4 | v40–v49 | Earthy | earthy
 | 5 | v50–v59 | Aethery | aethery
 |===
 
-`aethery`, the quintessence, is _proposed_. `firey` does double duty
-as the Archaea patch adjective and the v20s era; position and the
-long form disambiguate, and in the short form only one of the two
-can appear, since the era replaces the kingdom adjective.
+`aethery`, the quintessence, is _proposed_. The v20s era is
+*Firey Era*, slug `fireyera` — never bare `firey`. Bare `firey` is
+pinned as the Archaea patch adjective by v9.1.1
+(`firey-paper-dragon-bluebell`), so the era must yield: if the era
+token were also `firey`, v29.1.1 would encode to exactly the same
+short form, and inserting the kingdom in the long form would not
+separate them either, because both patches are Archaea
+(`firey-paper-dragon-archaea-bluebell` twice). With `fireyera`,
+v29.1.1 is `fireyera-paper-dragon-bluebell`, long form
+`fireyera-paper-dragon-archaea-bluebell` — distinct from v9.1.1 in
+both forms. The general rule follows: era tokens MUST be disjoint
+from kingdom adjectives, so the prefix slot always says which slot
+it came from. `fireyera` (multi-word display closed up, like
+`fruitandflowers`) is _proposed_ for ratification like `aethery`;
+what is not optional is that the era encoding differ from `firey`.
+The v9.1.1 / v29.1.1 pair is a pinned collision-regression vector
+in `codename-tables.toml`.
 
 *Beyond v59.* The era cycle repeats with a cycle numeral, so the
 encoder is total and never runs out: tens digit-cycle 6 is
-`watery2` (display: Watery II), 7 is `firey2`, and so on, the
+`watery2` (display: Watery II), 7 is `fireyera2` (display:
+Firey Era II), and so on, the
 numeral being the count of completed five-era cycles plus one,
 omitted in the first cycle. Anyone shipping v60 has bigger problems
 than nomenclature, but they will not have an excuse to invent a name.
@@ -234,7 +248,10 @@ Milestone short forms omit the plant and are therefore not unique
 across repositories: Paper Dragon could be anyone's v9.1.0. Where
 ambiguity matters — registries, release indexes, cross-repository
 announcements — the long form or the repository name must accompany
-it. The long form, with plant, is unique per repository and version.
+it. The long form, with plant, is unique per repository and version:
+every slot is recoverable from it, because era tokens are disjoint
+from kingdom adjectives (hence `fireyera`, above) and the kingdom
+is named outright.
 
 == Status, prereleases and cake
 
@@ -290,7 +307,9 @@ name.
 
 Test vectors include the three pinned examples, the milestone and
 era boundaries (v0.1.0, v1.0.0, v9.9.9, v10.0.0, v19.1.0, v59.9.9,
-v60.1.0), and the rejections (v0.0.1, v1.10.0, v1.0.10).
+v60.1.0), the firey collision-regression pair (v9.1.1 against
+v29.1.0 and v29.1.1, distinct in short and long form), and the
+rejections (v0.0.1, v1.10.0, v1.0.10).
 
 == Open decisions for ratification
 
@@ -299,6 +318,10 @@ v60.1.0), and the rejections (v0.0.1, v1.10.0, v1.0.10).
 . Kingdom adjectives other than `firey`: _proposed_ as tabled.
 . `aethery` for the v50s: _proposed_; the cycle-numeral rule beyond
   v59 is new in this refinement and needs the same ruling.
+. `fireyera` for the v20s era: _proposed_ spelling. The era token
+  must differ from the pinned Archaea adjective `firey` or v9.1.1
+  and v29.1.1 collide in short and long form; only the replacement
+  spelling is open.
 . Fenrir and Archaeopteryx as two dedicated kingdoms: _proposed_,
   because seven plus two plus the Ancient Potato is exactly ten.
 . Initial plant assignments: none are made by this draft. First
