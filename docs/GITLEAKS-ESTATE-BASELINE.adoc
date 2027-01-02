@@ -106,3 +106,9 @@ Then follow the rules already written into the baseline file:
   check that distinguishes a narrow allowlist from a blinded scanner.
 * Never write a literal example token into the baseline, even in a comment — it
   makes the file itself trip the estate's secret detectors.
+
+== Named secret slots
+
+The baseline also adds rules of its own. They report a literal in a slot that a
+language defines as secret, whatever the value looks like. See
+link:SECRET-SLOTS.adoc[Secret slots by language].

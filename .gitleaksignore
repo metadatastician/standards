@@ -7,3 +7,16 @@
 55ad53331e530d44b2ada3fb2ca80a024625dbac:avow-protocol/avow-lib/examples/python/stamp_example.py:generic-api-key:237
 55ad53331e530d44b2ada3fb2ca80a024625dbac:avow-protocol/avow-lib/examples/python/stamp_example.py:generic-api-key:251
 55ad53331e530d44b2ada3fb2ca80a024625dbac:avow-protocol/deploy-repos.sh:cloudflare-api-key:5
+
+# Literal defaults for container variables in a retired template, removed from the
+# tree since. Exact commits only (SR-013, docs/SECRET-SLOTS.adoc).
+55ad53331e530d44b2ada3fb2ca80a024625dbac:rhodium-standard-repositories/satellites/rsr-certifier/container/compose.yml:estate-secret-default-value:135
+55ad53331e530d44b2ada3fb2ca80a024625dbac:rhodium-standard-repositories/satellites/rsr-certifier/container/compose.yml:estate-secret-default-value:159
+55ad53331e530d44b2ada3fb2ca80a024625dbac:rhodium-standard-repositories/satellites/rsr-certifier/container/compose.yml:estate-secret-default-value:190
+55ad53331e530d44b2ada3fb2ca80a024625dbac:rhodium-standard-repositories/satellites/rsr-certifier/container/compose.yml:estate-secret-default-value:194
+63d2bbf64020b5f87bc546973d21881c19e79c65:rhodium-standard-repositories/satellites/rsr-certifier/container/compose.yml:estate-secret-default-value:162
+63d2bbf64020b5f87bc546973d21881c19e79c65:rhodium-standard-repositories/satellites/rsr-certifier/container/compose.yml:estate-secret-default-value:194
+63d2bbf64020b5f87bc546973d21881c19e79c65:rhodium-standard-repositories/satellites/rsr-certifier/container/compose.yml:estate-secret-default-value:240
+63d2bbf64020b5f87bc546973d21881c19e79c65:rhodium-standard-repositories/satellites/rsr-certifier/container/compose.yml:estate-secret-default-value:244
+# Planted test values in this branch's own earlier commits.
+77cd0817be1a9f1f9f98a833b1d782d73ebb1dcd:tests/test_secret_named_slots.sh:estate-php-wordpress-secret:74
