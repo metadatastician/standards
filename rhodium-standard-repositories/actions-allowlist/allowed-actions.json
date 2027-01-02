@@ -59,6 +59,7 @@
     "julia-actions/cache@*",
     "julia-actions/CompatHelper@*",
     "julia-actions/julia-buildpkg@*",
+    "julia-actions/julia-docdeploy@*",
     "julia-actions/julia-processcoverage@*",
     "julia-actions/julia-runtest@*",
     "julia-actions/setup-julia@*",
