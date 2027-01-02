@@ -152,6 +152,7 @@ while IFS= read -r name; do
     ( cd "$ESTATE/$dir" &&
         find . \( -name .git -o -name node_modules -o -name target -o -name _build -o -name deps \) -prune -o \
             -type f -size -$((MAX_FILE_BYTES + 1))c -print0 |
+        # hypatia: allow rsr/4.1.5 -- SHA-1 is a byte-equality lineage fingerprint here, never a security digest; collisions only merge identical-content candidates for review
         xargs -0 -r sha1sum -- 2>/dev/null |
         { grep -v '^\\' || true; } |
         awk '{ h = $1; sub(/^[^ ]+  \.\//, ""); print $0 "\t" h }' |
